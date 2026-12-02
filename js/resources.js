@@ -560,6 +560,17 @@
   // ---- Routing: everything in one place (optionally #c=<course>), #review, #mine ----
   var allItems = [];
   var loadedAll = false;
+  var pendingOpenId = null;
+  var pendingShare = false;
+  function runPendingLinks() {
+    if (pendingOpenId) {
+      var id = pendingOpenId;
+      pendingOpenId = null;
+      var hit = allItems.filter(function (x) { return x.id === id; })[0];
+      if (hit) { if (isLockedOut(hit)) openUnlockDialog(hit, function () { previewResource(hit, {}); }); else previewResource(hit, {}); }
+    }
+    if (pendingShare) { pendingShare = false; openShareDialog(null); }
+  }
   var PAGE_SIZE = 18;
   var shown = PAGE_SIZE;
 
@@ -576,12 +587,16 @@
     var hash = decodeURIComponent((window.location.hash || '').replace(/^#/, ''));
     if (hash === 'review' && isAdmin) { showView('res-view-list'); openSpecial('review'); window.scrollTo({ top: 0 }); return; }
     if (hash === 'mine') { showView('res-view-list'); openSpecial('mine'); window.scrollTo({ top: 0 }); return; }
+    // Deep links from the Members Hub course spaces: #r=<id> opens one resource,
+    // #share=<course> opens the share form with that course ticked.
+    if (hash.indexOf('r=') === 0) { pendingOpenId = hash.slice(2); hash = ''; }
+    if (hash.indexOf('share=') === 0) { pendingShare = true; hash = 'c=' + hash.slice(6); }
     var wanted = hash.indexOf('c=') === 0 ? hash.slice(2) : '';
     currentCourse = COURSES.some(function (c) { return c.name === wanted; }) ? wanted : '';
     showView('res-view-home');
     shown = PAGE_SIZE;
     renderChips();
-    if (loadedAll) renderBrowse(); else loadAll();
+    if (loadedAll) { renderBrowse(); runPendingLinks(); } else loadAll();
   }
   function go(hash) { window.location.hash = hash; if (!hash) route(); }
   function setCourse(name) {
@@ -643,6 +658,7 @@
       allItems = (r.data || []).filter(function (x) { return !x.is_hidden; });
       loadedAll = true;
       renderBrowse();
+      runPendingLinks();
       // Counts for every resource (not just the visible page) so "Most
       // popular" can rank the whole list; re-sort once they arrive.
       loadEngagement(allItems).then(function () {
