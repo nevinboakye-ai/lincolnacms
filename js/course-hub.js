@@ -9,6 +9,7 @@
 //   #course/<slug>                 a course's Overview
 //   #course/<slug>/<tab>           resources | people | sankofa | ask
 //   #course/<slug>/ask/<id|new>    one Ask the Pharma question, or the ask box open
+//   #course/<slug>/ask/<section>   an Ask the Pharma portal page: questions | library | experts | live | desk | study
 //
 // If migration 136 hasn't been run the grid still shows (built-in list, no numbers or people) so nothing breaks.
 (function () {
@@ -275,7 +276,7 @@
     if (leads) stats.push('<span>' + svg(UI.star) + plural(leads, 'lead & rep', 'leads & reps') + '</span>');
     var mc = myCourse();
 
-    courseEl.className = 'ch-course ch-acc--' + (c.accent || 'gold') + (S.tab === 'overview' ? '' : ' is-compact');
+    courseEl.className = 'ch-course ch-acc--' + (c.accent || 'gold') + (S.tab === 'overview' ? '' : ' is-compact') + (S.tab === 'ask' ? ' is-ask' : '');
     courseEl.innerHTML =
       '<header class="ch-course-head">' +
         '<div class="ch-course-bar">' +
@@ -700,7 +701,7 @@
   // ---- Routing -------------------------------------------------------------------------------------------------------
   function parse() {
     var h = decodeURIComponent((location.hash || '').replace(/^#/, ''));
-    var m = /^course\/([a-z0-9-]+)(?:\/([a-z]+))?(?:\/([0-9a-f-]{36}|new))?$/.exec(h);
+    var m = /^course\/([a-z0-9-]+)(?:\/([a-z]+))?(?:\/([0-9a-f-]{36}|new|questions|library|experts|live|desk|study))?$/.exec(h);
     if (!m) return { slug: null };
     return { slug: m[1], tab: m[2] || 'overview', sub: m[3] || null };
   }
@@ -741,6 +742,7 @@
         t.setAttribute('aria-selected', key === S.tab ? 'true' : 'false');
       });
       courseEl.classList.toggle('is-compact', S.tab !== 'overview');
+      courseEl.classList.toggle('is-ask', S.tab === 'ask');
       renderPanel(course(S.slug));
     } else {
       renderCourse();
