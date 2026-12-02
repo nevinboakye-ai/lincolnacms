@@ -28,6 +28,8 @@
     midwifery: '<path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"/>',
     biomed: '<path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/>',
     ot: '<path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+    psychology: '<path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"/>',
+    other: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
   };
   var UI = {
@@ -52,14 +54,13 @@
   };
   // Used until migration 136 has been run (no numbers, no people, no Ask).
   var FALLBACK = [
-    { slug: 'medicine', name: 'Medicine', short_name: 'Medicine', accent: 'gold', icon: 'medicine', member_courses: ['Medicine'], resource_courses: ['Medicine'], features: ['sankofa'], tagline: 'MBChB at Lincoln: Sankofa Circles, resources and your course team.' },
-    { slug: 'pharmacy', name: 'MPharm & PharmSci', short_name: 'Pharmacy', accent: 'green', icon: 'pharmacy', member_courses: ['Pharmacy', 'MPharm', 'Pharmaceutical Science'], resource_courses: ['Pharmacy'], features: ['ask'], ask_title: 'Ask the Pharma', tagline: 'Pharmacy and Pharmaceutical Science: ask a pharmacist, share resources, meet your reps.' },
-    { slug: 'biomedical-science', name: 'Biomedical Science', short_name: 'Biomed', accent: 'red', icon: 'biomed', member_courses: ['Biomedical Science'], resource_courses: ['Biomedical Science'], features: [], tagline: 'Lab skills, modules and next steps after BMS.' },
-    { slug: 'nursing', name: 'Nursing', short_name: 'Nursing', accent: 'blue', icon: 'nursing', member_courses: ['Nursing'], resource_courses: ['Nursing'], features: [], tagline: 'Placements, revision and support from nurses who have been there.' },
-    { slug: 'midwifery', name: 'Midwifery', short_name: 'Midwifery', accent: 'pink', icon: 'midwifery', member_courses: ['Midwifery'], resource_courses: ['Midwifery'], features: [], tagline: 'Placements, revision and your midwifery community.' },
-    { slug: 'dental', name: 'Dental Hygiene and Therapy', short_name: 'Dental', accent: 'purple', icon: 'dental', member_courses: ['Dental Hygiene and Therapy'], resource_courses: ['Dental Hygiene and Therapy'], features: [], tagline: 'Clinic tips, resources and your dental course team.' },
-    { slug: 'radiography', name: 'Diagnostic Radiography', short_name: 'Radiography', accent: 'gold', icon: 'radiography', member_courses: ['Diagnostic Radiography'], resource_courses: ['Diagnostic Radiography'], features: [], tagline: 'Imaging, placements and resources for radiographers.' },
-    { slug: 'occupational-therapy', name: 'Occupational Therapy', short_name: 'OT', accent: 'green', icon: 'ot', member_courses: ['Occupational Therapy'], resource_courses: ['Occupational Therapy'], features: [], tagline: 'Placements, practice and your OT community.' }
+    { slug: 'medicine', name: 'BMBS Medicine', short_name: 'Medicine', accent: 'gold', icon: 'medicine', member_courses: ['Medicine'], resource_courses: ['Medicine'], features: ['sankofa'], section: 'main', tagline: 'BMBS at Lincoln: Sankofa Circles, resources and your course team.' },
+    { slug: 'pharmacy', name: 'MPharm & BSc PharmSci', short_name: 'Pharmacy', accent: 'green', icon: 'pharmacy', member_courses: ['Pharmacy', 'MPharm', 'Pharmaceutical Science'], resource_courses: ['Pharmacy'], features: ['ask'], ask_title: 'Ask the Pharma', section: 'main', tagline: 'Pharmacy and Pharmaceutical Science: ask a pharmacist, share resources, meet your reps.' },
+    { slug: 'biomedical-science', name: 'BSc Biomed Stream', short_name: 'Biomed', accent: 'red', icon: 'biomed', member_courses: ['Biomedical Science'], resource_courses: ['Biomedical Science'], features: [], section: 'main', tagline: 'Lab skills, modules and next steps for the Biomed Stream.' },
+    { slug: 'nursing', name: 'BSc Nursing & Midwifery', short_name: 'Nursing & Midwifery', accent: 'blue', icon: 'nursing', member_courses: ['Nursing', 'Midwifery'], resource_courses: ['Nursing', 'Midwifery'], features: [], section: 'main', tagline: 'Placements, revision and support from nurses and midwives who have been there.' },
+    { slug: 'psychology', name: 'BSc Psychology', short_name: 'Psychology', accent: 'purple', icon: 'psychology', member_courses: ['Psychology'], resource_courses: ['Psychology'], features: [], section: 'main', tagline: 'Modules, research skills and your psychology community.' },
+    { slug: 'radiography', name: 'BSc Diagnostic Radiography', short_name: 'Radiography', accent: 'gold', icon: 'radiography', member_courses: ['Diagnostic Radiography'], resource_courses: ['Diagnostic Radiography'], features: [], section: 'main', tagline: 'Imaging, placements and resources for radiographers.' },
+    { slug: 'other-healthcare', name: 'Other healthcare courses', short_name: 'Other courses', accent: 'blue', icon: 'other', member_courses: ['Occupational Therapy', 'Other'], resource_courses: ['Occupational Therapy'], features: [], section: 'other', tagline: 'Occupational Therapy and every other healthcare course.' }
   ];
 
   // ---- State ---------------------------------------------------------------------------------------------------------
@@ -178,8 +179,7 @@
   var homeEl = root.querySelector('[data-ch-home]');
   var courseEl = root.querySelector('[data-ch-course]');
   var gridEl = root.querySelector('[data-ch-grid]');
-  var sideResEl = root.querySelector('[data-ch-side-resources]');
-
+  
   function orderedCourses() {
     var mine = S.courses.filter(isMine);
     return mine.concat(S.courses.filter(function (c) { return !isMine(c); }));
@@ -212,8 +212,25 @@
       '</a>';
   }
 
+  function isOther(c) { return c.section === 'other'; }
+  function otherHtml(list) {
+    if (!list.length) return '';
+    return '<div class="ch-other" role="listitem"><span class="ch-other-label">Other healthcare courses</span>' + list.map(function (c) {
+      var o = ov(c.slug);
+      var meta = [];
+      if (o.member_count != null) meta.push(plural(o.member_count, 'member'));
+      if (o.resource_count != null) meta.push(plural(o.resource_count, 'resource'));
+      return '<a class="ch-other-row ch-acc--' + esc(c.accent || 'blue') + (isMine(c) ? ' is-mine' : '') + '" href="#course/' + esc(c.slug) + '">' +
+        '<span class="ch-tile-icon">' + svg(ICONS[c.icon] || ICONS.book) + '</span>' +
+        '<span class="ch-other-text"><strong>' + esc(c.name) + (c.is_active === false ? ' <small>(hidden)</small>' : '') + '</strong><span>' + esc(c.tagline || '') + '</span></span>' +
+        (isMine(c) ? '<span class="ch-pill ch-pill--mine">Your course</span>' : '') +
+        '<span class="ch-tile-meta">' + esc(meta.join(' · ')) + '</span>' + svg(UI.arrow) + '</a>';
+    }).join('') + '</div>';
+  }
+
   function renderHome() {
-    gridEl.innerHTML = orderedCourses().map(tileHtml).join('');
+    var all = orderedCourses();
+    gridEl.innerHTML = all.filter(function (c) { return !isOther(c); }).map(tileHtml).join('') + otherHtml(all.filter(isOther));
     var note = root.querySelector('[data-ch-note]');
     if (note) {
       note.hidden = !(S.migrationMissing && S.isAdmin);
@@ -222,7 +239,6 @@
     var mc = myCourse();
     var sub = root.querySelector('[data-ch-sub]');
     if (sub) sub.textContent = mc ? 'Your course is first. Open any course to see its resources, people and features: every member can look around every course.' : 'Open any course to see its resources, people and features. Every member can look around every course.';
-    renderSideResources();
   }
 
   function resRow(r, showCourses) {
@@ -235,21 +251,6 @@
       '<span class="ch-res-body"><span class="ch-res-title">' + esc(r.title) + (fresh ? ' <span class="ch-new">New</span>' : '') + '</span>' +
       '<span class="ch-res-meta">' + esc(TYPES[r.resource_type] || 'Resource') + (r.uploader_name ? ' · ' + esc(r.uploader_name) : '') + ' · ' + esc(ago(r.approved_at)) + '</span>' +
       '<span class="ch-res-chips">' + courses + years + '</span></span></a></li>';
-  }
-
-  function renderSideResources() {
-    if (!sideResEl) return;
-    if (S.resourcesError) {
-      sideResEl.innerHTML = '<p class="ch-empty">Resources aren\'t open to your account yet.</p>';
-      return;
-    }
-    var q = S.homeResQ.toLowerCase();
-    var rows = S.resources.filter(function (r) { return !q || [r.title, r.uploader_name, (r.courses || []).join(' '), TYPES[r.resource_type]].join(' ').toLowerCase().indexOf(q) !== -1; });
-    var countEl = root.querySelector('[data-ch-res-total]');
-    if (countEl) countEl.textContent = S.resources.length ? String(S.resources.length) : '';
-    sideResEl.innerHTML = rows.length ? '<ul class="ch-res-list">' + rows.slice(0, 40).map(function (r) { return resRow(r, true); }).join('') + '</ul>' +
-      (rows.length > 40 ? '<p class="ch-more"><a href="member-resources.html">See all ' + rows.length + ' in the library</a></p>' : '')
-      : '<p class="ch-empty">' + (q ? 'Nothing matches "' + esc(S.homeResQ) + '".' : 'No resources yet. Be the first to share one.') + '</p>';
   }
 
   // ---- Course view ---------------------------------------------------------------------------------------------------
@@ -491,7 +492,15 @@
     panel.innerHTML = '<div class="ch-scroll"><div class="ch-people-wrap">' +
       group('Course leads', 'Lead ' + esc(c.short_name || c.name) + ' in LACMS and can answer questions in this space.', leads, 'lead') +
       group('Course reps', 'Your voice for each year. Message them with ideas, worries or questions.', reps, 'rep') +
-      '</div>' + (S.isAdmin && !S.migrationMissing ? adminPersonForm() : '') + '</div>';
+      '</div>' + (S.isAdmin && !S.migrationMissing ? adminPersonForm() : '') +
+      '<section class="ch-people-group ch-classmates">' +
+        '<div class="ch-card-head"><h3>Members on this course <small data-ch-mates-count></small></h3>' +
+          '<a class="ch-link-btn" href="member-network.html">' + svg(UI.users) + 'View full network</a></div>' +
+        '<label class="ch-search ch-search--sm" data-ch-mates-search hidden>' + svg(UI.search) +
+          '<input type="search" placeholder="Search by name or year" aria-label="Search members on this course" data-ch-mates-q></label>' +
+        '<div data-ch-mates><p class="ch-empty">Loading&hellip;</p></div>' +
+      '</section></div>';
+    paintClassmates(panel, c);
 
     panel.addEventListener('click', function (e) {
       var m = e.target.closest('[data-ch-msg]');
@@ -514,6 +523,62 @@
           renderCourse();
         });
       }
+    });
+  }
+
+  // Everyone on this course, from the Network (respects Network visibility and Hub Access).
+  function courseMembers(c) {
+    var main = S.courses.filter(function (x) { return x.section !== 'other'; });
+    function inCourse(x, m) { var mc = (m.course || '').toLowerCase().trim(); return (x.member_courses || []).some(function (k) { return k.toLowerCase() === mc; }); }
+    return (S.network || []).filter(function (m) {
+      if (m.is_restricted) return false;
+      if (inCourse(c, m)) return true;
+      return c.section === 'other' && !main.some(function (x) { return inCourse(x, m); });
+    });
+  }
+  function loadNetwork() {
+    if (!S.networkReq) {
+      S.networkReq = supabaseClient.rpc('get_network_members').then(function (r) {
+        S.networkError = !!r.error;
+        S.network = r.error ? [] : (r.data || []);
+      }, function () { S.networkError = true; S.network = []; });
+    }
+    return S.networkReq;
+  }
+  var YEAR_ORDER = ['Foundation Year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Masters'];
+  function paintClassmates(panel, c) {
+    var box = panel.querySelector('[data-ch-mates]');
+    loadNetwork().then(function () {
+      if (!box.isConnected) return;
+      if (S.networkError) {
+        box.innerHTML = '<p class="ch-empty">Members show here once the Network is open to your account. <a href="member-network.html">Go to the Network</a></p>';
+        return;
+      }
+      var all = courseMembers(c).sort(function (a, b) {
+        var ya = YEAR_ORDER.indexOf(a.year_of_study), yb = YEAR_ORDER.indexOf(b.year_of_study);
+        return (ya === -1 ? 99 : ya) - (yb === -1 ? 99 : yb) || String(a.full_name).localeCompare(String(b.full_name));
+      });
+      panel.querySelector('[data-ch-mates-count]').textContent = all.length ? String(all.length) : '';
+      var search = panel.querySelector('[data-ch-mates-search]');
+      search.hidden = all.length < 9;
+      var showAll = false;
+      function paint() {
+        var q = (panel.querySelector('[data-ch-mates-q]').value || '').toLowerCase().trim();
+        var rows = all.filter(function (m) { return !q || [m.full_name, m.year_of_study, m.committee_role].join(' ').toLowerCase().indexOf(q) !== -1; });
+        var cap = showAll || q ? rows.length : 12;
+        box.innerHTML = rows.length ? '<ul class="ch-mates">' + rows.slice(0, cap).map(function (m) {
+          var mine = m.id === S.userId;
+          var tag = m.member_type === 'executive_committee' || m.member_type === 'supporting_committee' ? '<span class="ch-pill ch-pill--feature">Committee</span>' : '';
+          return '<li class="ch-mate">' + avatar(m.full_name, null, 'ch-av--sm') +
+            '<span class="ch-mate-text"><strong>' + esc(m.full_name) + (mine ? ' <small>(you)</small>' : '') + '</strong><span>' + esc(m.year_of_study || '') + '</span></span>' + tag +
+            (mine ? '' : '<button type="button" class="ch-icon-btn" data-ch-msg="' + esc(m.id) + '" data-ch-name="' + esc(m.full_name) + '" aria-label="Message ' + esc(m.full_name) + '" title="Message">' + svg(UI.chat) + '</button>') +
+            '</li>';
+        }).join('') + '</ul>' + (rows.length > cap ? '<p class="ch-more"><button type="button" class="ch-link-btn" data-ch-mates-all>Show all ' + rows.length + '</button></p>' : '')
+          : '<p class="ch-empty">' + (q ? 'No one matches that.' : 'No one from ' + esc(c.short_name || c.name) + ' is in the Network yet. <a href="member-network.html">Browse the full network</a>') + '</p>';
+      }
+      panel.querySelector('[data-ch-mates-q]').addEventListener('input', paint);
+      box.addEventListener('click', function (e) { if (e.target.closest('[data-ch-mates-all]')) { showAll = true; paint(); } });
+      paint();
     });
   }
 
@@ -692,20 +757,6 @@
     if (a) { e.preventDefault(); go(''); }
   });
 
-  // ---- Side panel (shortcuts, all resources, news) -------------------------------------------------------------------
-  function wireSide() {
-    var tabs = root.querySelectorAll('[data-ch-side-tab]');
-    tabs.forEach(function (t) {
-      t.addEventListener('click', function () {
-        var key = t.getAttribute('data-ch-side-tab');
-        tabs.forEach(function (x) { var on = x === t; x.classList.toggle('is-on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); });
-        root.querySelectorAll('[data-ch-side-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-ch-side-panel') !== key; });
-      });
-    });
-    var q = root.querySelector('[data-ch-home-q]');
-    if (q) q.addEventListener('input', function () { S.homeResQ = q.value; renderSideResources(); });
-  }
-
   // ---- Membership drawer --------------------------------------------------------------------------------------------
   function wireDrawer() {
     var drawer = document.getElementById('hub-drawer');
@@ -755,8 +806,6 @@
     });
     mo.observe(content, { attributes: true, attributeFilter: ['style'] });
   }
-
-  wireSide();
   wireDrawer();
 
   supabaseClient.auth.getSession().then(function (result) {
@@ -765,7 +814,7 @@
     S.userId = session.user.id;
     whenHubReady(function () {
       root.hidden = false;
-      gridEl.innerHTML = new Array(8).join('<span class="ch-tile ch-tile--skel" aria-hidden="true"></span>') + '<span class="ch-tile ch-tile--skel" aria-hidden="true"></span>';
+      gridEl.innerHTML = new Array(7).join('<span class="ch-tile ch-tile--skel" aria-hidden="true"></span>');
       mirrorCard();
       setTimeout(mirrorCard, 1500);
       load().then(route, function (err) {

@@ -17,7 +17,8 @@
 
   // ---- News feed ------------------------------------------------------------
   var list = document.getElementById('feed-list');
-  if (!list) return;
+  // The Members Hub feed (js/hub-feed.js) pages and folds posts itself.
+  if (!list || list.classList.contains('hf-list')) return;
   var LIMIT = window.matchMedia && window.matchMedia('(max-width: 640px)').matches ? 2 : 3;
   list.setAttribute('data-limit', String(LIMIT));
   var btnWrap = null;

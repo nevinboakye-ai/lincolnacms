@@ -102,7 +102,7 @@
       '<div class="field"><label for="edit-mmg-access">Access level</label><select id="edit-mmg-access"><option value="pending">Pending review</option><option value="attendee">Attendee</option><option value="committee">Committee</option></select></div>' +
       '</div>' +
 
-      '<datalist id="edit-course-options"><option value="Medicine"><option value="Pharmacy"><option value="Dental Hygiene and Therapy"><option value="Diagnostic Radiography"><option value="Nursing"><option value="Midwifery"><option value="Biomedical Science"><option value="Occupational Therapy"></datalist>' +
+      '<datalist id="edit-course-options"><option value="Medicine"><option value="Pharmacy"><option value="Psychology"><option value="Diagnostic Radiography"><option value="Nursing"><option value="Midwifery"><option value="Biomedical Science"><option value="Occupational Therapy"></datalist>' +
     '<button type="submit" class="btn btn-primary btn-block">Save changes</button>' +
       '<p id="account-edit-status" class="auth-error" role="status" style="display:none;"></p>' +
       '</form>' +

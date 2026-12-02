@@ -2236,3 +2236,21 @@ Run `db/migrations/132-member-of-the-semester.sql` in the Supabase SQL Editor (s
 - **Changing who can answer:** `hub_courses.ask_pro_categories` for the course (`{pharmacist}` for Pharmacy; set it to `null` to let any active professional answer). Topics are `hub_courses.ask_topics`. To give another course its own Ask, add `'ask'` to its `features` and set `ask_title`.
 
 **Privacy:** the privacy notice has a new row for Ask the Pharma and course leads/reps, and a retention row. Its version number was *not* changed.
+
+## 188. New course line-up, hub news feed with likes and comments, cookies on by default, shorter mobile pages (migration 137)
+
+**One-off setup:** run `db/migrations/137-course-lineup-and-hub-news-feed.sql` in the Supabase SQL Editor after 136 (safe to run again).
+
+**Courses** (hub tiles, sign-up and resource course lists)
+- BMBS Medicine, MPharm & BSc PharmSci, BSc Biomed Stream, BSc Nursing & Midwifery (one space; Midwifery's leads and reps move into it), BSc Psychology (replaces Dental Hygiene and Therapy), BSc Diagnostic Radiography.
+- **Other healthcare courses** (Occupational Therapy and any course that isn't one of the above) sits in its own row under the main tiles. `hub_courses.section` is `main` or `other`.
+- "Psychology" is now a course for account requests and resources. Old rows that say Dental Hygiene and Therapy are left as they are.
+
+**Members Hub home**
+- Courses across the full width, then the shortcuts (Dashboard, Network, Perks, Resources, Events, Member of the Semester) in one row (a swipeable strip on a phone), then **News & updates**. The "All resources" panel is gone; the Resources shortcut and each course's Resources tab cover it.
+- **News & updates** is a feed of the `announcements` table. Members and professionals can **like** and **comment** (600 characters, rate-limited), delete their own comments, and copy a link to a post (`member-hub.html#post-<id>`). The committee (anyone who can manage course spaces) can **post** straight from the feed (optional headline, type, pin), **pin/unpin** and **remove** posts, and delete any comment. Long posts fold with "Read more". Before 137 is run the feed shows the plain list, as before.
+- **Course → People** now also lists **everyone on that course** from the Network (respecting Network visibility and access), with a Message button, search when there are lots, and **View full network**.
+
+**Cookies:** there is no cookie banner any more. Anonymous visit counting is on for everyone by default and can be switched off on `cookies.html` (or "Cookie settings" in the footer). A browser that sends Do Not Track / Global Privacy Control is always treated as off. Anyone who said "No thanks" before stays opted out. The privacy and cookies pages describe this; the privacy version number was not changed.
+
+**Shorter pages on a phone:** home page feature cards, the committee on About, Programmes and the selection steps on Member of the Semester are swipe decks (`data-deck` on the container, handled in `js/main.js`). Opportunities shows a short blurred peek. The News page shows the newest post in full and the rest as short rows that open on tap, six at a time. The Member of the Semester form folds behind a "Nominate someone" button on a phone. About's "Why LACMS exists" is shorter and speaks to every healthcare course.

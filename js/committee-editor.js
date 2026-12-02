@@ -80,6 +80,7 @@
       });
     });
     window.dispatchEvent(new Event('resize')); // carousel arrows re-check their ends
+    if (window.lacmsDecks) window.lacmsDecks.refresh();
   }
 
   function load() {

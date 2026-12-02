@@ -926,8 +926,84 @@
     });
   });
 
+  // ---- Swipe decks --------------------------------------------------------------------------------------------------
+  // <div data-deck> turns its children into a swipeable card deck on a phone (CSS in styles.css, "Swipe decks"),
+  // with dots and arrows under it. data-deck="tablet" also does it up to 900px wide. On a wide screen nothing changes.
+  function initDeck(deck) {
+    if (deck.__deck) { deck.__deck.refresh(); return; }
+    var mq = window.matchMedia('(max-width: ' + (deck.getAttribute('data-deck') === 'tablet' ? 900 : 760) + 'px)');
+    var nav = document.createElement('div');
+    nav.className = 'deck-nav';
+    nav.innerHTML = '<button type="button" class="deck-arrow" data-deck-prev aria-label="Previous"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button>' +
+      '<div class="deck-dots" role="tablist" aria-label="Cards"></div>' +
+      '<span class="deck-count" aria-live="polite"></span>' +
+      '<button type="button" class="deck-arrow" data-deck-next aria-label="Next"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg></button>';
+    deck.parentNode.insertBefore(nav, deck.nextSibling);
+    var dotsEl = nav.querySelector('.deck-dots'), countEl = nav.querySelector('.deck-count');
+    var current = 0;
+    function cards() { return Array.prototype.filter.call(deck.children, function (c) { return c.offsetParent !== null || c.getClientRects().length; }); }
+    function go(i) {
+      var list = cards();
+      i = Math.max(0, Math.min(list.length - 1, i));
+      var c = list[i];
+      if (!c) return;
+      deck.scrollTo({ left: c.offsetLeft - deck.offsetLeft - parseFloat(getComputedStyle(deck).paddingLeft || 0), behavior: 'smooth' });
+    }
+    function paint() {
+      var list = cards();
+      Array.prototype.forEach.call(dotsEl.children, function (d, i) { d.classList.toggle('is-on', i === current); d.setAttribute('aria-selected', i === current ? 'true' : 'false'); });
+      countEl.textContent = list.length ? (current + 1) + ' / ' + list.length : '';
+      nav.querySelector('[data-deck-prev]').disabled = current === 0;
+      nav.querySelector('[data-deck-next]').disabled = current >= list.length - 1;
+    }
+    function build() {
+      var list = cards();
+      dotsEl.innerHTML = list.map(function (c, i) { return '<button type="button" role="tab" aria-label="Card ' + (i + 1) + ' of ' + list.length + '"></button>'; }).join('');
+      dotsEl.hidden = list.length > 12;
+      countEl.hidden = list.length <= 12;
+      paint();
+    }
+    function onScroll() {
+      var list = cards(), left = deck.scrollLeft, best = 0, bestD = Infinity;
+      list.forEach(function (c, i) { var d = Math.abs(c.offsetLeft - deck.offsetLeft - left - parseFloat(getComputedStyle(deck).paddingLeft || 0)); if (d < bestD) { bestD = d; best = i; } });
+      if (best !== current) { current = best; paint(); }
+    }
+    var raf = 0;
+    deck.addEventListener('scroll', function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(onScroll); }, { passive: true });
+    nav.addEventListener('click', function (e) {
+      if (e.target.closest('[data-deck-prev]')) go(current - 1);
+      else if (e.target.closest('[data-deck-next]')) go(current + 1);
+      else { var d = e.target.closest('.deck-dots > button'); if (d) go(Array.prototype.indexOf.call(dotsEl.children, d)); }
+    });
+    function apply() {
+      var on = mq.matches;
+      deck.classList.toggle('is-deck', on);
+      nav.hidden = !on;
+      if (on) { current = 0; deck.scrollLeft = 0; build(); }
+    }
+    if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply);
+    apply();
+    deck.__deck = { refresh: function () { if (mq.matches) { build(); onScroll(); } } };
+  }
+  function initDecks(root) { if (!window.matchMedia) return; (root || document).querySelectorAll('[data-deck]').forEach(initDeck); }
+  initDecks();
+  // Pages that fill a deck from the database call this once the cards are in.
+  window.lacmsDecks = { refresh: initDecks };
+
   // Collapsible panels that are open on a wide screen and folded on a phone
   // (e.g. the membership card on the Perks page), to keep pages short.
   var wideScreen = window.matchMedia ? window.matchMedia('(min-width: 900px)').matches : true;
   document.querySelectorAll('details[data-fold-wide]').forEach(function (d) { d.open = wideScreen; });
+  // A link to a section with a folded panel (e.g. "Nominate a member" -> #nominate) opens it.
+  function openFoldFor(hash) {
+    var el = null;
+    try { el = hash && hash.length > 1 ? document.querySelector(hash) : null; } catch (e) { el = null; }
+    var d = el && el.querySelector('details[data-fold-wide]');
+    if (d) d.open = true;
+  }
+  openFoldFor(window.location.hash);
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (a) openFoldFor(a.getAttribute('href'));
+  });
 })();

@@ -7,7 +7,7 @@
 <title>Cookies and storage - LACMS</title>
 <meta name="description" content="What LACMS stores on your device, and how to change your choices.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
-<link rel="stylesheet" href="css/styles.css?v=20260824-183">
+<link rel="stylesheet" href="css/styles.css?v=20261202-2">
 </head>
 <body>
 
@@ -80,13 +80,13 @@
 <p>This page explains what this website stores on your device and lets you choose. We store things in your browser&rsquo;s storage (&ldquo;local storage&rdquo; and &ldquo;session storage&rdquo;) rather than classic cookies; the rules (PECR) treat them the same, so we call them all cookies here.</p>
 
 <h2 id="settings">Your choices</h2>
-<div class="consent-panel" data-consent-panel>
+<div class="consent-panel" id="choices" data-consent-panel>
   <div class="consent-row"><div><strong>Essential</strong><p>Keeps you signed in, remembers light or dark mode and the choices on this page. The site can&rsquo;t work without them, so they are always on.</p></div><span class="consent-fixed">Always on</span></div>
-  <div class="consent-row"><div><strong>Analytics (visit counting)</strong><p>Stores a random ID on your device so we can count visits and see which pages are used. It never identifies you. Off unless you turn it on.</p></div>
-    <label class="consent-switch"><input type="checkbox" data-consent-analytics aria-label="Allow analytics"><span class="consent-slider" aria-hidden="true"></span><span class="consent-state" data-consent-state>Off</span></label></div>
+  <div class="consent-row"><div><strong>Analytics (visit counting)</strong><p>Stores a random ID on your device so we can count visits and see which pages are used. It never identifies you. On by default; switch it off here at any time and we stop straight away. If your browser sends Do Not Track or Global Privacy Control, it stays off.</p></div>
+    <label class="consent-switch"><input type="checkbox" data-consent-analytics aria-label="Allow analytics"><span class="consent-slider" aria-hidden="true"></span><span class="consent-state" data-consent-state>On</span></label></div>
   <div class="consent-actions"><button type="button" class="btn btn-primary" data-consent-save>Save my choice</button><span class="consent-saved" role="status" data-consent-saved></span></div>
 </div>
-<p>You can change your mind at any time from here or from &ldquo;Cookie settings&rdquo; in the footer of any page. We ask again after 12 months.</p>
+<p>You can change your mind at any time from here or from &ldquo;Cookie settings&rdquo; in the footer of any page. If you switch analytics off, it stays off.</p>
 
 <h2 id="what">What we store</h2>
 <div class="legal-table-wrap"><table class="legal-table">
@@ -177,13 +177,13 @@
 </footer>
 
 <script src="js/vendor/supabase-js-2.118.0.min.js"></script>
-<script src="js/view-as.js?v=20260824-215"></script>
+<script src="js/view-as.js?v=20261202-2"></script>
 <script src="js/supabase-client.js"></script>
-<script src="js/main.js?v=20261202-1"></script>
-<script src="js/members.js?v=20261202-1"></script>
+<script src="js/main.js?v=20261202-2"></script>
+<script src="js/members.js?v=20261202-2"></script>
 <script src="js/notifications.js?v=20260824-215"></script>
-<script src="js/guidance.js?v=20261202-1"></script>
+<script src="js/guidance.js?v=20261202-2"></script>
 <script src="js/chat.js?v=20260824-183"></script>
-<script src="js/privacy.js?v=20260824-183"></script>
+<script src="js/privacy.js?v=20261202-2"></script>
 </body>
 </html>

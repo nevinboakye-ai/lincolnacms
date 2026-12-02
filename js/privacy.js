@@ -46,7 +46,8 @@
   function readConsent() {
     try {
       var r = JSON.parse(localStorage.getItem(CONSENT_KEY) || 'null');
-      if (r && typeof r.analytics === 'boolean' && r.at && Date.now() - r.at < CONSENT_MAX_AGE) return r;
+      // An opt-out never expires; older "yes"/"no" choices from the banner days are kept as they were.
+      if (r && typeof r.analytics === 'boolean' && (r.analytics === false || (r.at && Date.now() - r.at < CONSENT_MAX_AGE))) return r;
     } catch (e) { /* no storage: treated as no choice */ }
     return null;
   }
@@ -54,9 +55,12 @@
     try { localStorage.setItem(CONSENT_KEY, JSON.stringify({ v: 1, analytics: !!analytics, at: Date.now() })); } catch (e) { /* ignore */ }
     if (!analytics) { try { localStorage.removeItem(VISITOR_KEY); } catch (e) { /* ignore */ } }
   }
+  // Visit counting is on by default (anonymous statistics, allowed without a banner under the
+  // Data (Use and Access) Act 2025 change to PECR). Anyone can switch it off on cookies.html, and a
+  // browser that sends Do Not Track / Global Privacy Control is always treated as off.
   function analyticsAllowed() {
     var c = readConsent();
-    return !!(c && c.analytics) && !browserOptOut();
+    return (c ? !!c.analytics : true) && !browserOptOut();
   }
 
   var banner = null;
@@ -92,7 +96,7 @@
     if (!panel) return;
     var box = $('[data-consent-analytics]', panel);
     var state = $('[data-consent-state]', panel);
-    if (box) box.checked = !!(readConsent() && readConsent().analytics) && !browserOptOut();
+    if (box) box.checked = analyticsAllowed();
     if (box && browserOptOut()) { box.disabled = true; }
     if (state && box) state.textContent = browserOptOut() ? 'Off (your browser asks sites not to track)' : (box.checked ? 'On' : 'Off');
   }
@@ -114,7 +118,7 @@
   }
 
   // =====================================================================
-  // 2. Anonymous page views (only after consent)
+  // 2. Anonymous page views (on unless the visitor opted out)
   // =====================================================================
   var viewRecorded = false;
   function recordPageView() {
@@ -317,18 +321,17 @@
       if (!t) return;
       if ($('[data-consent-panel]')) { e.preventDefault(); var p = $('[data-consent-panel]'); p.scrollIntoView({ behavior: 'smooth', block: 'center' }); var cb = $('[data-consent-analytics]', p); if (cb) cb.focus(); return; }
       e.preventDefault();
-      showBanner();
+      window.location.href = 'cookies.html#choices';
     });
     initConsentPanel();
     initRequestForm();
     initMemberPanel();
     initNetworkStrip();
     if (browserOptOut()) { try { localStorage.removeItem(VISITOR_KEY); } catch (e) { /* ignore */ } return; }
-    var c = readConsent();
-    if (!c) { if (!document.querySelector('[data-no-consent-banner]')) showBanner(); }
-    else if (c.analytics) recordPageView();
+    // No banner: everyone starts opted in and can opt out on cookies.html.
+    if (analyticsAllowed()) recordPageView();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
-  window.lacmsPrivacy = { version: PRIVACY_VERSION, analyticsAllowed: analyticsAllowed, openSettings: showBanner };
+  window.lacmsPrivacy = { version: PRIVACY_VERSION, analyticsAllowed: analyticsAllowed, openSettings: function () { window.location.href = 'cookies.html#choices'; } };
 })();
