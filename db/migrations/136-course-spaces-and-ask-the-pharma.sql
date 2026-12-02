@@ -15,7 +15,7 @@
 --      Committee who should manage course leads/reps and moderate Ask the Pharma.
 --
 -- Everything that reads Ask the Pharma goes through the functions below (security definer), so anonymous askers'
--- names never leave the database for people who must not see them. Needs 015, 037, 060, 065/067, 123/124.
+-- names never leave the database for people who must not see them. Needs the members, network_professionals and resources tables (migrations 014/015, 065/067, 123). Hub Access (060) is optional.
 
 begin;
 
@@ -25,39 +25,63 @@ begin;
 
 create or replace function public.hub_is_viewer()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.is_lacms_member(), false) or coalesce(public.is_professional(), false);
+begin
+  -- Checks the tables directly (rather than is_lacms_member() / is_professional()) so this migration doesn't depend on
+  -- which older helper functions exist in the project.
+  if auth.uid() is null then return false; end if;
+  if exists (select 1 from public.members m where m.id = auth.uid()) then return true; end if;
+  begin
+    return exists (select 1 from public.network_professionals np where np.user_id = auth.uid() and np.is_active);
+  exception when undefined_table or undefined_column then
+    return false;
+  end;
+end;
 $$;
 revoke all on function public.hub_is_viewer() from public, anon;
 grant execute on function public.hub_is_viewer() to authenticated;
 
 -- Hub Access feature for managing course spaces (closed by default; president + Executive Committee always can).
+-- Skipped quietly if Hub Access (migration 060) isn't in this project.
 do $$
 declare names text;
 begin
+  if to_regclass('public.hub_access_rules') is null then return; end if;
   select string_agg(quote_literal(f), ', ') into names
   from (select feature as f from public.hub_access_rules union select 'dash_courses') x;
   alter table public.hub_access_rules drop constraint if exists hub_access_rules_feature_check;
   execute 'alter table public.hub_access_rules add constraint hub_access_rules_feature_check check (feature in (' || names || '))';
+  execute $i$insert into public.hub_access_rules (feature, allow_members, allow_professionals, member_types, courses, titles, blocked_display)
+           values ('dash_courses', false, false, null, null, null, 'hidden') on conflict (feature) do nothing$i$;
 end;
 $$;
 
-insert into public.hub_access_rules (feature, allow_members, allow_professionals, member_types, courses, titles, blocked_display)
-values ('dash_courses', false, false, null, null, null, 'hidden')
-on conflict (feature) do nothing;
-
 create or replace function public.hub_course_admin()
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public
 as $$
-  select coalesce(public.is_dashboard_admin(), false) or coalesce(public.has_hub_access('dash_courses'), false);
+declare ok boolean := false;
+begin
+  if auth.uid() is null then return false; end if;
+  -- The president (same account as is_president()) and the Executive Committee can always manage course spaces.
+  if auth.uid() = '22044cd2-6804-4142-96c4-5c475ce9347a'::uuid then return true; end if;
+  if exists (select 1 from public.members m where m.id = auth.uid() and m.member_type = 'executive_committee') then return true; end if;
+  -- Anyone else given "Members Hub: Course spaces" in Hub Access, if Hub Access is set up.
+  if to_regprocedure('public.has_hub_access(text)') is not null then
+    begin
+      execute 'select coalesce(public.has_hub_access($1), false)' into ok using 'dash_courses';
+    exception when others then ok := false;
+    end;
+  end if;
+  return coalesce(ok, false);
+end;
 $$;
 revoke all on function public.hub_course_admin() from public, anon;
 grant execute on function public.hub_course_admin() to authenticated;
@@ -343,7 +367,7 @@ begin
     return 'course_lead';
   end if;
   select m.member_type into mt from public.members m where m.id = uid;
-  if coalesce(public.is_president(), false) or mt in ('executive_committee', 'supporting_committee') then return 'committee'; end if;
+  if public.hub_course_admin() or mt in ('executive_committee', 'supporting_committee') then return 'committee'; end if;
   return null;
 end;
 $$;
