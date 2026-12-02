@@ -2254,3 +2254,22 @@ Run `db/migrations/132-member-of-the-semester.sql` in the Supabase SQL Editor (s
 **Cookies:** there is no cookie banner any more. Anonymous visit counting is on for everyone by default and can be switched off on `cookies.html` (or "Cookie settings" in the footer). A browser that sends Do Not Track / Global Privacy Control is always treated as off. Anyone who said "No thanks" before stays opted out. The privacy and cookies pages describe this; the privacy version number was not changed.
 
 **Shorter pages on a phone:** home page feature cards, the committee on About, Programmes and the selection steps on Member of the Semester are swipe decks (`data-deck` on the container, handled in `js/main.js`). Opportunities shows a short blurred peek. The News page shows the newest post in full and the rest as short rows that open on tap, six at a time. The Member of the Semester form folds behind a "Nominate someone" button on a phone. About's "Why LACMS exists" is shorter and speaks to every healthcare course.
+
+## 189. Ask the Pharma portal (migration 138)
+
+**One-off setup:** run `db/migrations/138-ask-the-pharma-portal.sql` in the Supabase SQL Editor after 136 (and 137, if it hasn't been run yet). It is safe to run again. Until it is run the portal still works, using the 136 functions: Home shows the numbers, topics and trending from the feed, the Library shows a short preview, and the Live page is hidden.
+
+Ask the Pharma (Pharmacy course space → Ask the Pharma tab) is now a portal of its own with six pages, each with its own link (`member-hub.html#course/pharmacy/ask/<page>`):
+
+- **Home**: a hero with live numbers (answered %, questions asked, typical wait, solved), an ask box that searches questions and the Library as you type, popular prompts, the next live session with a countdown, a "Happening now" activity feed (it never names students), topic tiles with counts, trending questions, Library highlights, the people answering, and a 12-week chart of questions.
+- **Questions**: the feed and question view from before, restyled, with a Solved filter. Answers support light formatting (`**bold**`, `*italic*`, `- ` and `1. ` lists) with a toolbar and preview, a **Listen** button that reads an answer aloud, and a burst of confetti when an asker marks the answer that solved it.
+- **Library** (`/library`): every answer that a pharmacist verified or that the asker marked as solving it, searchable and by topic, with **Study as flashcards** (`/study`): flip cards, "Got it" / "Review again", keyboard and swipe, progress kept in the browser.
+- **Experts** (`/experts`): everyone who answers, with answers, verified, solved and helpful counts and the photo from their Network profile. People who answer can write a short **expert profile** (headline, up to 6 topics, intro, office hours).
+- **Live** (`/live`): live Q&As and clinics. The committee and anyone who answers can schedule, edit and remove sessions; members tap **I'm going** and download a calendar file. Sessions show for 30 days after they finish.
+- **My desk** (`/desk`): your numbers, what you follow, your questions, and for answerers the oldest unanswered questions; for the committee, reports to review.
+
+**The Ask sheet** replaces the old inline box: templates to start from, a question coach (detail, context, a clear question, a topic), similar questions already asked, and a **patient-details check** that spots things like NHS numbers, dates of birth, "Mrs Smith" or ward and bed numbers and asks the person to confirm nobody can be identified before posting.
+
+Keyboard: `/` opens search, `n` opens the Ask sheet. Styles are in `css/ask-pharma.css`; the old Ask styles were removed from `css/course-hub.css`.
+
+**Privacy:** the Ask the Pharma rows in the privacy notice now mention expert profiles, live sessions and "I'm going", and that flashcard progress stays in the browser. Its version number was *not* changed.
