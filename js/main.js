@@ -901,7 +901,9 @@
   // Briefly highlight an event row when arriving via a same-page-type anchor
   var hash = window.location.hash;
   if (hash) {
-    var target = document.querySelector(hash);
+    // Hashes like "#course/pharmacy" or "#c=Medicine" aren't CSS selectors; don't let them stop the rest of this file.
+    var target = null;
+    try { target = document.querySelector(hash); } catch (e) { target = null; }
     if (target && target.classList.contains('event-row')) {
       target.classList.add('is-highlighted');
     }

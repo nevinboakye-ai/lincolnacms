@@ -393,12 +393,11 @@
   var HUB = 'member-hub.html';
   var STEPS = [
     { page: HUB, target: null, title: 'Welcome to LACMS', body: 'This short tour shows you around the Members Hub first, then the rest of the site. It takes about two minutes, and you can leave at any time.' },
-    { page: HUB, target: ['#member-card-member', '#member-card-professional'], title: 'Your membership card', body: 'Your digital membership card, with your name and membership number. Keep it handy - it\'s how you show you\'re a member.' },
-    { page: HUB, target: ['[data-tour="details"]'], title: 'Your details', body: 'Your account at a glance. From here you can edit your Network profile (a short bio and your LinkedIn), change your password, or log out.', optional: true },
-    { page: HUB, target: ['#member-feed-section'], title: 'News & updates', body: 'Announcements from the committee appear here, newest first.', optional: true },
+    { page: HUB, target: ['[data-hub-drawer-open]', '#member-card-member', '#member-card-professional'], title: 'Your membership', body: 'Your digital membership card and number, your details and Network profile, your password and your privacy settings all open from here.' },
+    { page: HUB, target: ['[data-ch-grid]'], title: 'Your courses', body: 'Every course has its own space: resources, course leads and reps, and features like Sankofa for Medicine and Ask the Pharma for Pharmacy. Yours comes first, and you can look around any other course too.', optional: true },
+    { page: HUB, target: ['.ch-sidebox', '#member-feed-section'], title: 'Resources and news', body: 'The newest resources from every course, and announcements from the committee, side by side.', optional: true },
     { page: HUB, target: ['#perks-card'], title: 'Discounts & opportunities', body: 'Partner discount codes and opportunities shared with members before anyone else.', optional: true },
     { page: HUB, target: ['#resources-card', '#resources-locked-card'], title: 'LACMS Resources', body: 'A library of study resources - notes, past papers, websites and more - shared by members and organised by course. Members can add their own too.', optional: true },
-    { page: HUB, target: ['#sankofa-apply-card'], title: 'Sankofa Circles', body: 'Our mentorship programme. Medicine members can apply here to be matched into a Circle of mentors and mentees.', optional: true },
     { page: HUB, target: ['#network-card', '#network-locked-card'], title: 'The LACMS Network', body: 'A directory of members and the professionals supporting us. It\'s being built right now and opens up soon.', optional: true },
     { page: HUB, target: ['a.quick-link-card[href="events.html"]'], title: 'Events', body: 'See what\'s coming up and register for events straight from your account.', optional: true },
     { page: HUB, target: ['#motm-nominate-card'], title: 'Member of the Semester', body: 'Nominate someone who\'s gone above and beyond - the winner and runners-up win exciting LACMS prizes.', optional: true },

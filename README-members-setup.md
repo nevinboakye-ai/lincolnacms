@@ -2206,3 +2206,33 @@ Run `db/migrations/132-member-of-the-semester.sql` in the Supabase SQL Editor (s
 - **Forget emails and names** (after voting closes) now clears the names as well as the scrambled emails. The answers and reasons stay.
 - **Privacy:** the privacy notice rows for the Wrapped were updated to say names are stored with votes. Its version number was *not* changed (changing it asks every member to read the notice again): bump `PRIVACY_VERSION` in `js/privacy.js` and the date in `privacy.html` if you want members to re-read it.
 
+
+## 187. Members Hub by course, course leads and reps, and Ask the Pharma (migration 136)
+
+**One-off setup:** run `db/migrations/136-course-spaces-and-ask-the-pharma.sql` in the Supabase SQL Editor (safe to run again). Until it is run, the hub still shows the course tiles (from a built-in list), but without numbers, leads and reps, and Ask the Pharma says it is opening soon.
+
+**The new Members Hub (`member-hub.html`)**
+- **Course spaces first.** The hub opens on a tile for each course (Medicine, MPharm & PharmSci, Biomedical Science, Nursing, Midwifery, Dental Hygiene and Therapy, Diagnostic Radiography, Occupational Therapy). The member's own course is first and marked "Your course". Every member and professional can open every course.
+- **One screen.** Beside the tiles: shortcuts (Dashboard, Network, Perks, Resources, Events, Member of the Semester) and a panel with **All resources** (newest from every course, searchable) and **News & updates**. Opening a course fills the screen with that course's space instead of a long page; each tab scrolls inside the space.
+- **My membership** (button under the greeting) opens a side drawer with the membership card, Account & profile, password, and My data & privacy. Nothing was removed, it just moved.
+- **A course space** has tabs: **Overview** (about, numbers, course team, latest resources, the course's feature), **Resources** (that course's resources with search and year filters, plus Share and Open the library buttons), **People** (course leads and reps, with Message and LinkedIn buttons), then **Sankofa** for Medicine (the existing Sankofa cards moved here) and **Ask the Pharma** for Pharmacy. The bar at the top switches course without going back.
+- Links can be shared: `member-hub.html#course/pharmacy`, `#course/pharmacy/people`, `#course/pharmacy/ask`, `#course/pharmacy/ask/new` (opens the ask box) and `#course/pharmacy/ask/<question id>`.
+- `member-resources.html` now understands `#r=<id>` (opens one resource) and `#share=<course>` (opens the share form with that course ticked), which the course spaces use.
+
+**Course leads and reps (committee)**
+- Open a course -> **People** -> **Add**. Search for a member or professional by name, or add someone by name only if they have no account yet. Optional title (e.g. "Year 2 rep"), year and short intro. **Remove** (tap twice) on any card.
+- **Overview -> Edit** changes the course's tagline and description, and can hide a course from the hub.
+- Who can do this: the president, the Executive Committee, and anyone given **Members Hub: Course spaces** in Hub Access (closed by default).
+- Course leads can also answer in their course's Ask the Pharma.
+
+**Ask the Pharma (MPharm & PharmSci)**
+- **Students ask; pharmacists, the committee and course leads answer.** Every member and professional can read everything. The feed is like a social feed (newest first, with the best answer previewed under each question); tapping a question opens it beside the feed (or full screen on a phone).
+- **Asking:** a topic is required (Pharmacology, Clinical & therapeutics, Calculations, Pharmaceutics, Law & ethics, Placements & foundation year, OSCEs & exams, Careers, Other). While someone types, **"Already asked?"** suggests similar questions. Drafts are kept in the browser. **Ask anonymously** hides the name from students and professionals; the committee can still see it, for safety.
+- **Answering:** active professionals in the *pharmacist* category, the Executive and Supporting Committee, the president and the course's leads. Answers can carry a source link (BNF, NICE...). The asker can add follow-ups.
+- **Making it useful:** *Me too* (I want this answered too, also follows it), *Follow* (a red badge on the course tile, the Ask tab and the Following filter when there's a new answer), *Helpful* on answers, *This solved it* (the asker marks the answer, shown as Solved), and **Verified** (a pharmacist or the committee checks an answer; editing removes it). Filters: All, Unanswered, Answered, Following, Mine; topic; sort by newest, recent activity, most "me too" or oldest. A "N new questions" pill appears when others post.
+- **For answerers:** "You answer here as Pharmacist" with **Answer the oldest first**, which opens the unanswered queue oldest first. A **Most helpful** list credits the people answering, and the header shows how many questions are answered and the typical time to a first answer.
+- **Safety and moderation:** every question and answer has a ... menu: Report (unsafe or wrong, patient details, unkind, spam), and for the committee Pin, Close to new answers, Hide (with a reason the asker sees), Show again and Delete. Reports appear at the top of the right-hand panel for the committee. People can edit or delete their own posts. A note under the ask box and in the panel says it is for learning, not personal medical advice.
+- **Enforced in the database:** everything goes through `ask_*` functions (no direct table access), which check who can see names, who can answer, verify and moderate, cap posting (6 questions or 30 answers an hour), and keep hidden posts visible only to their author and the committee.
+- **Changing who can answer:** `hub_courses.ask_pro_categories` for the course (`{pharmacist}` for Pharmacy; set it to `null` to let any active professional answer). Topics are `hub_courses.ask_topics`. To give another course its own Ask, add `'ask'` to its `features` and set `ask_title`.
+
+**Privacy:** the privacy notice has a new row for Ask the Pharma and course leads/reps, and a retention row. Its version number was *not* changed.
