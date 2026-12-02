@@ -729,3 +729,29 @@ body.ch-drawer-open { overflow: hidden; }
 .ch-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .ch-person { padding: 0.65rem 0.7rem; }
 .ch-person .ch-av--lg { width: 46px; height: 46px; font-size: 0.95rem; }
+
+/* Course names are never cut off: they wrap to the next line (and shrink a little on small screens). */
+.ch-switch { flex-wrap: wrap; overflow: visible; mask-image: none; -webkit-mask-image: none; }
+.ch-switch a { white-space: normal; text-align: left; }
+.ch-tile-name { hyphens: manual; -webkit-hyphens: manual; overflow-wrap: break-word; word-break: normal; }
+.ch-mate-text strong { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.ch-other-text strong { overflow-wrap: break-word; }
+@media (max-width: 640px) {
+  .ch-tile-top { align-items: flex-start; }
+  .ch-tile-name { font-size: 0.9rem; line-height: 1.2; }
+  .ch-switch a { font-size: 0.74rem; padding: 0.25rem 0.55rem; }
+}
+@media (max-width: 380px) {
+  .ch-tile-icon { width: 30px; height: 30px; }
+  .ch-tile-name { font-size: 0.84rem; }
+}
+/* The course switcher gets its own line under "All courses" when space is tight, and tabs wrap instead of scrolling off. */
+.ch-course-bar { flex-wrap: wrap; }
+.ch-tabs { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 979px) {
+  .ch-course-bar .ch-switch { flex: 1 1 100%; order: 2; }
+}
+@media (max-width: 640px) {
+  .ch-tabs { gap: 0; }
+  .ch-tab { padding: 0.55rem 0.45rem 0.6rem; font-size: 0.78rem; gap: 0.25rem; }
+}
