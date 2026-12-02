@@ -52,7 +52,7 @@
   var MAX_AGE_MS = 6 * 60 * 60 * 1000;
   var REFRESH_MARGIN_MS = 3 * 60 * 1000;     // ask for a new token this long before the old one runs out
 
-  var COURSES = ['Medicine', 'Pharmacy', 'Dental Hygiene and Therapy', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
+  var COURSES = ['Medicine', 'Pharmacy', 'Psychology', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
   var YEARS = ['Foundation Year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Masters'];
   var MEMBER_TYPES = {
     member: 'Member',

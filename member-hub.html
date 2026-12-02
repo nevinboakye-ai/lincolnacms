@@ -7,8 +7,8 @@
 <title>Members Hub - LACMS</title>
 <meta name="description" content="Your LACMS membership profile and digital membership card.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
-<link rel="stylesheet" href="css/styles.css?v=20260824-218">
-<link rel="stylesheet" href="css/course-hub.css?v=20261202-1">
+<link rel="stylesheet" href="css/styles.css?v=20261202-2">
+<link rel="stylesheet" href="css/course-hub.css?v=20261202-2">
 </head>
 <body>
 
@@ -168,8 +168,7 @@
         <div class="ch-grid" role="list" data-ch-grid></div>
       </div>
 
-      <aside class="ch-side" aria-label="Shortcuts, resources and news">
-        <div class="ch-shortcuts">
+      <div class="ch-shortcuts" aria-label="Shortcuts">
   <section class="hub-block hub-block--tiles" id="member-hub-content-links" style="display:none;" aria-label="Your Members Hub">
     <div class="container">
       <div class="hub-tiles">
@@ -299,30 +298,19 @@
     </div>
   </section>
         </div>
-        <div class="ch-sidebox">
-          <div class="ch-sidetabs" role="tablist" aria-label="All courses">
-            <button type="button" role="tab" class="is-on" aria-selected="true" data-ch-side-tab="resources">All resources <b data-ch-res-total></b></button>
-            <button type="button" role="tab" aria-selected="false" data-ch-side-tab="news">News &amp; updates</button>
-          </div>
-          <div class="ch-sidepanel" data-ch-side-panel="resources">
-            <label class="ch-search">
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" placeholder="Search every course's resources" data-ch-home-q aria-label="Search all resources">
-            </label>
-            <div class="ch-scroll" data-ch-side-resources><p class="ch-empty">Loading&hellip;</p></div>
-            <p class="ch-side-foot"><a href="member-resources.html">Open the library</a><a href="member-resources.html#share=General">Share a resource</a></p>
-          </div>
-          <div class="ch-sidepanel ch-scroll" data-ch-side-panel="news" hidden>
+
+      <div class="ch-feed">
   <section class="hub-block hub-block--feed" id="member-feed-section" style="display:none;" aria-label="News and updates">
-    <div class="container">
-      <div class="hub-block-head"><h2>News &amp; updates</h2></div>
-      <div id="feed-list" class="feed-list"></div>
-      <p id="feed-empty" style="display:none; color: var(--color-text-faint);">No news yet - check back soon.</p>
+    <div class="ch-feed-head">
+      <div><span class="eyebrow">For every course</span><h2>News &amp; updates</h2></div>
+      <p class="ch-muted">From the committee. Like and comment to join in.</p>
     </div>
+    <div class="ch-feed-compose" data-hf-compose hidden></div>
+    <div id="feed-list" class="feed-list hf-list" aria-live="polite"></div>
+    <p id="feed-empty" class="ch-empty" style="display:none;">No news yet. Check back soon.</p>
+    <p class="hf-more" data-hf-more hidden><button type="button" class="btn btn-outline">Show older posts</button></p>
   </section>
-          </div>
-        </div>
-      </aside>
+      </div>
     </div>
 
     <div class="ch-course" data-ch-course hidden></div>
@@ -618,23 +606,24 @@
 </footer>
 
 <script src="js/vendor/supabase-js-2.118.0.min.js"></script>
-<script src="js/view-as.js?v=20260824-215"></script>
+<script src="js/view-as.js?v=20261202-2"></script>
 <script src="js/supabase-client.js"></script>
 <script src="js/wrapped-promo.js?v=20260824-216"></script>
-<script src="js/main.js?v=20261202-1"></script>
-<script src="js/members.js?v=20261202-1"></script>
+<script src="js/main.js?v=20261202-2"></script>
+<script src="js/hub-feed.js?v=20261202-2"></script>
+<script src="js/members.js?v=20261202-2"></script>
 <script src="js/notifications.js?v=20260824-215"></script>
 <script src="js/badge-lore.js?v=20260824-183"></script>
 <script src="js/journey.js?v=20260824-215"></script>
 <script src="js/nominate.js?v=20260824-215"></script>
 <script src="js/feedback-entry.js?v=20260824-183"></script>
-<script src="js/hub-layout.js?v=20260824-183"></script>
-<script src="js/guidance.js?v=20261202-1"></script>
+<script src="js/hub-layout.js?v=20261202-2"></script>
+<script src="js/guidance.js?v=20261202-2"></script>
 <script src="js/sankofa-common.js?v=20260824-183"></script>
 <script src="js/sankofa-hub.js?v=20260824-183"></script>
 <script src="js/ask-pharma.js?v=20261202-1"></script>
-<script src="js/course-hub.js?v=20261202-1"></script>
+<script src="js/course-hub.js?v=20261202-2"></script>
 <script src="js/chat.js?v=20260824-183"></script>
-<script src="js/privacy.js?v=20260824-185"></script>
+<script src="js/privacy.js?v=20261202-2"></script>
 </body>
 </html>

@@ -270,7 +270,7 @@
   // are LACMS's actual courses/years", rather than free text that could
   // drift (a typo'd course name would never match anything elsewhere on
   // the site that groups or filters by course).
-  var LACMS_COURSES = ['Medicine', 'Pharmacy', 'Dental Hygiene and Therapy', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
+  var LACMS_COURSES = ['Medicine', 'Pharmacy', 'Psychology', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
   var LACMS_YEARS = ['Foundation Year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Masters'];
 
   // ---- Request-account page (request-account.html): public, no login
@@ -1481,6 +1481,8 @@
         // No access to the feed (Hub Access rules): leave the section
         // hidden rather than showing an empty "No news yet".
         if (!hubFeatureAllowed(access, 'news_feed', true)) return null;
+        // Members Hub: js/hub-feed.js draws the feed with likes and comments.
+        if (window.lacmsHubFeed) { window.lacmsHubFeed.load(); return null; }
         return supabaseClient
           .from('announcements')
           .select('*')
@@ -2434,7 +2436,7 @@
     var lockWrap = document.getElementById('opportunities-locked-wrap');
     var lockedRowsEl = document.getElementById('opportunities-locked-rows');
     if (lockWrap && lockedRowsEl) {
-      lockedRowsEl.innerHTML = rows.map(renderOpportunityRow).join('');
+      lockedRowsEl.innerHTML = rows.slice(0, 4).map(renderOpportunityRow).join('');
       lockWrap.style.display = '';
     }
   }
@@ -3809,6 +3811,48 @@
       newsFeedListEl.innerHTML = rows.map(function (row) {
         return renderNewsPost(row, likedIds.indexOf(row.id) !== -1);
       }).join('');
+      compactNewsFeed();
+    }
+
+    // On a phone the first post shows in full and the rest fold into short rows (thumbnail, title, two lines)
+    // that open when tapped, with older posts behind "Show more". Keeps the page to a couple of screens.
+    function compactNewsFeed() {
+      if (!window.matchMedia || !window.matchMedia('(max-width: 760px)').matches) return;
+      var PAGE = 6;
+      var posts = Array.prototype.slice.call(newsFeedListEl.querySelectorAll('.news-post'));
+      newsFeedListEl.classList.add('news-feed-list--compact');
+      posts.forEach(function (post, i) {
+        if (i > 0) post.classList.add('is-folded');
+        if (i >= PAGE) post.hidden = true;
+        var body = post.querySelector('.news-post-body');
+        if (i > 0 && body) {
+          var open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'news-unfold';
+          open.setAttribute('aria-label', 'Read ' + ((post.querySelector('.news-post-title') || {}).textContent || 'post'));
+          post.appendChild(open);
+        }
+      });
+      if (posts.length > PAGE) {
+        var more = document.createElement('p');
+        more.className = 'news-more';
+        more.innerHTML = '<button type="button" class="btn btn-outline">Show older posts</button>';
+        newsFeedListEl.parentNode.insertBefore(more, newsFeedListEl.nextSibling);
+        more.querySelector('button').addEventListener('click', function () {
+          var hidden = posts.filter(function (p) { return p.hidden; });
+          hidden.slice(0, PAGE).forEach(function (p) { p.hidden = false; });
+          if (hidden.length <= PAGE) more.remove();
+        });
+      }
+      newsFeedListEl.addEventListener('click', function (e) {
+        var t = e.target.closest('.news-post:not(.is-folded) .news-post-text');
+        if (t) { t.classList.add('is-open'); return; }
+        var b = e.target.closest('.news-unfold');
+        if (!b) return;
+        var post = b.closest('.news-post');
+        post.classList.remove('is-folded');
+        b.remove();
+      });
     }
 
     function renderNewsPost(row, isLiked) {
@@ -3985,7 +4029,7 @@
     // BMedSci", "Nursing and Midwifery BSc (Hons)"), so an exact-match
     // lookup against these plain names would never hit and everything
     // would fall through to alphabetical order instead.
-    var NETWORK_COURSE_ORDER = ['Medicine', 'Pharmacy', 'Dental Hygiene and Therapy', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
+    var NETWORK_COURSE_ORDER = ['Medicine', 'Pharmacy', 'Psychology', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
     var NETWORK_ACCENTS = ['gold', 'green', 'red', 'purple'];
 
     // The same course turns up under different names - older accounts
@@ -5896,7 +5940,7 @@
     // then green/red/purple for whichever courses follow it) — dupli-
     // cated locally rather than shared since this page's script scope
     // is entirely separate from member-network.html's.
-    var DASH_COURSE_ORDER = ['Medicine', 'Pharmacy', 'Dental Hygiene and Therapy', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
+    var DASH_COURSE_ORDER = ['Medicine', 'Pharmacy', 'Psychology', 'Diagnostic Radiography', 'Nursing', 'Midwifery', 'Biomedical Science', 'Occupational Therapy'];
     var DASH_ACCENTS = ['gold', 'green', 'red', 'purple'];
     var DASH_ACCENT_COLORS = {
       gold: { bg: 'rgba(212, 166, 43, 0.22)', fg: 'var(--color-gold-light)' },
