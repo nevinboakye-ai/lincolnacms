@@ -2273,3 +2273,38 @@ Ask the Pharma (Pharmacy course space → Ask the Pharma tab) is now a portal of
 Keyboard: `/` opens search, `n` opens the Ask sheet. Styles are in `css/ask-pharma.css`; the old Ask styles were removed from `css/course-hub.css`.
 
 **Privacy:** the Ask the Pharma rows in the privacy notice now mention expert profiles, live sessions and "I'm going", and that flashcard progress stays in the browser. Its version number was *not* changed.
+
+## 190. The email system: target any course, year, role or person; event tickets; meeting invitations (migration 139)
+
+Dashboard → **Email** is now a full email system. Anyone with the Email tile (and the president) can use it.
+
+**One-off setup (about 10 minutes)**
+
+1. **Database:** run `db/migrations/139-email-system.sql` in the Supabase SQL Editor (safe to run again). Until it is run, the Email section shows a short "one step to switch on" note instead.
+2. **Sending:** Supabase → Edge Functions → Deploy a new function named exactly `send-campaign`, paste `supabase/functions/send-campaign/index.ts`, Deploy. It uses the `RESEND_API_KEY` and `RESEND_FROM_EMAIL` secrets you already have. Optional secret: `SITE_URL` (defaults to `https://lincolnacms.uk`).
+3. **Tracking and one-click unsubscribe:** deploy a second function named exactly `email-hooks` from `supabase/functions/email-hooks/index.ts`, and in its settings switch **Verify JWT off** (Resend and email apps call it without a login; it checks Resend's signature itself).
+4. **Delivery tracking (opens, clicks, bounces):** in Resend → Webhooks → Add endpoint: `https://<your-project>.supabase.co/functions/v1/email-hooks`, events *email.delivered, email.opened, email.clicked, email.bounced, email.complained, email.failed*. Copy its signing secret (`whsec_…`) into a Supabase secret named `RESEND_WEBHOOK_SECRET`. In Resend → Domains → your domain, switch on **open tracking** and **click tracking**. Without this step everything still sends; the Sent list just shows "Sent" rather than opened/clicked.
+5. **Scheduled sends (recommended):** scheduled emails also go out whenever anyone opens the Email section after their time, but to send them on time without that, add a Supabase Cron job (Integrations → Cron → Create job, every minute, type "Edge Function" → `send-campaign`, method POST, body `{"action":"cron"}`, add the header `x-cron-secret: <a long random text>` and keep the Authorization header Supabase fills in), and put the same random text in a secret named `EMAIL_CRON_SECRET`.
+6. Optional: redeploy `send-account-email` and `send-member-email`. A fix in this change makes their fonts and buttons display properly in every email app (a quote mark was ending the style early).
+
+**Writing an email**
+
+1. **What are you sending?** A *message*, an *event ticket* or a *meeting invitation*.
+2. **Who is it for?** Tap one or more groups: *Every member*, any **course** (only Pharmacy, only Medicine… the Members Hub course spaces, so they match exactly), the **Whole / Executive / Supporting Committee**, general members, course leads and reps, sixth-formers, people listed but not signed in yet, professionals (by kind), Sankofa, Member of the Semester, event registrants and guests, account requests. **Narrow down** to only some courses, years or committee/not committee. **Add a specific person** by searching, or **paste addresses** (anyone, e.g. guest speakers: "Name <email>" works). Untick anyone in the list. People who unsubscribed or bounced are left out automatically and shown why.
+3. **Event / meeting details.** Tickets: event (pick from the Events page or type), date and times (UK time), venue, address, ticket type (Exclusive invitation, VIP…), admits, dress code, notes. Meetings: name, link (Teams / Zoom / Meet detected), date and time, meeting ID, passcode, notes. A calendar invitation is attached (Gmail and Outlook show "Add to calendar").
+4. **Message.** Templates for each kind (and the committee's own saved templates), the From name (LACMS, LACMS Events…), subject, preview text, and a toolbar for bold, headings, lists, links, gold buttons, notes and lines. Fill-ins: `{first_name}`, `{name}`, `{course}`, `{year}`, `{event}`, `{date}`, `{time}`, `{ticket_code}`, `{meeting_link}`, and `{details}` to place the ticket or meeting box. The **preview** is the real email, for any chosen person, on a computer or a phone. **Send me a test** (plus up to two more addresses).
+5. **Send now or later.** Before sending it checks for missing details, `[square brackets]` left to fill in, past dates and big sends, then asks you to confirm.
+
+**Essential** (tick box): account, membership, safety or an event the person is attending. Goes to people who unsubscribed too, with no unsubscribe link. Not for news.
+
+**Drafts & scheduled:** drafts are saved in the database, so any committee member can pick them up. Scheduled emails can be opened (which pauses them), sent now or unscheduled.
+
+**Sent:** every email with sent / opened / clicked / came (tickets) bars. Open one to see each person's status, filter (opened, not opened, clicked, failed, checked in…), search, **retry the failed ones**, **email these people again** (everyone, only those who didn't open it, only those who came…), **reuse the email**, **download a CSV**. Meetings: **change the time or link** (updates the entry already in people's calendars) or **cancel the meeting** (removes it from their calendars). Emails sent before this change are under "Earlier emails".
+
+**Tickets at the door:** each person gets their own code (like `K7QM-29XD`, no look-alike letters) and QR code, and a ticket page (`ticket.html`) with Add to calendar and Print. Scan the QR with any phone camera while signed in with the Email or Events tile and a big **Check in** button appears; a second scan says "Already used". Or type the code in Sent → the email → Door. **Send this ticket to more people** adds people to the same door list. People who already have a ticket for the same event are left out of a new ticket email unless you choose otherwise.
+
+**Unsubscribes:** every update has an unsubscribe link (`unsubscribe.html`, nothing happens until they press the button) and the one-click Unsubscribe header Gmail and Yahoo require for bulk senders. Bounces and spam complaints are added automatically. The Unsubscribes tab lists everyone, lets you take someone off by hand, or allow emails again if they ask. Switching updates back on in My data & privacy clears an email unsubscribe too.
+
+**How it works:** `email_campaigns` (one row per email) and `email_recipients` (one per person: status, Resend id, delivered/opened/clicked/bounced, ticket code, check-in). `send-campaign` sends on the server in batches of 50 (singly, about 8 a second, when there is a calendar attachment), so closing the page doesn't stop it; very long lists carry on in the next call. It never sends the same email twice (claimed rows plus Resend idempotency keys). Up to 2,000 people per email.
+
+**Privacy:** the "We email you" row, the Emails section and the retention table in the privacy notice now cover opens and clicks, tickets and check-ins, meeting invitations and unsubscribes. Its version number was *not* changed.
