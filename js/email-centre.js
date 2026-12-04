@@ -1,19 +1,29 @@
-// Dashboard > Email (the president, or anyone given the Email tile): write an email from the website and send it to exactly
-// the people you choose - for example only the students who applied to Sankofa, only one
-// phase, only those already placed in a Circle, one named person, or a mix - and keep a record
-// of everything that was sent.
+// Dashboard > Email: the society's email system (the president, or anyone given the Email tile).
 //
-// How it works:
-//   * Who can receive: built in the browser from what the dashboard already gets through the
-//     president-only RPCs (members, professionals, Sankofa applications and phases, the Hub's
-//     Circles, pending account requests). Nothing about anyone is sent anywhere until you press
-//     send.
-//   * Sending: one email per person through the same send-account-email Edge Function the
-//     account-request emails use (type "custom"), so each person gets their own personalised
-//     message ({first_name}, {name}, {email}, {phase}, {circle}) and each email tells people to write to the committee
-//     address (acms@lincolnsu.com) rather than reply. There is no "reply all" and nobody sees anyone else's address.
-//   * Record: every send is written to email_log (migration 097), grouped into a batch, and shown
-//     under "Sent" with who it went to, when, and whether it worked. Failed ones can be retried.
+// What it does
+//   * Write to exactly the people you mean: whole courses (only Pharmacy, only Medicine ...), years,
+//     the Executive or Supporting Committee, course leads and reps, professionals, Sankofa, event
+//     guests, people who got an earlier email (or only those who didn't open it), and any individual
+//     person, by name or by pasting addresses. Groups can be combined and narrowed down.
+//   * Three kinds of email: a message, an event ticket (each person gets their own ticket code and
+//     QR code, checked in at the door) and an online meeting invitation (join button, passcode and a
+//     calendar invitation that Gmail and Outlook add with one tap).
+//   * Templates (built in and your own), formatting, a live preview exactly as it will arrive (on a
+//     computer or a phone), test sends, drafts that any committee member can pick up, and sending
+//     later at a time you choose.
+//   * A record of everything: delivered, opened, clicked, bounced, unsubscribed; retry the failed
+//     ones, email the same people again, export to a spreadsheet, check tickets in.
+//   * Unsubscribes are respected automatically. Essential messages (account, safety, an event the
+//     person is attending) can still go to everyone they concern.
+//
+// How it works
+//   * Who can be emailed comes from email_audience() (migration 139) plus the Sankofa, Member of the
+//     Semester, event and account-request lists the dashboard already has. Nothing about anyone
+//     leaves the database until you send.
+//   * An email is saved as a row in email_campaigns, with one row per person in email_recipients.
+//     The send-campaign Edge Function does the sending on the server (closing this page doesn't stop
+//     it), and the email-hooks Edge Function records delivery, opens, clicks, bounces and unsubscribes.
+//   * Emails sent before migration 139 (email_log) are still listed under Sent > Earlier emails.
 (function () {
   'use strict';
 
@@ -22,18 +32,21 @@
   if (!root) return;
   var panel = document.getElementById('dash-panel-email');
 
-  var MAX_PER_BATCH = 200;
-  var SEND_GAP_MS = 450;          // a gentle pace so the email service never rate-limits a batch
-  var DRAFT_KEY = 'lacms-email-draft';
+  var MAX_RECIPIENTS = 2000;
+  var BIG_SEND = 100;
+  var DRAFT_KEY = 'lacms-email-compose-v2';
+  var TZ = 'Europe/London';
+  var SITE = 'https://lincolnacms.uk';
 
   // ---------------------------------------------------------------------
-  // Small helpers
+  // Helpers
   // ---------------------------------------------------------------------
   function esc(s) {
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function lc(s) { return String(s || '').trim().toLowerCase(); }
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+  function plural(n, one, many) { return n.toLocaleString('en-GB') + ' ' + (n === 1 ? one : (many || one + 's')); }
+  function pct(n, d) { return d ? Math.round((n / d) * 100) + '%' : '–'; }
   function timeAgo(iso) {
     var t = new Date(iso); if (isNaN(t.getTime())) return '';
     var m = Math.floor((Date.now() - t.getTime()) / 60000);
@@ -43,10 +56,11 @@
     if (h < 24) return h + ' hr ago';
     var d = Math.floor(h / 24);
     if (d < 14) return d + (d === 1 ? ' day ago' : ' days ago');
-    return t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: TZ });
   }
   function when(iso) {
-    return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    if (!iso) return '';
+    return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ }).replace(/\s?(am|pm)/i, function (m) { return m.trim().toLowerCase(); });
   }
   function uuid() {
     if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -55,212 +69,280 @@
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
-  // "Dr Ada Okoye" -> "Dr Okoye", anyone else by first name.
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function validEmail(s) { return /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/.test(String(s || '').trim()); }
   function greetName(name) {
     var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
     if (parts.length > 1 && /^(dr|prof|professor)\.?$/i.test(parts[0])) return parts[0] + ' ' + parts[parts.length - 1];
     return parts[0] || 'there';
   }
-  function merge(text, p) {
-    return String(text || '')
-      .replace(/\{first_name\}/gi, greetName(p.name))
-      .replace(/\{name\}/gi, p.name || '')
-      .replace(/\{email\}/gi, p.email || '')
-      .replace(/\{phase\}/gi, p.phase || 'this phase')
-      .replace(/\{circle\}/gi, p.circle || 'your Circle')
-      .replace(/\{event\}/gi, (state.refine.event !== 'all' && eventName(state.refine.event)) || (p.lastFeedbackEvent) || '[event name]')
-      .replace(/\{feedback_link\}/gi, state.refine.event !== 'all' ? feedbackLink(state.refine.event) : '[feedback link]');
-  }
-  // Same rules as the Edge Function's textToHtml, so the preview matches what is sent.
-  function previewHtml(text) {
-    return String(text || '').replace(/\r\n/g, '\n').split(/\n{2,}/).filter(function (para) { return para.trim(); }).map(function (para) {
-      var html = esc(para.trim()).replace(/https?:\/\/[^\s<]+/g, function (m) {
-        var trail = (/[.,;:!?)\]]+$/.exec(m) || [''])[0];
-        var url = trail ? m.slice(0, m.length - trail.length) : m;
-        return '<a href="' + url + '" target="_blank" rel="noopener">' + url + '</a>' + trail;
-      });
-      return '<p>' + html.replace(/\n/g, '<br>') + '</p>';
-    }).join('');
+  function debounce(fn, ms) {
+    var t = null;
+    return function () { var a = arguments; clearTimeout(t); t = setTimeout(function () { fn.apply(null, a); }, ms); };
   }
   function describeError(error) {
     if (error && error.context && typeof error.context.json === 'function') {
       return error.context.json().then(
-        function (body) { return (body && body.error) || error.message || 'Failed to send the email'; },
-        function () { return error.message || 'Failed to send the email'; }
+        function (body) { return (body && body.error) || error.message || 'Something went wrong'; },
+        function () { return error.message || 'Something went wrong'; }
       );
     }
-    return Promise.resolve((error && error.message) || 'Failed to send the email');
+    return Promise.resolve((error && error.message) || 'Something went wrong');
   }
-  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function invoke(body) {
+    return supabaseClient.functions.invoke('send-campaign', { body: body }).then(function (r) {
+      if (r.error) {
+        return describeError(r.error).then(function (msg) {
+          if (/failed to send a request|not found|404|fetch/i.test(msg)) msg = 'The send-campaign function isn\'t reachable. Has it been deployed? (README section 190.) ' + msg;
+          throw new Error(msg);
+        });
+      }
+      return r.data || {};
+    });
+  }
+
+  // Times are always UK time, whatever computer you're on: "2026-12-12" + "19:30" -> the right instant.
+  function londonOffsetMinutes(utcMs) {
+    var parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(utcMs));
+    var o = {}; parts.forEach(function (p) { o[p.type] = p.value; });
+    var asUtc = Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute);
+    return Math.round((asUtc - utcMs) / 60000);
+  }
+  function londonIso(date, time) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return '';
+    var t = /^\d{2}:\d{2}$/.test(time || '') ? time : '00:00';
+    var guess = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), +t.slice(0, 2), +t.slice(3, 5));
+    var off = londonOffsetMinutes(guess);
+    var ms = guess - off * 60000;
+    var off2 = londonOffsetMinutes(ms);
+    if (off2 !== off) ms = guess - off2 * 60000;
+    return new Date(ms).toISOString();
+  }
+  function londonParts(iso) {
+    if (!iso) return { date: '', time: '' };
+    var d = new Date(iso); if (isNaN(d.getTime())) return { date: '', time: '' };
+    var parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(d);
+    var o = {}; parts.forEach(function (p) { o[p.type] = p.value; });
+    return { date: o.year + '-' + o.month + '-' + o.day, time: (o.hour === '24' ? '00' : o.hour) + ':' + o.minute };
+  }
+  function prettyWhen(details) {
+    if (!details || !details.starts_at) return '';
+    var opts = { weekday: 'short', day: 'numeric', month: 'short', timeZone: details.all_day ? 'UTC' : TZ };
+    var s = new Date(details.starts_at).toLocaleDateString('en-GB', opts);
+    if (details.all_day) return s;
+    var t = function (iso) { return new Date(iso).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ }).replace(/\s/g, '').toLowerCase(); };
+    return s + ', ' + t(details.starts_at) + (details.ends_at ? ' to ' + t(details.ends_at) : '');
+  }
+  function platformOf(url) {
+    var u = lc(url);
+    if (!u) return '';
+    if (u.indexOf('teams.microsoft') !== -1 || u.indexOf('teams.live') !== -1) return 'Microsoft Teams';
+    if (u.indexOf('zoom.us') !== -1) return 'Zoom';
+    if (u.indexOf('meet.google') !== -1) return 'Google Meet';
+    if (u.indexOf('webex') !== -1) return 'Webex';
+    return 'Online';
+  }
+  // Fetch every row of a query, 1000 at a time (Supabase returns at most 1000 per request).
+  function selectAll(makeQuery) {
+    var out = [];
+    function page(from) {
+      return makeQuery().range(from, from + 999).then(function (r) {
+        if (r.error) throw r.error;
+        out = out.concat(r.data || []);
+        return (r.data || []).length === 1000 ? page(from + 1000) : out;
+      });
+    }
+    return page(0);
+  }
+  function csvCell(v) { var s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type || 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
 
   // ---------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------
-  function freshRefine() { return { phase: 'all', status: 'all', course: 'all', placed: 'all', circle: 'all', event: 'all', updates: 'asked' }; }
+  function freshRefine() { return { phase: 'all', status: 'all', placed: 'all', circle: 'all', event: 'all', updates: 'asked', procat: 'all', subset: 'all' }; }
+  function freshCompose(kind) {
+    return {
+      id: null, kind: kind || 'message', template: '',
+      subject: '', preheader: '', body: '', fromName: '', essential: false,
+      details: { calendar: true, admits: 1 },
+      dateParts: { date: '', start: '', end: '', allDay: false },
+      groups: [], refine: freshRefine(), fromCampaign: null,
+      filters: { courses: {}, years: {}, role: 'any' },
+      manual: {}, extras: [], excluded: {}, allowSecondTicket: false,
+      when: 'now', sendAt: ''
+    };
+  }
 
   var state = {
-    tab: 'write',
-    loaded: false,
-    loading: false,
-    loadErrors: [],
-    people: {},              // lower(email) -> person
-    rounds: [],              // [{ id, name }]
-    circles: [],             // [{ id, name }]
-    audience: '',            // chosen group id
-    refine: freshRefine(),
-    manual: {},              // lower(email) -> true: people added by search
-    excluded: {},            // lower(email) -> true: unticked in the list
-    optOut: {},              // lower(email) -> true: has opted out of society updates (migration 110)
-    essential: false,        // an essential account / safety message: sent even to people who opted out
-    search: '',
-    subject: '',
-    message: '',
-    template: '',
-    saved: null,             // saved templates (account_email_templates), null until loaded
-    log: [],                 // recent email_log rows, newest first
-    logLoaded: false,
-    logError: '',
-    openBatch: '',
-    sending: null,           // { done, total, sent, failed, cancelled, batch }
-    result: null,            // summary after a batch
-    myEmail: '',
-    siteEvents: [],          // [{ slug, name }] for the event pickers
-    fbUnavailable: true,     // true until the feedback lists (migration 100) have loaded
-    motmUnavailable: true,   // true until the Member of the Semester lists (migration 099) have loaded
-    motmNominators: {}       // lower(email) -> true: has nominated this month
+    tab: 'compose',
+    loaded: false, loading: false, setupNeeded: false, loadErrors: [],
+    people: {}, courses: [], years: [], rounds: [], circles: [], siteEvents: [],
+    suppressed: {},               // lower(email) -> { reason, at }
+    me: { email: '', name: '' },
+    fbUnavailable: true, motmUnavailable: true,
+    campaigns: [], stats: {}, campaignsError: '',
+    ticketHolders: {},            // event key -> { lower(email): true }
+    saved: null,                  // saved templates
+    legacy: [], legacyOpen: false,
+    c: freshCompose(),
+    search: '', paste: '', pasteOpen: false,
+    previewAs: '', previewMode: 'desktop', previewHtml: '', previewError: '', previewBusy: false,
+    testTo: '', testOpen: false, testBusy: false, testResult: '',
+    confirm: null,                // { kind: 'send'|'schedule', n }
+    progress: null,               // { campaignId, total, sent, failed, skipped, done, error }
+    flash: '',
+    openCampaign: '', detail: null, detailFilter: 'all', detailSearch: '', doorCode: '', doorResult: '', addPeople: '',
+    supSearch: '', supAdd: ''
   };
 
   // ---------------------------------------------------------------------
-  // Built-in templates
+  // Built-in templates, by kind
   // ---------------------------------------------------------------------
   var TEMPLATES = [
-    {
-      id: 'sk-launch', name: 'Sankofa launch - meeting link',
-      subject: 'Sankofa Circles launches soon - join us',
-      message: 'Hi {first_name},\n\nSankofa Circles is officially launching and we would love you to be there.\n\nWhen: [date and time]\nWhere: [location or meeting link]\n\nWe will introduce the Circles, how mentoring works and what happens next. If you cannot make it, just email us at acms@lincolnsu.com and let us know.\n\nThe LACMS Committee'
-    },
-    {
-      id: 'sk-welcome', name: 'Sankofa - welcome to your Circle',
-      subject: 'Welcome to Sankofa - your Circle is ready',
-      message: 'Hi {first_name},\n\nYou have been placed in {circle}. Log in to the Sankofa Hub to meet your Circle, see upcoming meetings and set your first goal.\n\nhttps://lincolnacms.uk/member-sankofa-hub.html\n\nWe are glad you are part of it.\n\nThe LACMS Committee'
-    },
-    {
-      id: 'sk-update', name: 'Sankofa - an update',
-      subject: 'An update on Sankofa Circles',
-      message: 'Hi {first_name},\n\nA quick update on Sankofa Circles: [your update here].\n\nIf you have any questions, just email us at acms@lincolnsu.com.\n\nThe LACMS Committee'
-    },
-    {
-      id: 'motm-nudge', name: 'Member of the Semester - who stood out?',
-      subject: 'Who stood out for you lately?',
-      message: 'Hi {first_name},\n\nIs there someone who made a difference to you this semester? Maybe they helped you revise, made you feel welcome, or showed up when it counted.\n\nNominating them for Member of the Semester takes about ten seconds: tick a few reasons that fit and you are done. They will hear that someone thinks they are making a difference.\n\nhttps://lincolnacms.uk/motm.html#nominate\n\nThe LACMS Committee'
-    },
-    {
-      id: 'motm-close', name: 'Member of the Semester - nominations close soon',
-      subject: 'Member of the Semester nominations close soon',
-      message: 'Hi {first_name},\n\nNominations for this semester\'s Member of the Semester close on [date]. If someone deserves a thank you, there is still time.\n\nWe are [number] nominations away from [the goal and what it unlocks].\n\nhttps://lincolnacms.uk/motm.html#nominate\n\nThe LACMS Committee'
-    },
-    {
-      id: 'motm-thanks', name: 'Member of the Semester - thank you for nominating',
-      subject: 'Thank you for nominating',
-      message: 'Hi {first_name},\n\nThank you for nominating someone for Member of the Semester. Recognising the people around us is what makes this community what it is.\n\nThe LACMS Committee'
-    },
-    {
-      id: 'fb-request', name: 'Event feedback - how was it?',
-      subject: 'How was {event}?',
-      message: 'Hi {first_name},\n\nThanks for being part of {event}. We would love to know how it went. It takes about a minute, and what you tell us decides what we run next.\n\n{feedback_link}\n\nThe LACMS Committee'
-    },
-    {
-      id: 'fb-join', name: 'Event guests - come and join us',
-      subject: 'Thanks for your feedback - come and join LACMS',
-      message: 'Hi {first_name},\n\nThank you for telling us how {event} went. We hope to see you at the next one.\n\nIf you are a student at the University of Lincoln, membership is only \u00A37.50 for the year and gets you first access to events, Sankofa mentoring, local discounts and our Network. You can join through the Students\' Union here:\nhttps://lincolnsu.com/activities/view/acs-medical\n\nOnce you have joined, request your account at https://lincolnacms.uk/request-account.html and we will set up your login.\n\nThe LACMS Committee'
-    },
-    {
-      id: 'general', name: 'General message',
-      subject: '',
-      message: 'Hi {first_name},\n\n[your message]\n\nThe LACMS Committee'
-    },
-    { id: 'blank', name: 'Blank message', subject: '', message: '' }
+    // Messages
+    { id: 'general', kind: 'message', name: 'General message', subject: '', preheader: '',
+      body: 'Hi {first_name},\n\n[your message]\n\nThe LACMS Committee' },
+    { id: 'course', kind: 'message', name: 'A message for one course', subject: 'For {course} students: [topic]', preheader: 'Something just for your course',
+      body: 'Hi {first_name},\n\nA quick one just for {course} students.\n\n[your message]\n\nAny questions, email us at acms@lincolnsu.com.\n\nThe LACMS Committee' },
+    { id: 'announce', kind: 'message', name: 'Event announcement', subject: '[Event name] - save the date', preheader: '[Date] at [venue]. Spaces are limited.',
+      body: '# [Event name]\n\nHi {first_name},\n\nWe are excited to announce [event name], on [date] at [venue].\n\n- [What happens]\n- [Who is it for]\n- [Anything to bring]\n\n[button: Book your place](https://lincolnacms.uk/events.html)\n\nSee you there,\nThe LACMS Committee' },
+    { id: 'newsletter', kind: 'message', name: 'Newsletter', subject: 'LACMS this month', preheader: 'Events, opportunities and news from your society',
+      body: '# This month at LACMS\n\nHi {first_name}, here is what is coming up.\n\n## Events\n- **[Event]** - [date]. [One line.]\n- **[Event]** - [date]. [One line.]\n\n## Opportunities\n[Placement, mentoring or job.]\n\n## From the committee\n[A short note.]\n\n[button: See everything in the Members Hub](https://lincolnacms.uk/member-hub.html)\n\nThe LACMS Committee' },
+    { id: 'opportunity', kind: 'message', name: 'Opportunity', subject: 'Opportunity: [title]', preheader: 'Closing date [date]',
+      body: 'Hi {first_name},\n\nWe thought this might interest you.\n\n**[Opportunity title]**\n[What it is, who it is for and why it is worth it.]\n\n> Closing date: [date]\n\n[button: Find out more and apply](https://)\n\nThe LACMS Committee' },
+    { id: 'committee', kind: 'message', name: 'Committee notice', subject: 'Committee: [topic]', preheader: '',
+      body: 'Hi {first_name},\n\n[your message to the committee]\n\nThanks,\nNevin' },
+    { id: 'sk-update', kind: 'message', name: 'Sankofa - an update', subject: 'An update on Sankofa Circles', preheader: '',
+      body: 'Hi {first_name},\n\nA quick update on Sankofa Circles: [your update here].\n\nIf you have any questions, just email us at acms@lincolnsu.com.\n\nThe LACMS Committee' },
+    { id: 'sk-welcome', kind: 'message', name: 'Sankofa - welcome to your Circle', subject: 'Welcome to Sankofa - your Circle is ready', preheader: '',
+      body: 'Hi {first_name},\n\nYou have been placed in {circle}. Log in to the Sankofa Hub to meet your Circle, see upcoming meetings and set your first goal.\n\n[button: Open the Sankofa Hub](https://lincolnacms.uk/member-sankofa-hub.html)\n\nWe are glad you are part of it.\n\nThe LACMS Committee' },
+    { id: 'motm-nudge', kind: 'message', name: 'Member of the Semester - who stood out?', subject: 'Who stood out for you lately?', preheader: 'Nominating takes ten seconds',
+      body: 'Hi {first_name},\n\nIs there someone who made a difference to you this semester? Maybe they helped you revise, made you feel welcome, or showed up when it counted.\n\nNominating them for Member of the Semester takes about ten seconds.\n\n[button: Nominate someone](https://lincolnacms.uk/motm.html#nominate)\n\nThe LACMS Committee' },
+    { id: 'motm-close', kind: 'message', name: 'Member of the Semester - nominations close soon', subject: 'Member of the Semester nominations close soon', preheader: '',
+      body: 'Hi {first_name},\n\nNominations for this semester\'s Member of the Semester close on [date]. If someone deserves a thank you, there is still time.\n\n[button: Nominate someone](https://lincolnacms.uk/motm.html#nominate)\n\nThe LACMS Committee' },
+    { id: 'motm-thanks', kind: 'message', name: 'Member of the Semester - thank you for nominating', subject: 'Thank you for nominating', preheader: '',
+      body: 'Hi {first_name},\n\nThank you for nominating someone for Member of the Semester. Recognising the people around us is what makes this community what it is.\n\nThe LACMS Committee' },
+    { id: 'fb-request', kind: 'message', name: 'Event feedback - how was it?', subject: 'How was {event}?', preheader: 'One minute, and it decides what we run next',
+      body: 'Hi {first_name},\n\nThanks for being part of {event}. We would love to know how it went. It takes about a minute, and what you tell us decides what we run next.\n\n[button: Give feedback]({feedback_link})\n\nThe LACMS Committee' },
+    { id: 'fb-join', kind: 'message', name: 'Event guests - come and join us', subject: 'Thanks for your feedback - come and join LACMS', preheader: '',
+      body: 'Hi {first_name},\n\nThank you for telling us how {event} went. We hope to see you at the next one.\n\nIf you are a student at the University of Lincoln, membership is only £7.50 for the year and gets you first access to events, Sankofa mentoring, local discounts and our Network.\n\n[button: Join through the Students\' Union](https://lincolnsu.com/activities/view/acs-medical)\n\nOnce you have joined, request your account at https://lincolnacms.uk/request-account.html and we will set up your login.\n\nThe LACMS Committee' },
+    { id: 'blank', kind: 'message', name: 'Blank message', subject: '', preheader: '', body: '' },
+    // Tickets
+    { id: 't-exclusive', kind: 'ticket', name: 'Exclusive invitation with ticket', subject: 'You\'re invited: {event}', preheader: 'Your personal ticket is inside',
+      details: { ticket_type: 'Exclusive invitation' },
+      body: 'Hi {first_name},\n\nWe would be delighted to have you at **{event}** on {date}. This is an invitation-only event, and your personal ticket is below.\n\n{details}\n\nPlease bring your ticket on your phone or quote your code at the door. If you can no longer come, email us at acms@lincolnsu.com so we can offer your place to someone else.\n\nWe look forward to seeing you,\nThe LACMS Committee' },
+    { id: 't-standard', kind: 'ticket', name: 'Your ticket', subject: 'Your ticket for {event}', preheader: '{date} - show this at the door',
+      details: { ticket_type: 'General admission' },
+      body: 'Hi {first_name},\n\nHere is your ticket for **{event}**.\n\n{details}\n\nSee you there!\nThe LACMS Committee' },
+    { id: 't-gala', kind: 'ticket', name: 'Gala ticket (black tie)', subject: 'Your ticket to {event}', preheader: 'Black tie. Doors open [time].',
+      details: { ticket_type: 'Gala guest', dress_code: 'Black tie' },
+      body: '# An evening to remember\n\nDear {first_name},\n\nThank you for booking your place at **{event}**. Your ticket is below. Doors open at [time], with a drinks reception before dinner.\n\n{details}\n\n> Dress code: black tie. Please tell us about any dietary needs by replying to acms@lincolnsu.com by [date].\n\nWith warm wishes,\nThe LACMS Committee' },
+    // Meetings
+    { id: 'm-invite', kind: 'meeting', name: 'Online meeting invitation', subject: 'Invitation: {event}', preheader: '{date}, {time} on {venue}',
+      body: 'Hi {first_name},\n\nYou are invited to **{event}**. The details are below, and the invitation is attached so you can add it to your calendar in one tap.\n\n{details}\n\n[Agenda or what to prepare]\n\nSee you there,\nThe LACMS Committee' },
+    { id: 'm-committee', kind: 'meeting', name: 'Committee meeting', subject: 'Committee meeting: {date}', preheader: 'Agenda inside',
+      body: 'Hi {first_name},\n\nOur next committee meeting is online. Please join a couple of minutes early.\n\n{details}\n\n## Agenda\n1. [Item]\n2. [Item]\n3. Any other business\n\nIf you can\'t make it, let the group know beforehand.\n\nThanks,\nNevin' },
+    { id: 'm-webinar', kind: 'meeting', name: 'Online talk or info session', subject: '{event}: your joining link', preheader: 'Join us online on {date}',
+      body: 'Hi {first_name},\n\nThank you for signing up to **{event}**. Here is everything you need to join.\n\n{details}\n\nYou can ask questions in the chat during the session. It will last about [length].\n\nThe LACMS Committee' },
+    { id: 'm-reminder', kind: 'meeting', name: 'Reminder: starting soon', subject: 'Starting soon: {event}', preheader: 'Your joining link is inside',
+      body: 'Hi {first_name},\n\nA quick reminder that **{event}** starts at {time}.\n\n{details}\n\nSee you shortly,\nThe LACMS Committee' }
   ];
+  var FROM_NAMES = ['LACMS', 'LACMS Committee', 'LACMS Events', 'LACMS Sankofa', 'LACMS President'];
+  var KINDS = {
+    message: { label: 'Message', desc: 'News, updates, opportunities, anything', icon: '<path d="M4 4h16v16H4z" fill="none"/><path d="M4 6l8 6 8-6"/>' },
+    ticket: { label: 'Event ticket', desc: 'A personal ticket with a code and QR, checked in at the door', icon: '<path d="M3 8a2 2 0 0 0 0 4 2 2 0 0 1 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 0 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>' },
+    meeting: { label: 'Meeting invitation', desc: 'Teams, Zoom or Meet link with a calendar invitation', icon: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>' }
+  };
+  function kindIcon(kind) { return '<svg class="em-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + KINDS[kind].icon + '</svg>'; }
 
   // ---------------------------------------------------------------------
-  // Loading everything the audiences are built from
+  // Loading
   // ---------------------------------------------------------------------
   function rpcSafe(name, args, label) {
     return supabaseClient.rpc(name, args || {}).then(function (res) {
-      if (res.error) { state.loadErrors.push(label + ': ' + res.error.message); return []; }
-      return res.data || [];
-    }, function (err) { state.loadErrors.push(label + ': ' + ((err && err.message) || 'failed')); return []; });
+      if (res.error) { if (label) state.loadErrors.push(label + ': ' + res.error.message); return null; }
+      return res.data;
+    }, function (err) { if (label) state.loadErrors.push(label + ': ' + ((err && err.message) || 'failed')); return null; });
   }
   function personFor(email, name) {
     var k = lc(email);
-    if (!k || k.indexOf('@') === -1) return null;
+    if (!validEmail(k)) return null;
     var p = state.people[k];
     if (!p) p = state.people[k] = { key: k, email: String(email).trim(), name: name || '', kinds: {} };
     if (name && !p.name) p.name = name;
     return p;
   }
+  var YEAR_ORDER = ['Foundation Year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Year 6', 'Masters'];
 
   function loadAll() {
     if (state.loading) return Promise.resolve();
     state.loading = true;
     state.loadErrors = [];
     return Promise.all([
-      rpcSafe('president_get_members', {}, 'Members'),
-      rpcSafe('president_get_professionals', {}, 'Professionals'),
+      supabaseClient.rpc('email_audience').then(function (r) { return r; }, function (e) { return { error: e }; }),
       rpcSafe('president_get_sankofa_applications', {}, 'Sankofa applications'),
       rpcSafe('president_get_sankofa_application_rounds', {}, 'Sankofa phases'),
       supabaseClient.from('sankofa_rounds').select('id, name, created_at').order('created_at', { ascending: true }).then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; }),
-      rpcSafe('president_get_sankofa_mentor_applications', {}, 'Mentor applications'),
-      supabaseClient.rpc('sankofa_admin_overview').then(function (r) { return r.error ? null : r.data; }, function () { return null; }),
-      rpcSafe('president_get_account_requests', {}, 'Student requests'),
-      supabaseClient.rpc('president_get_professional_requests').then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; }),
-      supabaseClient.auth.getSession().then(function (r) { return r && r.data && r.data.session ? r.data.session.user.email : ''; }, function () { return ''; }),
-      supabaseClient.rpc('email_motm_nominators').then(function (r) { return r.error ? null : (r.data || []); }, function () { return null; }),
-      supabaseClient.rpc('email_event_registrants').then(function (r) { return r.error ? null : (r.data || []); }, function () { return null; }),
-      supabaseClient.rpc('email_feedback_guests').then(function (r) { return r.error ? null : (r.data || []); }, function () { return null; }),
-      supabaseClient.from('site_events').select('slug, name, starts_on').order('starts_on', { ascending: false, nullsFirst: false }).then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; }),
-      supabaseClient.rpc('president_email_opt_outs').then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; })
+      rpcSafe('president_get_sankofa_mentor_applications', {}, null),
+      rpcSafe('sankofa_admin_overview', {}, null),
+      rpcSafe('president_get_account_requests', {}, null),
+      rpcSafe('president_get_professional_requests', {}, null),
+      rpcSafe('email_motm_nominators', {}, null),
+      rpcSafe('email_event_registrants', {}, null),
+      rpcSafe('email_feedback_guests', {}, null),
+      supabaseClient.from('site_events').select('slug, name, date_text, time_note, starts_on').order('starts_on', { ascending: false, nullsFirst: false }).then(function (r) { return r.error ? [] : (r.data || []); }, function () { return []; })
     ]).then(function (res) {
-      state.optOut = {};
-      (res[14] || []).forEach(function (e) { state.optOut[lc(e)] = true; });
+      var aud = res[0];
+      if (aud.error || !aud.data) {
+        var msg = (aud.error && aud.error.message) || '';
+        state.setupNeeded = /does not exist|schema cache|could not find/i.test(msg) || !msg;
+        if (!state.setupNeeded) state.loadErrors.push('People: ' + msg);
+        state.loading = false; state.loaded = true;
+        return;
+      }
+      var A = aud.data;
       state.people = {};
-      var members = res[0], pros = res[1], apps = res[2], appRounds = res[3], rounds = res[4], mentorForms = res[5], overview = res[6], studentReqs = res[7], proReqs = res[8];
-      state.myEmail = res[9] || '';
-      state.fbUnavailable = res[11] === null && res[12] === null;
-      state.siteEvents = (res[13] || []).map(function (e) { return { slug: e.slug, name: e.name }; });
-      (res[11] || []).forEach(function (x) {
-        var p = state.people[lc(x.email)] || personFor(x.email, '');
-        if (p) { p.eventSlugs = p.eventSlugs || {}; p.eventSlugs[x.event_slug] = true; }
+      state.me = A.me || { email: '', name: '' };
+      state.courses = A.courses || [];
+      state.suppressed = {};
+      (A.suppressed || []).forEach(function (s) { var k = lc(s.email); if (!state.suppressed[k] || s.reason !== 'opted_out') state.suppressed[k] = { reason: s.reason, at: s.at }; });
+      var years = {};
+      (A.people || []).forEach(function (m) {
+        var p = personFor(m.email, m.name); if (!p) return;
+        if (m.source === 'member') p.kinds.member = true; else p.kinds.pending = true;
+        p.course = m.course || ''; p.courseSlug = m.course_slug || ''; p.year = m.year || '';
+        p.memberType = m.member_type || 'member'; p.committeeRole = m.committee_role || ''; p.sixthForm = !!m.sixth_form;
+        p.status = m.membership_status || ''; p.courseRoles = m.course_roles || [];
+        if (p.year) years[p.year] = true;
       });
-      (res[12] || []).forEach(function (x) {
-        var p = personFor(x.email, x.full_name);
-        if (p) { p.fbGuest = true; if (x.wants_updates) p.fbWantsUpdates = true; if (!p.lastFeedbackEvent) p.lastFeedbackEvent = x.event_name; }
+      (A.professionals || []).forEach(function (m) {
+        var p = personFor(m.email, m.name); if (!p) return;
+        p.kinds.professional = true; p.proCategory = m.category || ''; p.jobTitle = m.title || '';
       });
-      state.motmUnavailable = res[10] === null;
-      state.motmNominators = {};
-      (res[10] || []).forEach(function (x) { if (x && x.email) state.motmNominators[lc(x.email)] = true; });
+      state.years = Object.keys(years).sort(function (a, b) {
+        var ia = YEAR_ORDER.indexOf(a), ib = YEAR_ORDER.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+      });
+
+      // Sankofa
+      var apps = res[1] || [], appRounds = res[2] || [], rounds = res[3] || [], mentorForms = res[4] || [], overview = res[5];
       state.rounds = rounds.map(function (r) { return { id: r.id, name: r.name }; });
       var roundName = {}; state.rounds.forEach(function (r) { roundName[r.id] = r.name; });
       var roundOfApp = {}; appRounds.forEach(function (x) { roundOfApp[x.application_id] = x.round_id; });
-
-      members.forEach(function (m) {
-        var p = personFor(m.email, m.full_name); if (!p) return;
-        p.kinds.member = true; p.member_type = m.member_type; p.course = m.course; p.year = m.year_of_study; p.committee_role = m.committee_role; p.user_id = m.id;
-      });
-      pros.forEach(function (m) {
-        var p = personFor(m.email, m.full_name); if (!p) return;
-        p.kinds.professional = true; p.pro_category = m.category; p.job_title = m.title;
-      });
       apps.forEach(function (a) {
         var p = personFor(a.email, a.full_name); if (!p) return;
-        if (a.applicant_type === 'mentor') p.mentorApp = { status: a.status, source: 'account' };
-        else p.menteeApp = { status: a.status, round_id: roundOfApp[a.id] || null, phase: roundName[roundOfApp[a.id]] || '' };
+        if (a.applicant_type === 'mentor') p.mentorApp = { status: a.status };
+        else { p.menteeApp = { status: a.status, round_id: roundOfApp[a.id] || null, phase: roundName[roundOfApp[a.id]] || '' }; p.phase = p.menteeApp.phase; }
       });
-      mentorForms.forEach(function (a) {
-        var p = personFor(a.email, a.full_name); if (!p) return;
-        p.kinds.mentor_form = true;
-        if (!p.mentorApp) p.mentorApp = { status: a.status, source: 'form' };
-      });
+      mentorForms.forEach(function (a) { var p = personFor(a.email, a.full_name); if (p && !p.mentorApp) p.mentorApp = { status: a.status }; });
       state.circles = [];
       if (overview) {
         (overview.circles || []).forEach(function (c) { state.circles.push({ id: c.id, name: c.name }); });
@@ -269,527 +351,1444 @@
         (overview.circles || []).forEach(function (c) { all = all.concat(c.members || []); });
         all.forEach(function (x) {
           var p = personFor(x.email, x.name); if (!p) return;
-          p.hubRole = x.role; p.hubStatus = x.status;
+          p.hubRole = x.role;
           if (x.circle_id) { p.circleId = x.circle_id; p.circle = circleName[x.circle_id] || ''; }
         });
       }
-      Object.keys(state.people).forEach(function (k) { state.people[k].nominatedThisMonth = !!state.motmNominators[k]; });
-      studentReqs.forEach(function (r) { if (r.status !== 'pending') return; var p = personFor(r.email, r.full_name); if (p) p.reqStudent = true; });
-      proReqs.forEach(function (r) { if (r.status !== 'pending') return; var p = personFor(r.email, r.full_name); if (p) p.reqPro = true; });
-      Object.keys(state.people).forEach(function (k) {
-        var p = state.people[k];
-        if (p.menteeApp) p.phase = p.menteeApp.phase;
+      (res[6] || []).forEach(function (r) { if (r.status === 'pending') { var p = personFor(r.email, r.full_name); if (p) p.reqStudent = true; } });
+      (res[7] || []).forEach(function (r) { if (r.status === 'pending') { var p = personFor(r.email, r.full_name); if (p) p.reqPro = true; } });
+      state.motmUnavailable = res[8] === null;
+      var noms = {}; (res[8] || []).forEach(function (x) { if (x && x.email) noms[lc(x.email)] = true; });
+      Object.keys(state.people).forEach(function (k) { state.people[k].nominated = !!noms[k]; });
+      state.fbUnavailable = res[9] === null && res[10] === null;
+      (res[9] || []).forEach(function (x) { var p = personFor(x.email, ''); if (p) { p.eventSlugs = p.eventSlugs || {}; p.eventSlugs[x.event_slug] = true; } });
+      (res[10] || []).forEach(function (x) {
+        var p = personFor(x.email, x.full_name);
+        if (p) { p.fbGuest = true; if (x.wants_updates) p.fbWantsUpdates = true; if (!p.lastFeedbackEvent) p.lastFeedbackEvent = x.event_name; }
       });
+      groupsCache = null;
+      state.siteEvents = (res[11] || []).map(function (e) { return { slug: e.slug, name: e.name, date_text: e.date_text, time_note: e.time_note }; });
       state.loaded = true;
       state.loading = false;
-      return loadLog();
-    }).then(function () { render(); }, function () { state.loading = false; render(); });
+      return Promise.all([loadCampaigns(), loadTemplates(), loadLegacy()]);
+    }).then(function () {
+      state.loading = false;
+      restoreLocalDraft();
+      render();
+      schedulePreview();
+      tick();
+    }, function (e) { state.loading = false; state.loaded = true; state.loadErrors.push((e && e.message) || 'Loading failed'); render(); });
   }
 
-  function loadLog() {
-    return supabaseClient.from('email_log').select('*').order('created_at', { ascending: false }).limit(2000).then(function (r) {
-      if (r.error) {
-        state.logError = /does not exist|schema cache|could not find/i.test(r.error.message || '') ? 'The email record needs migration 097 to be run in Supabase (see README-members-setup.md, section 149).' : r.error.message;
-        state.log = []; state.logLoaded = true; return;
-      }
-      state.logError = '';
-      state.log = r.data || [];
-      state.logLoaded = true;
-      var countEl = document.getElementById('dash-count-email');
-      if (countEl) { var nb = batches().length; countEl.textContent = nb ? plural(nb, 'email batch', 'email batches') + ' sent' : 'Nothing sent yet'; }
-      var last = {};
-      state.log.forEach(function (row) { var k = lc(row.recipient_email); if (!last[k] && row.status === 'sent') last[k] = row; });
-      Object.keys(state.people).forEach(function (k) { state.people[k].lastEmail = last[k] || null; });
-    }, function (err) { state.logError = (err && err.message) || 'Could not load the email record'; state.logLoaded = true; });
+  function loadCampaigns() {
+    return Promise.all([
+      supabaseClient.from('email_campaigns').select('*').order('created_at', { ascending: false }).limit(300),
+      supabaseClient.rpc('email_campaign_stats')
+    ]).then(function (res) {
+      if (res[0].error) { state.campaignsError = res[0].error.message; state.campaigns = []; return; }
+      state.campaignsError = '';
+      state.campaigns = res[0].data || [];
+      state.stats = (res[1] && !res[1].error && res[1].data) || {};
+      updateTileCount();
+      return loadTicketHolders();
+    }, function (e) { state.campaignsError = (e && e.message) || 'Could not load emails'; });
   }
-
+  function eventKey(details) { return details ? (details.event_slug ? 'slug:' + details.event_slug : (details.title ? 't:' + lc(details.title) : '')) : ''; }
+  function loadTicketHolders() {
+    var ids = state.campaigns.filter(function (c) { return c.kind === 'ticket' && c.started_at; }).map(function (c) { return c.id; });
+    state.ticketHolders = {};
+    if (!ids.length) return Promise.resolve();
+    var keyOf = {}; state.campaigns.forEach(function (c) { keyOf[c.id] = eventKey(c.details); });
+    return selectAll(function () { return supabaseClient.from('email_recipients').select('campaign_id, email, status').in('campaign_id', ids).in('status', ['sent', 'sending', 'queued']); }).then(function (rows) {
+      rows.forEach(function (r) { var k = keyOf[r.campaign_id]; if (!k) return; (state.ticketHolders[k] = state.ticketHolders[k] || {})[lc(r.email)] = true; });
+    }, function () { /* not essential */ });
+  }
   function loadTemplates() {
-    if (state.saved !== null) return Promise.resolve();
     return supabaseClient.from('account_email_templates').select('*').order('name').then(function (r) {
       state.saved = r.error ? [] : (r.data || []);
     }, function () { state.saved = []; });
+  }
+  function loadLegacy() {
+    return supabaseClient.from('email_log').select('*').order('created_at', { ascending: false }).limit(1000).then(function (r) {
+      state.legacy = r.error ? [] : (r.data || []);
+    }, function () { state.legacy = []; });
+  }
+  function updateTileCount() {
+    var el = document.getElementById('dash-count-email'); if (!el) return;
+    var sent = state.campaigns.filter(function (c) { return c.status === 'sent'; }).length;
+    var sched = state.campaigns.filter(function (c) { return c.status === 'scheduled'; }).length;
+    el.textContent = (sent ? plural(sent, 'email') + ' sent' : 'Nothing sent yet') + (sched ? ' · ' + sched + ' scheduled' : '');
+  }
+  // Send anything scheduled whose time has come (in case the scheduler isn't set up).
+  var ticked = false;
+  function tick() {
+    if (ticked) return; ticked = true;
+    var due = state.campaigns.some(function (c) { return (c.status === 'scheduled' && c.send_at && new Date(c.send_at).getTime() <= Date.now()) || c.status === 'sending'; });
+    if (!due) return;
+    invoke({ action: 'tick' }).then(function () { return loadCampaigns(); }).then(render, function () { /* the scheduler will do it */ });
   }
 
   // ---------------------------------------------------------------------
   // Audiences
   // ---------------------------------------------------------------------
-  var AUDIENCES = [
-    { id: 'sk_mentee_apps', group: 'Sankofa', label: 'Students who applied to Sankofa', refine: ['phase', 'status', 'course', 'placed'],
-      match: function (p) { return !!p.menteeApp; } },
-    { id: 'sk_mentor_apps', group: 'Sankofa', label: 'Mentors who applied to Sankofa', refine: ['placed'],
-      match: function (p) { return !!p.mentorApp; } },
-    { id: 'sk_hub_mentees', group: 'Sankofa', label: 'Mentees in the Sankofa Hub', refine: ['circle'],
-      match: function (p) { return p.hubRole === 'mentee'; } },
-    { id: 'sk_hub_mentors', group: 'Sankofa', label: 'Mentors in the Sankofa Hub', refine: ['circle'],
-      match: function (p) { return p.hubRole === 'mentor'; } },
-    { id: 'motm_not_yet', group: 'Member of the Semester', label: 'Members who haven\'t nominated this month', refine: [], needs: 'motm',
-      match: function (p) { return !!p.kinds.member && !p.nominatedThisMonth; } },
-    { id: 'motm_done', group: 'Member of the Semester', label: 'Members who nominated this month', refine: [], needs: 'motm',
-      match: function (p) { return !!p.kinds.member && !!p.nominatedThisMonth; } },
-    { id: 'ev_registrants', group: 'Event feedback', label: 'People registered for an event', refine: ['event'], needs: 'fb',
-      match: function (p) { return !!p.eventSlugs && Object.keys(p.eventSlugs).length > 0; } },
-    { id: 'fb_guests', group: 'Event feedback', label: 'Guests who left feedback', refine: ['updates'], needs: 'fb',
-      match: function (p) { return !!p.fbGuest && !p.kinds.member; } },
-    { id: 'exec', group: 'People', label: 'Executive Committee', refine: [],
-      match: function (p) { return p.member_type === 'executive_committee'; } },
-    { id: 'supp', group: 'People', label: 'Supporting Committee', refine: [],
-      match: function (p) { return p.member_type === 'supporting_committee'; } },
-    { id: 'pros', group: 'People', label: 'Healthcare professionals (approved)', refine: [],
-      match: function (p) { return !!p.kinds.professional; } },
-    { id: 'req_students', group: 'Requests', label: 'Student account requests waiting', refine: [],
-      match: function (p) { return !!p.reqStudent; } },
-    { id: 'req_pros', group: 'Requests', label: 'Professional account requests waiting', refine: [],
-      match: function (p) { return !!p.reqPro; } },
-    { id: 'all_members', group: 'Everyone', label: 'Every member (use with care)', refine: [], big: true,
-      match: function (p) { return !!p.kinds.member; } }
-  ];
-  function eventName(slug) { return (state.siteEvents.filter(function (e) { return e.slug === slug; })[0] || {}).name || ''; }
-  function feedbackLink(slug) { try { return new URL('feedback.html?event=' + encodeURIComponent(slug), window.location.origin + window.location.pathname.replace(/[^/]*$/, '')).href; } catch (e) { return ''; } }
-  function audienceById(id) { for (var i = 0; i < AUDIENCES.length; i++) if (AUDIENCES[i].id === id) return AUDIENCES[i]; return null; }
-  function isMedicine(p) { return /medicine/i.test(p.course || ''); }
+  function isCommittee(p) { return p.memberType === 'executive_committee' || p.memberType === 'supporting_committee'; }
+  function isMemberish(p) { return !!(p.kinds.member || p.kinds.pending); }
+  function courseSlugOf(p) {
+    if (p.courseSlug) return p.courseSlug;
+    if (p.course && !p.sixthForm && state.courses.some(function (c) { return c.slug === 'other-healthcare'; })) return 'other-healthcare';
+    return '';
+  }
+  function courseName(slug) { var c = state.courses.filter(function (x) { return x.slug === slug; })[0]; return c ? c.name : ''; }
+  function courseShort(slug) { var c = state.courses.filter(function (x) { return x.slug === slug; })[0]; return c ? (c.short_name || c.name) : ''; }
+  function hasCourseRole(p, role) { return (p.courseRoles || []).some(function (r) { return r.role === role; }); }
 
-  function audiencePeople() {
-    var a = audienceById(state.audience);
-    if (!a) return [];
-    var rf = state.refine;
-    return Object.keys(state.people).map(function (k) { return state.people[k]; }).filter(function (p) {
-      if (!a.match(p)) return false;
-      if (a.refine.indexOf('phase') !== -1 && rf.phase !== 'all' && (!p.menteeApp || p.menteeApp.round_id !== rf.phase)) return false;
-      if (a.refine.indexOf('status') !== -1 && rf.status !== 'all' && (!p.menteeApp || p.menteeApp.status !== rf.status)) return false;
-      if (a.refine.indexOf('course') !== -1) {
-        if (rf.course === 'medicine' && !isMedicine(p)) return false;
-        if (rf.course === 'other' && isMedicine(p)) return false;
+  function groupList() {
+    var g = [];
+    g.push({ id: 'all_members', section: 'Everyone', label: 'Every member', big: true, match: function (p) { return isMemberish(p) && !p.sixthForm; } });
+    state.courses.forEach(function (c) {
+      g.push({ id: 'course:' + c.slug, section: 'By course', label: c.short_name || c.name, title: c.name, accent: c.accent,
+        match: function (p) { return isMemberish(p) && courseSlugOf(p) === c.slug; } });
+    });
+    g.push({ id: 'committee', section: 'Committee and roles', label: 'Whole committee', match: function (p) { return isMemberish(p) && isCommittee(p); } });
+    g.push({ id: 'exec', section: 'Committee and roles', label: 'Executive Committee', match: function (p) { return isMemberish(p) && p.memberType === 'executive_committee'; } });
+    g.push({ id: 'supp', section: 'Committee and roles', label: 'Supporting Committee', match: function (p) { return isMemberish(p) && p.memberType === 'supporting_committee'; } });
+    g.push({ id: 'general', section: 'Committee and roles', label: 'General members (not committee)', match: function (p) { return isMemberish(p) && !isCommittee(p) && !p.sixthForm; } });
+    g.push({ id: 'leads', section: 'Committee and roles', label: 'Course leads', match: function (p) { return hasCourseRole(p, 'lead'); } });
+    g.push({ id: 'reps', section: 'Committee and roles', label: 'Course reps', match: function (p) { return hasCourseRole(p, 'rep'); } });
+    g.push({ id: 'sixth', section: 'Committee and roles', label: 'Sixth-formers and aspiring', match: function (p) { return isMemberish(p) && p.sixthForm; } });
+    g.push({ id: 'pending', section: 'Committee and roles', label: 'Listed, not signed in yet', match: function (p) { return !!p.kinds.pending; } });
+    g.push({ id: 'pros', section: 'Professionals', label: 'Healthcare professionals', refine: ['procat'], match: function (p) { return !!p.kinds.professional; } });
+    g.push({ id: 'sk_mentee_apps', section: 'Sankofa', label: 'Students who applied', refine: ['phase', 'status', 'placed'], match: function (p) { return !!p.menteeApp; } });
+    g.push({ id: 'sk_mentor_apps', section: 'Sankofa', label: 'Mentors who applied', refine: ['placed'], match: function (p) { return !!p.mentorApp; } });
+    g.push({ id: 'sk_hub_mentees', section: 'Sankofa', label: 'Mentees in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentee'; } });
+    g.push({ id: 'sk_hub_mentors', section: 'Sankofa', label: 'Mentors in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentor'; } });
+    if (!state.motmUnavailable) {
+      g.push({ id: 'motm_not_yet', section: 'Member of the Semester', label: 'Haven\'t nominated this month', match: function (p) { return !!p.kinds.member && !p.nominated; } });
+      g.push({ id: 'motm_done', section: 'Member of the Semester', label: 'Nominated this month', match: function (p) { return !!p.kinds.member && !!p.nominated; } });
+    }
+    if (!state.fbUnavailable) {
+      g.push({ id: 'ev_registrants', section: 'Events', label: 'Registered for an event', refine: ['event'], match: function (p) { return !!p.eventSlugs && Object.keys(p.eventSlugs).length > 0; } });
+      g.push({ id: 'fb_guests', section: 'Events', label: 'Guests who left feedback', refine: ['updates'], match: function (p) { return !!p.fbGuest && !p.kinds.member; } });
+    }
+    g.push({ id: 'req_students', section: 'Requests', label: 'Student account requests waiting', match: function (p) { return !!p.reqStudent; } });
+    g.push({ id: 'req_pros', section: 'Requests', label: 'Professional requests waiting', match: function (p) { return !!p.reqPro; } });
+    return g;
+  }
+  var groupsCache = null;
+  function groups() { if (!groupsCache) groupsCache = groupList(); return groupsCache; }
+  function groupById(id) { return groups().filter(function (g) { return g.id === id; })[0] || null; }
+  function allPeople() { return Object.keys(state.people).map(function (k) { return state.people[k]; }); }
+
+  function passesRefine(g, p) {
+    var rf = state.c.refine, r = g.refine || [];
+    if (r.indexOf('phase') !== -1 && rf.phase !== 'all' && (!p.menteeApp || p.menteeApp.round_id !== rf.phase)) return false;
+    if (r.indexOf('status') !== -1 && rf.status !== 'all' && (!p.menteeApp || p.menteeApp.status !== rf.status)) return false;
+    if (r.indexOf('placed') !== -1) {
+      if (rf.placed === 'placed' && !p.circleId) return false;
+      if (rf.placed === 'unplaced' && p.circleId) return false;
+    }
+    if (r.indexOf('circle') !== -1 && rf.circle !== 'all' && p.circleId !== rf.circle) return false;
+    if (r.indexOf('event') !== -1 && rf.event !== 'all' && !(p.eventSlugs && p.eventSlugs[rf.event])) return false;
+    if (r.indexOf('updates') !== -1 && rf.updates === 'asked' && !p.fbWantsUpdates) return false;
+    if (r.indexOf('procat') !== -1 && rf.procat !== 'all' && lc(p.proCategory) !== lc(rf.procat)) return false;
+    return true;
+  }
+  function filtersActive() {
+    var f = state.c.filters;
+    return Object.keys(f.courses).length > 0 || Object.keys(f.years).length > 0 || f.role !== 'any';
+  }
+  function passesFilters(p) {
+    var f = state.c.filters;
+    var cs = Object.keys(f.courses), ys = Object.keys(f.years);
+    if (cs.length && cs.indexOf(courseSlugOf(p)) === -1) return false;
+    if (ys.length && ys.indexOf(p.year) === -1) return false;
+    if (f.role === 'committee' && !isCommittee(p)) return false;
+    if (f.role === 'not_committee' && isCommittee(p)) return false;
+    return true;
+  }
+
+  // People from an earlier email ("everyone who got X", "only those who didn't open it" ...).
+  var campaignPeople = {};   // campaign id -> rows
+  function fromCampaignRows() {
+    var fc = state.c.fromCampaign; if (!fc) return [];
+    var rows = campaignPeople[fc.id] || [];
+    return rows.filter(function (r) {
+      switch (state.c.refine.subset) {
+        case 'received': return r.status === 'sent';
+        case 'unopened': return r.status === 'sent' && !r.opened_at;
+        case 'opened': return !!r.opened_at;
+        case 'clicked': return !!r.clicked_at;
+        case 'checked_in': return !!r.checked_in_at;
+        case 'not_checked_in': return r.status === 'sent' && !r.checked_in_at;
+        default: return r.status === 'sent' || r.status === 'sending' || r.status === 'queued';
       }
-      if (a.refine.indexOf('placed') !== -1) {
-        if (rf.placed === 'placed' && !p.circleId) return false;
-        if (rf.placed === 'unplaced' && p.circleId) return false;
-      }
-      if (a.refine.indexOf('circle') !== -1 && rf.circle !== 'all' && p.circleId !== rf.circle) return false;
-      if (a.refine.indexOf('event') !== -1 && rf.event !== 'all' && !(p.eventSlugs && p.eventSlugs[rf.event])) return false;
-      if (a.refine.indexOf('updates') !== -1 && rf.updates === 'asked' && !p.fbWantsUpdates) return false;
-      return true;
     });
   }
-  // Everyone who could be emailed right now: the chosen group plus anyone added by search.
+  function loadCampaignPeople(id) {
+    if (campaignPeople[id]) return Promise.resolve(campaignPeople[id]);
+    return selectAll(function () { return supabaseClient.from('email_recipients').select('*').eq('campaign_id', id).order('name', { ascending: true }); }).then(function (rows) {
+      campaignPeople[id] = rows; return rows;
+    });
+  }
+
+  function extraPerson(x) {
+    var k = lc(x.email);
+    return state.people[k] || { key: k, email: x.email, name: x.name || '', kinds: {}, extra: true };
+  }
+
+  // Everyone who could be emailed right now (before ticks and unsubscribes).
   function candidates() {
     var seen = {}, out = [];
-    audiencePeople().forEach(function (p) { if (!seen[p.key]) { seen[p.key] = true; out.push(p); } });
-    Object.keys(state.manual).forEach(function (k) { var p = state.people[k]; if (p && !seen[k]) { seen[k] = true; out.push(p); } });
+    function add(p) { if (p && !seen[p.key]) { seen[p.key] = true; out.push(p); } }
+    var sel = state.c.groups.map(groupById).filter(Boolean);
+    if (sel.length) {
+      allPeople().forEach(function (p) {
+        for (var i = 0; i < sel.length; i++) if (sel[i].match(p) && passesRefine(sel[i], p)) { if (passesFilters(p)) add(p); return; }
+      });
+    }
+    fromCampaignRows().forEach(function (r) {
+      var p = state.people[lc(r.email)] || { key: lc(r.email), email: r.email, name: r.name || '', kinds: {}, merge: r.merge };
+      if (!filtersActive() || passesFilters(p)) add(p);
+    });
+    Object.keys(state.c.manual).forEach(function (k) { add(state.people[k] || state.c.manual[k]); });
+    state.c.extras.forEach(function (x) { add(extraPerson(x)); });
     out.sort(function (a, b) { return (a.name || a.email).localeCompare(b.name || b.email); });
     return out;
   }
-  // People who asked not to get society updates are left out, unless this is an essential message.
-  function optedOut(p) { return !state.essential && !!state.optOut[p.key]; }
-  function recipients() { return candidates().filter(function (p) { return !state.excluded[p.key] && !optedOut(p); }); }
-  // A short description of who a batch went to, saved with it: "Students who applied to Sankofa · Phase 2 · Medicine only".
-  function audienceLabel() {
-    var a = audienceById(state.audience), rf = state.refine, bits = [];
-    if (a) {
-      bits.push(a.label);
-      if (a.refine.indexOf('phase') !== -1 && rf.phase !== 'all') bits.push((state.rounds.filter(function (r) { return r.id === rf.phase; })[0] || {}).name || 'one phase');
-      if (a.refine.indexOf('status') !== -1 && rf.status !== 'all') bits.push(rf.status);
-      if (a.refine.indexOf('course') !== -1 && rf.course !== 'all') bits.push(rf.course === 'medicine' ? 'Medicine only' : 'not Medicine');
-      if (a.refine.indexOf('placed') !== -1 && rf.placed !== 'all') bits.push(rf.placed === 'placed' ? 'placed in a Circle' : 'not placed yet');
-      if (a.refine.indexOf('event') !== -1 && rf.event !== 'all') bits.push(eventName(rf.event) || 'one event');
-      if (a.refine.indexOf('updates') !== -1 && rf.updates === 'asked') bits.push('asked for updates');
-      if (a.refine.indexOf('circle') !== -1 && rf.circle !== 'all') bits.push((state.circles.filter(function (c) { return c.id === rf.circle; })[0] || {}).name || 'one Circle');
+  function suppressedReason(p) { var s = state.suppressed[p.key]; return s ? s.reason : ''; }
+  function hasTicketAlready(p) {
+    if (state.c.kind !== 'ticket') return false;
+    var k = eventKey(state.c.details); if (!k || !state.ticketHolders[k]) return false;
+    return !!state.ticketHolders[k][p.key];
+  }
+  function leftOutWhy(p) {
+    if (!state.c.essential) {
+      var r = suppressedReason(p);
+      if (r) return { unsubscribed: 'unsubscribed', opted_out: 'switched off updates', manual: 'taken off the list', bounced: 'address bounced', complained: 'marked us as spam' }[r] || 'unsubscribed';
     }
-    var extra = Object.keys(state.manual).length;
-    if (extra) bits.push((a ? '+ ' : '') + plural(extra, 'person chosen by name', 'people chosen by name'));
-    return bits.join(' · ');
+    if (hasTicketAlready(p) && !state.c.allowSecondTicket) return 'already has a ticket';
+    return '';
   }
+  function recipients() { return candidates().filter(function (p) { return !state.c.excluded[p.key] && !leftOutWhy(p); }); }
 
-  function kindLabel(p) {
+  function roleLabel(p) {
+    if (p.memberType === 'executive_committee') return p.committeeRole || 'Executive Committee';
+    if (p.memberType === 'supporting_committee') return p.committeeRole || 'Supporting Committee';
+    if (p.kinds && p.kinds.professional) return p.jobTitle || 'Healthcare professional';
+    return 'Member';
+  }
+  function mergeFor(p) {
+    var slug = courseSlugOf(p);
+    var m = {
+      course: slug ? courseShort(slug) : (p.course || ''),
+      year: p.year || '', phase: p.phase || '', circle: p.circle || '', role: roleLabel(p)
+    };
+    if (state.c.refine.event !== 'all') {
+      var ev = state.siteEvents.filter(function (e) { return e.slug === state.c.refine.event; })[0];
+      if (ev) { m.event = ev.name; m.feedback_link = feedbackLink(ev.slug); }
+    } else if (p.lastFeedbackEvent) m.event = p.lastFeedbackEvent;
+    if (p.merge) Object.keys(p.merge).forEach(function (k) { if (m[k] == null || m[k] === '') m[k] = p.merge[k]; });
+    return m;
+  }
+  function feedbackLink(slug) { try { return new URL('feedback.html?event=' + encodeURIComponent(slug), window.location.origin + window.location.pathname.replace(/[^/]*$/, '')).href; } catch (e) { return SITE + '/feedback.html?event=' + encodeURIComponent(slug); } }
+
+  function describePerson(p) {
     var bits = [];
-    if (p.kinds.professional) bits.push('Professional');
-    if (p.member_type === 'executive_committee') bits.push('Executive');
-    else if (p.member_type === 'supporting_committee') bits.push('Supporting');
-    if (p.menteeApp) bits.push('Applied' + (p.menteeApp.phase ? ' · ' + p.menteeApp.phase : '') + (p.menteeApp.status && p.menteeApp.status !== 'pending' ? ' · ' + p.menteeApp.status : ''));
-    if (p.mentorApp) bits.push('Mentor applicant');
-    if (p.hubRole) bits.push((p.hubRole === 'mentor' ? 'Mentor' : 'Mentee') + (p.circle ? ' · ' + p.circle : ' · unplaced'));
-    if (p.reqStudent) bits.push('Account request');
-    if (p.reqPro) bits.push('Professional request');
-    if (p.course && p.kinds.member) bits.push(p.course + (p.year ? ' ' + p.year : ''));
+    if (p.kinds && p.kinds.professional) bits.push(p.proCategory ? 'Professional · ' + p.proCategory : 'Professional');
+    if (p.memberType === 'executive_committee') bits.push('Executive' + (p.committeeRole ? ' · ' + p.committeeRole : ''));
+    else if (p.memberType === 'supporting_committee') bits.push('Supporting' + (p.committeeRole ? ' · ' + p.committeeRole : ''));
+    if (p.course) bits.push((courseShort(courseSlugOf(p)) || p.course) + (p.year ? ' ' + p.year : ''));
+    if (p.kinds && p.kinds.pending) bits.push('not signed in yet');
+    (p.courseRoles || []).forEach(function (r) { bits.push('Course ' + r.role + ' · ' + (courseShort(r.course) || r.course)); });
+    if (p.menteeApp) bits.push('Sankofa applicant' + (p.menteeApp.phase ? ' · ' + p.menteeApp.phase : ''));
+    if (p.hubRole) bits.push((p.hubRole === 'mentor' ? 'Mentor' : 'Mentee') + (p.circle ? ' · ' + p.circle : ''));
+    if (p.extra) bits.push('added by address');
     return bits.join(' · ');
   }
+  function audienceLabel() {
+    var bits = state.c.groups.map(function (id) { var g = groupById(id); return g ? (g.title || g.label) : ''; }).filter(Boolean);
+    var rf = state.c.refine;
+    state.c.groups.forEach(function (id) {
+      var g = groupById(id); if (!g || !g.refine) return;
+      if (g.refine.indexOf('phase') !== -1 && rf.phase !== 'all') bits.push((state.rounds.filter(function (r) { return r.id === rf.phase; })[0] || {}).name || 'one phase');
+      if (g.refine.indexOf('status') !== -1 && rf.status !== 'all') bits.push(rf.status);
+      if (g.refine.indexOf('placed') !== -1 && rf.placed !== 'all') bits.push(rf.placed === 'placed' ? 'placed in a Circle' : 'not placed yet');
+      if (g.refine.indexOf('circle') !== -1 && rf.circle !== 'all') bits.push((state.circles.filter(function (c) { return c.id === rf.circle; })[0] || {}).name || 'one Circle');
+      if (g.refine.indexOf('event') !== -1 && rf.event !== 'all') bits.push((state.siteEvents.filter(function (e) { return e.slug === rf.event; })[0] || {}).name || 'one event');
+      if (g.refine.indexOf('procat') !== -1 && rf.procat !== 'all') bits.push(rf.procat);
+    });
+    if (state.c.fromCampaign) bits.push('People who got "' + state.c.fromCampaign.subject + '"' + (rf.subset !== 'all' ? ' (' + SUBSETS[rf.subset] + ')' : ''));
+    var f = state.c.filters;
+    if (Object.keys(f.courses).length) bits.push('only ' + Object.keys(f.courses).map(courseShort).join(', '));
+    if (Object.keys(f.years).length) bits.push(Object.keys(f.years).join(', '));
+    if (f.role === 'committee') bits.push('committee only'); else if (f.role === 'not_committee') bits.push('not committee');
+    var named = Object.keys(state.c.manual).length + state.c.extras.length;
+    if (named) bits.push((bits.length ? '+ ' : '') + plural(named, 'person chosen by name', 'people chosen by name'));
+    return bits.join(' · ');
+  }
+  var SUBSETS = { all: 'everyone it went to', received: 'everyone it reached', unopened: 'didn\'t open it', opened: 'opened it', clicked: 'clicked a link', checked_in: 'came (checked in)', not_checked_in: 'didn\'t check in' };
 
   // ---------------------------------------------------------------------
-  // Draft (kept in this browser so a refresh doesn't lose a half-written email)
+  // Draft kept in this browser between visits (as well as "Save draft" to the database)
   // ---------------------------------------------------------------------
-  function saveDraft() {
-    if (!state.subject && !state.message) { lsDel(DRAFT_KEY); return; }
-    lsSet(DRAFT_KEY, JSON.stringify({ subject: state.subject, message: state.message }));
+  function serializeAudience() {
+    return { groups: state.c.groups, refine: state.c.refine, filters: state.c.filters, manual: Object.keys(state.c.manual), extras: state.c.extras,
+      excluded: Object.keys(state.c.excluded), allowSecondTicket: state.c.allowSecondTicket, fromCampaign: state.c.fromCampaign };
   }
-  (function restoreDraft() {
+  function applyAudience(a) {
+    a = a || {};
+    state.c.groups = (a.groups || []).filter(function (id) { return !!groupById(id); });
+    state.c.refine = Object.assign(freshRefine(), a.refine || {});
+    state.c.filters = Object.assign({ courses: {}, years: {}, role: 'any' }, a.filters || {});
+    state.c.manual = {};
+    (a.manual || []).forEach(function (k) { if (state.people[k]) state.c.manual[k] = true; });
+    state.c.extras = (a.extras || []).filter(function (x) { return x && validEmail(x.email); });
+    state.c.excluded = {}; (a.excluded || []).forEach(function (k) { state.c.excluded[k] = true; });
+    state.c.allowSecondTicket = !!a.allowSecondTicket;
+    state.c.fromCampaign = a.fromCampaign || null;
+    if (state.c.fromCampaign) loadCampaignPeople(state.c.fromCampaign.id).then(render, function () { /* ignore */ });
+  }
+  function saveLocalDraft() {
+    var c = state.c;
+    if (!c.subject && !c.body && !c.groups.length) { lsDel(DRAFT_KEY); return; }
+    lsSet(DRAFT_KEY, JSON.stringify({ id: c.id, kind: c.kind, template: c.template, subject: c.subject, preheader: c.preheader, body: c.body, fromName: c.fromName,
+      essential: c.essential, details: c.details, dateParts: c.dateParts, audience: serializeAudience(), when: c.when, sendAt: c.sendAt }));
+  }
+  var saveLocalSoon = debounce(saveLocalDraft, 400);
+  function restoreLocalDraft() {
     try {
       var d = JSON.parse(lsGet(DRAFT_KEY) || 'null');
-      if (d) { state.subject = String(d.subject || ''); state.message = String(d.message || ''); }
+      if (!d) return;
+      var c = freshCompose(d.kind);
+      ['id', 'template', 'subject', 'preheader', 'body', 'fromName', 'essential', 'when', 'sendAt'].forEach(function (k) { if (d[k] != null) c[k] = d[k]; });
+      c.details = Object.assign(c.details, d.details || {});
+      c.dateParts = Object.assign(c.dateParts, d.dateParts || {});
+      // A draft id that has since been sent or deleted is forgotten.
+      if (c.id && !state.campaigns.some(function (x) { return x.id === c.id && (x.status === 'draft' || x.status === 'scheduled'); })) c.id = null;
+      state.c = c;
+      applyAudience(d.audience);
     } catch (e) { /* ignore */ }
-  })();
+  }
+
+  // ---------------------------------------------------------------------
+  // The campaign as saved / previewed
+  // ---------------------------------------------------------------------
+  function buildDetails() {
+    var c = state.c, d = clone(c.details || {}), dp = c.dateParts;
+    if (c.kind === 'message') return {};
+    if (dp.date) {
+      if (dp.allDay) { d.all_day = true; d.starts_at = dp.date + 'T00:00:00.000Z'; delete d.ends_at; }
+      else {
+        d.all_day = false;
+        d.starts_at = londonIso(dp.date, dp.start || '00:00');
+        if (dp.end) {
+          var endIso = londonIso(dp.date, dp.end);
+          if (new Date(endIso) <= new Date(d.starts_at)) endIso = new Date(new Date(endIso).getTime() + 86400000).toISOString();   // goes past midnight
+          d.ends_at = endIso;
+        } else delete d.ends_at;
+      }
+    } else { delete d.starts_at; delete d.ends_at; }
+    if (c.kind === 'meeting') { d.platform = platformOf(d.meeting_url) || 'Online'; delete d.venue; delete d.address; delete d.ticket_type; delete d.admits; delete d.dress_code; }
+    if (c.kind === 'ticket') { delete d.meeting_url; delete d.meeting_id; delete d.passcode; delete d.platform; d.admits = Math.max(1, Math.min(10, parseInt(d.admits, 10) || 1)); }
+    Object.keys(d).forEach(function (k) { if (d[k] === '' || d[k] == null) delete d[k]; });
+    return d;
+  }
+  function campaignPayload() {
+    var c = state.c;
+    return { id: c.id || undefined, kind: c.kind, subject: c.subject.trim(), preheader: c.preheader.trim(), body: c.body, from_name: c.fromName || null, essential: c.essential, details: buildDetails() };
+  }
+  function samplePerson() {
+    var list = recipients();
+    var p = (state.previewAs && list.filter(function (x) { return x.key === state.previewAs; })[0]) || list[0] || { email: state.me.email || 'member@example.com', name: state.me.name || 'Alex Member', kinds: {} };
+    return { email: p.email, name: p.name || p.email, merge: p.key ? mergeFor(p) : {} };
+  }
+
+  // ---------------------------------------------------------------------
+  // Checks before sending
+  // ---------------------------------------------------------------------
+  function problems() {
+    var c = state.c, out = [], warn = [];
+    var list = recipients();
+    if (!list.length) out.push('Choose who it is for.');
+    if (list.length > MAX_RECIPIENTS) out.push('That is more than ' + MAX_RECIPIENTS.toLocaleString('en-GB') + ' people. Narrow it down, or send in more than one go.');
+    if (!c.subject.trim()) out.push('Add a subject.');
+    if (!c.body.trim()) out.push('Write the message.');
+    var d = buildDetails();
+    if (c.kind === 'ticket') {
+      if (!d.title) out.push('Give the event a name (Event details).');
+      if (!d.starts_at) out.push('Add the date of the event.');
+    }
+    if (c.kind === 'meeting') {
+      if (!d.title) out.push('Give the meeting a name.');
+      if (!/^https?:\/\/\S+$/i.test(d.meeting_url || '')) out.push('Add the meeting link (it starts with https://).');
+      if (!d.starts_at) out.push('Add the date and time of the meeting.');
+    }
+    if (c.kind !== 'message' && d.starts_at && !d.cancelled && new Date(d.ends_at || d.starts_at).getTime() < Date.now()) warn.push('The ' + (c.kind === 'ticket' ? 'event' : 'meeting') + ' date is in the past.');
+    var leftover = (c.subject + ' ' + c.body).match(/\[(?!button:)[^\]\n]{2,60}\](?!\()/g);
+    if (leftover) warn.push('There is still text in [square brackets] to fill in: ' + leftover.slice(0, 3).join(', '));
+    var unknown = (c.subject + ' ' + c.body).match(/\{(?!first_name|name|email|course|year|phase|circle|role|event|date|time|venue|ticket_code|ticket_link|meeting_link|passcode|feedback_link|details)[a-z_]+\}/gi);
+    if (unknown) warn.push('These won\'t be filled in: ' + unknown.slice(0, 3).join(', '));
+    if (/\{feedback_link\}/i.test(c.body) && state.c.refine.event === 'all') warn.push('{feedback_link} needs an event chosen under "Registered for an event".');
+    if (c.when === 'later') {
+      if (!c.sendAt) out.push('Choose when to send it.');
+      else if (new Date(c.sendAt).getTime() < Date.now() - 60000) out.push('The send time is in the past.');
+    }
+    if (list.length >= BIG_SEND) warn.push('This goes to ' + plural(list.length, 'person', 'people') + '.');
+    return { blockers: out, warnings: warn, count: list.length };
+  }
 
   // ---------------------------------------------------------------------
   // Rendering
   // ---------------------------------------------------------------------
-  function render() {
-    var html = '<div class="ec-tabs" role="tablist">' +
-      '<button type="button" role="tab" class="' + (state.tab === 'write' ? 'is-active' : '') + '" aria-selected="' + (state.tab === 'write') + '" data-ec-tab="write">Write an email</button>' +
-      '<button type="button" role="tab" class="' + (state.tab === 'sent' ? 'is-active' : '') + '" aria-selected="' + (state.tab === 'sent') + '" data-ec-tab="sent">Sent' + (state.log.length ? ' <span class="ec-count">' + batches().length + '</span>' : '') + '</button></div>';
-    if (state.loading && !state.loaded) html += '<p class="sh-muted">Loading who you can email…</p>';
-    else html += state.tab === 'write' ? writeHtml() : sentHtml();
-    var keepFocus = document.activeElement && document.activeElement.id;
-    var sel = null;
-    if (keepFocus && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) sel = [document.activeElement.selectionStart, document.activeElement.selectionEnd];
-    var scroll = root.querySelector('.ec-recipient-list');
-    var scrollTop = scroll ? scroll.scrollTop : 0;
-    root.innerHTML = html;
-    var nl = root.querySelector('.ec-recipient-list'); if (nl && scrollTop) nl.scrollTop = scrollTop;
-    if (keepFocus) {
-      var el = document.getElementById(keepFocus);
-      if (el) { el.focus(); if (sel && el.setSelectionRange) { try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* ignore */ } } }
-    }
-  }
-
   function selectOptions(opts, current) {
     return opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(current) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
   }
+  function countFor(g) {
+    var n = 0, people = allPeople();
+    for (var i = 0; i < people.length; i++) if (g.match(people[i])) n++;
+    return n;
+  }
+
+  function render() {
+    groupsCache = null;
+    var html = '';
+    if (state.setupNeeded) {
+      root.innerHTML = '<div class="em-setup"><h3>One step to switch on the new Email section</h3><p>Run <code>db/migrations/139-email-system.sql</code> in the Supabase SQL Editor, then deploy the <code>send-campaign</code> and <code>email-hooks</code> Edge Functions. README-members-setup.md, section 190, walks through it (about five minutes).</p></div>';
+      return;
+    }
+    var queued = state.campaigns.filter(function (c) { return c.status === 'draft' || c.status === 'scheduled' || c.status === 'sending'; }).length;
+    var sent = state.campaigns.filter(function (c) { return c.status === 'sent' || c.status === 'cancelled'; }).length;
+    var supN = Object.keys(state.suppressed).length;
+    html += '<div class="em-tabs" role="tablist">' + [
+      ['compose', 'Write'], ['queue', 'Drafts & scheduled' + (queued ? ' <span class="em-count">' + queued + '</span>' : '')],
+      ['sent', 'Sent' + (sent ? ' <span class="em-count">' + sent + '</span>' : '')], ['unsub', 'Unsubscribes' + (supN ? ' <span class="em-count">' + supN + '</span>' : '')]
+    ].map(function (t) { return '<button type="button" role="tab" class="' + (state.tab === t[0] ? 'is-active' : '') + '" aria-selected="' + (state.tab === t[0]) + '" data-em-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+    if (state.flash) html += '<div class="em-flash" role="status"><span>' + state.flash + '</span><button type="button" class="em-x" data-em-flash-close aria-label="Dismiss">&times;</button></div>';
+    if (!state.loaded) html += '<p class="sh-muted">Loading who you can email…</p>';
+    else if (state.tab === 'compose') html += composeHtml();
+    else if (state.tab === 'queue') html += queueHtml();
+    else if (state.tab === 'sent') html += sentHtml();
+    else html += unsubHtml();
+    if (state.confirm) html += confirmHtml();
+
+    var active = document.activeElement, keepId = active && root.contains(active) ? active.id : '', sel = null;
+    if (keepId && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') && typeof active.selectionStart === 'number') sel = [active.selectionStart, active.selectionEnd];
+    var scrolls = {};
+    Array.prototype.forEach.call(root.querySelectorAll('[data-keep-scroll]'), function (el) { scrolls[el.getAttribute('data-keep-scroll')] = el.scrollTop; });
+    root.innerHTML = html;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-keep-scroll]'), function (el) { var v = scrolls[el.getAttribute('data-keep-scroll')]; if (v) el.scrollTop = v; });
+    if (keepId) {
+      var el = document.getElementById(keepId);
+      if (el) { el.focus(); if (sel && el.setSelectionRange) { try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { /* ignore */ } } }
+    }
+    paintPreview();
+  }
+
+  // ---- Write ----
+  function composeHtml() {
+    var c = state.c, html = '';
+    if (state.loadErrors.length) html += '<p class="em-warn">Some lists couldn\'t be loaded, so they may be missing: ' + esc(state.loadErrors.join(' · ')) + '</p>';
+    if (state.progress) return html + progressHtml();
+    if (c.id) {
+      var cur = state.campaigns.filter(function (x) { return x.id === c.id; })[0];
+      html += '<div class="em-editing"><span>Editing ' + (cur && cur.status === 'scheduled' ? 'a scheduled email' : 'a saved draft') + (cur && cur.created_by_name ? ' by ' + esc(cur.created_by_name) : '') + '. Changes are kept when you save or send.</span><button type="button" class="link-button" data-em-new>Start a new email instead</button></div>';
+    }
+    // 1. Kind
+    html += '<section class="em-card"><h3><span class="em-step">1</span> What are you sending?</h3><div class="em-kinds">' + Object.keys(KINDS).map(function (k) {
+      return '<button type="button" class="em-kind' + (c.kind === k ? ' is-on' : '') + '" data-em-kind="' + k + '" aria-pressed="' + (c.kind === k) + '">' + kindIcon(k) + '<span><strong>' + KINDS[k].label + '</strong><small>' + KINDS[k].desc + '</small></span></button>';
+    }).join('') + '</div></section>';
+    html += audienceHtml();
+    if (c.kind !== 'message') html += detailsHtml();
+    html += messageHtml();
+    html += sendHtml();
+    return html;
+  }
 
   function audienceHtml() {
-    var groups = {};
-    AUDIENCES.forEach(function (a) {
-      if (a.needs === 'motm' && state.motmUnavailable) return;   // migration 099 not run yet
-      if (a.needs === 'fb' && state.fbUnavailable) return;       // migration 100 not run yet
-      (groups[a.group] = groups[a.group] || []).push(a);
-    });
-    var html = '<div class="ec-card"><h3><span class="ec-step">1</span> Who is it for?</h3><div class="ec-aud">';
-    Object.keys(groups).forEach(function (g) {
-      html += '<div class="ec-aud-group"><span class="ec-label">' + esc(g) + '</span><div class="ec-chips">' + groups[g].map(function (a) {
-        var n = Object.keys(state.people).filter(function (k) { return a.match(state.people[k]); }).length;
-        return '<button type="button" class="ec-chip' + (state.audience === a.id ? ' is-on' : '') + '" data-ec-aud="' + a.id + '" aria-pressed="' + (state.audience === a.id) + '">' + esc(a.label) + ' <b>' + n + '</b></button>';
+    var c = state.c, html = '<section class="em-card"><h3><span class="em-step">2</span> Who is it for?</h3>' +
+      '<p class="em-hint">Tap one or more groups. Then narrow it down by course, year or role if you need to, or add people by name.</p>';
+    var sections = {}, order = [];
+    groups().forEach(function (g) { if (!sections[g.section]) { sections[g.section] = []; order.push(g.section); } sections[g.section].push(g); });
+    var openMore = order.slice(3).some(function (s) { return sections[s].some(function (g) { return c.groups.indexOf(g.id) !== -1; }); });
+    order.forEach(function (s, i) {
+      if (i === 3) html += '<details class="em-more"' + (openMore ? ' open' : '') + '><summary>More groups: professionals, Sankofa, events, requests</summary>';
+      html += '<div class="em-aud-group"><span class="em-label">' + esc(s) + '</span><div class="em-chips">' + sections[s].map(function (g) {
+        var on = c.groups.indexOf(g.id) !== -1;
+        return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + (g.accent ? ' em-accent-' + esc(g.accent) : '') + '" data-em-group="' + esc(g.id) + '" aria-pressed="' + on + '"' + (g.title ? ' title="' + esc(g.title) + '"' : '') + '>' + (on ? '<span aria-hidden="true">✓</span>' : '') + esc(g.label) + ' <b>' + countFor(g) + '</b></button>';
       }).join('') + '</div></div>';
     });
-    html += '</div>';
-    var a = audienceById(state.audience);
-    if (a && a.refine.length) {
-      var rf = state.refine;
-      html += '<div class="ec-refine">';
-      if (a.refine.indexOf('phase') !== -1) html += '<label class="ec-field"><span>Application phase</span><select data-ec-refine="phase">' + selectOptions([['all', 'Every phase']].concat(state.rounds.map(function (r) { return [r.id, r.name]; })), rf.phase) + '</select></label>';
-      if (a.refine.indexOf('status') !== -1) html += '<label class="ec-field"><span>Application status</span><select data-ec-refine="status">' + selectOptions([['all', 'Any'], ['pending', 'Pending'], ['accepted', 'Accepted'], ['declined', 'Declined']], rf.status) + '</select></label>';
-      if (a.refine.indexOf('course') !== -1) html += '<label class="ec-field"><span>Course</span><select data-ec-refine="course">' + selectOptions([['all', 'Any course'], ['medicine', 'Medicine only'], ['other', 'Not medicine']], rf.course) + '</select></label>';
-      if (a.refine.indexOf('placed') !== -1) html += '<label class="ec-field"><span>In a Circle</span><select data-ec-refine="placed">' + selectOptions([['all', 'Either'], ['placed', 'Placed in a Circle'], ['unplaced', 'Not placed yet']], rf.placed) + '</select></label>';
-      if (a.refine.indexOf('circle') !== -1) html += '<label class="ec-field"><span>Circle</span><select data-ec-refine="circle">' + selectOptions([['all', 'Every Circle']].concat(state.circles.map(function (c) { return [c.id, c.name]; })), rf.circle) + '</select></label>';
-      if (a.refine.indexOf('event') !== -1) html += '<label class="ec-field"><span>Event</span><select data-ec-refine="event">' + selectOptions([['all', 'Any event']].concat(state.siteEvents.map(function (e) { return [e.slug, e.name]; })), rf.event) + '</select></label>';
-      if (a.refine.indexOf('updates') !== -1) html += '<label class="ec-field"><span>Which guests</span><select data-ec-refine="updates">' + selectOptions([['asked', 'Only those who asked for updates'], ['all', 'Every guest who left feedback']], rf.updates) + '</select></label>';
-      html += '</div>';
+    if (order.length > 3) html += '</details>';
+
+    if (c.fromCampaign) {
+      html += '<div class="em-from"><span class="em-label">From an earlier email</span><div class="em-from-row"><span>People who got <strong>' + esc(c.fromCampaign.subject) + '</strong></span>' +
+        '<select data-em-refine="subset" aria-label="Which of them">' + selectOptions(Object.keys(SUBSETS).filter(function (k) { return (k !== 'checked_in' && k !== 'not_checked_in') || c.fromCampaign.kind === 'ticket'; }).map(function (k) { return [k, SUBSETS[k][0].toUpperCase() + SUBSETS[k].slice(1)]; }), c.refine.subset) + '</select>' +
+        '<button type="button" class="em-x" data-em-clear-from aria-label="Remove">&times;</button></div></div>';
     }
-    // Add anyone by name
-    html += '<div class="ec-add"><label class="ec-label" for="ec-search">Add a specific person</label><input type="search" id="ec-search" placeholder="Search by name or email…" value="' + esc(state.search) + '" autocomplete="off">';
+
+    // Group-specific options
+    var need = {};
+    c.groups.forEach(function (id) { var g = groupById(id); (g && g.refine || []).forEach(function (r) { need[r] = true; }); });
+    var rf = c.refine, refine = '';
+    if (need.phase) refine += '<label class="em-field"><span>Sankofa phase</span><select data-em-refine="phase">' + selectOptions([['all', 'Every phase']].concat(state.rounds.map(function (r) { return [r.id, r.name]; })), rf.phase) + '</select></label>';
+    if (need.status) refine += '<label class="em-field"><span>Application status</span><select data-em-refine="status">' + selectOptions([['all', 'Any'], ['pending', 'Pending'], ['accepted', 'Accepted'], ['declined', 'Declined']], rf.status) + '</select></label>';
+    if (need.placed) refine += '<label class="em-field"><span>In a Circle</span><select data-em-refine="placed">' + selectOptions([['all', 'Either'], ['placed', 'Placed in a Circle'], ['unplaced', 'Not placed yet']], rf.placed) + '</select></label>';
+    if (need.circle) refine += '<label class="em-field"><span>Circle</span><select data-em-refine="circle">' + selectOptions([['all', 'Every Circle']].concat(state.circles.map(function (x) { return [x.id, x.name]; })), rf.circle) + '</select></label>';
+    if (need.event) refine += '<label class="em-field"><span>Event</span><select data-em-refine="event">' + selectOptions([['all', 'Any event']].concat(state.siteEvents.map(function (e) { return [e.slug, e.name]; })), rf.event) + '</select></label>';
+    if (need.updates) refine += '<label class="em-field"><span>Which guests</span><select data-em-refine="updates">' + selectOptions([['asked', 'Only those who asked for updates'], ['all', 'Every guest who left feedback']], rf.updates) + '</select></label>';
+    if (need.procat) {
+      var cats = {}; allPeople().forEach(function (p) { if (p.kinds.professional && p.proCategory) cats[p.proCategory] = true; });
+      refine += '<label class="em-field"><span>Kind of professional</span><select data-em-refine="procat">' + selectOptions([['all', 'Every professional']].concat(Object.keys(cats).sort().map(function (x) { return [x, x[0].toUpperCase() + x.slice(1)]; })), rf.procat) + '</select></label>';
+    }
+    if (refine) html += '<div class="em-refine">' + refine + '</div>';
+
+    // Narrow down
+    if (c.groups.length || c.fromCampaign) {
+      var f = c.filters, nf = Object.keys(f.courses).length + Object.keys(f.years).length + (f.role !== 'any' ? 1 : 0);
+      html += '<details class="em-narrow"' + (nf ? ' open' : '') + '><summary>Narrow down' + (nf ? ' <span class="em-count">' + nf + '</span>' : '') + ' <small>only some courses, years or roles</small></summary><div class="em-narrow-body">' +
+        '<div class="em-aud-group"><span class="em-label">Only these courses</span><div class="em-chips em-chips-sm">' + state.courses.map(function (co) {
+          var on = !!f.courses[co.slug];
+          return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + '" data-em-fcourse="' + esc(co.slug) + '" aria-pressed="' + on + '">' + esc(co.short_name || co.name) + '</button>';
+        }).join('') + '</div></div>' +
+        (state.years.length ? '<div class="em-aud-group"><span class="em-label">Only these years</span><div class="em-chips em-chips-sm">' + state.years.map(function (y) {
+          var on = !!f.years[y];
+          return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + '" data-em-fyear="' + esc(y) + '" aria-pressed="' + on + '">' + esc(y) + '</button>';
+        }).join('') + '</div></div>' : '') +
+        '<div class="em-aud-group"><span class="em-label">Role</span><div class="em-chips em-chips-sm">' + [['any', 'Anyone'], ['committee', 'Committee only'], ['not_committee', 'Not committee']].map(function (o) {
+          return '<button type="button" class="em-chip' + (f.role === o[0] ? ' is-on' : '') + '" data-em-frole="' + o[0] + '" aria-pressed="' + (f.role === o[0]) + '">' + o[1] + '</button>';
+        }).join('') + '</div></div>' +
+        (nf ? '<button type="button" class="link-button" data-em-fclear>Clear these</button>' : '') + '</div></details>';
+    }
+
+    // Individuals
+    html += '<div class="em-add"><label class="em-label" for="em-search">Add a specific person</label><div class="em-add-row"><input type="search" id="em-search" placeholder="Search members, professionals, applicants by name or email…" value="' + esc(state.search) + '" autocomplete="off">' +
+      '<button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle aria-expanded="' + state.pasteOpen + '">Paste addresses</button></div>';
     var q = lc(state.search);
     if (q.length >= 2) {
-      var hits = Object.keys(state.people).map(function (k) { return state.people[k]; }).filter(function (p) {
-        return !state.manual[p.key] && (lc(p.name).indexOf(q) !== -1 || p.key.indexOf(q) !== -1);
-      }).slice(0, 8);
-      html += '<div class="ec-hits">' + (hits.length ? hits.map(function (p) {
-        return '<div class="ec-hit"><span class="ec-hit-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (kindLabel(p) ? ' · ' + esc(kindLabel(p)) : '') + '</small></span><button type="button" class="btn btn-outline btn-sm" data-ec-add="' + esc(p.key) + '">Add</button></div>';
-      }).join('') : '<p class="sh-muted">Nobody found.</p>') + '</div>';
+      var hits = allPeople().filter(function (p) { return !c.manual[p.key] && (lc(p.name).indexOf(q) !== -1 || p.key.indexOf(q) !== -1); }).slice(0, 8);
+      html += '<div class="em-hits">' + (hits.length ? hits.map(function (p) {
+        return '<div class="em-hit"><span class="em-hit-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + '</small></span><button type="button" class="btn btn-outline btn-sm" data-em-add="' + esc(p.key) + '">Add</button></div>';
+      }).join('') : '<p class="sh-muted">Nobody found. ' + (validEmail(state.search) ? '<button type="button" class="link-button" data-em-add-address>Add ' + esc(state.search.trim()) + ' as a new address</button>' : 'You can paste any email address with "Paste addresses".') + '</p>') + '</div>';
+    }
+    if (state.pasteOpen) {
+      html += '<div class="em-paste"><label class="em-field"><span>Email addresses (one per line, or separated by commas). "Name &lt;email&gt;" works too.</span><textarea id="em-paste" rows="4" placeholder="ada.okoye@nhs.net&#10;Kwame Mensah <kwame@example.com>">' + esc(state.paste) + '</textarea></label>' +
+        '<div class="em-actions"><button type="button" class="btn btn-primary btn-sm" data-em-paste-add>Add them</button><button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle>Close</button></div></div>';
     }
     html += '</div>';
 
     // The list
     var list = candidates();
-    var chosen = list.filter(function (p) { return !state.excluded[p.key] && !optedOut(p); }).length;
-    html += '<div class="ec-recipients"><div class="ec-recipients-head"><strong>' + (state.audience || list.length ? plural(chosen, 'person', 'people') + ' selected' : 'No one chosen yet') + (list.length !== chosen ? ' <span class="sh-muted">of ' + list.length + '</span>' : '') + '</strong>' +
-      (list.length ? '<span class="ec-recipients-tools"><button type="button" class="link-button" data-ec-all="1">Select all</button><button type="button" class="link-button" data-ec-all="0">None</button></span>' : '') + '</div>';
-    if (!list.length) {
-      html += '<p class="sh-muted">Pick a group above, or add people by name.</p>';
-    } else {
-      html += '<div class="ec-recipient-list">' + list.map(function (p) {
-        var oo = optedOut(p);
-        var on = !state.excluded[p.key] && !oo;
-        return '<label class="ec-recipient' + (on ? '' : ' is-off') + '"><input type="checkbox" data-ec-tick="' + esc(p.key) + '"' + (on ? ' checked' : '') + (oo ? ' disabled' : '') + '>' +
-          '<span class="ec-recipient-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (kindLabel(p) ? ' · ' + esc(kindLabel(p)) : '') + (oo ? ' · opted out of updates' : '') + '</small>' +
-          (p.lastEmail ? '<small class="ec-last">Last emailed ' + esc(timeAgo(p.lastEmail.created_at)) + ': ' + esc(p.lastEmail.subject) + '</small>' : '') + '</span>' +
-          (state.manual[p.key] ? '<button type="button" class="ec-x" data-ec-unadd="' + esc(p.key) + '" aria-label="Remove ' + esc(p.name || p.email) + '">&times;</button>' : '') + '</label>';
-      }).join('') + '</div>';
+    var chosen = list.filter(function (p) { return !c.excluded[p.key] && !leftOutWhy(p); });
+    var leftOut = list.filter(function (p) { return !!leftOutWhy(p); });
+    html += '<div class="em-recipients"><div class="em-recipients-head"><strong class="em-total">' + (list.length ? plural(chosen.length, 'person', 'people') + ' will get it' : 'No one chosen yet') + '</strong>' +
+      (list.length ? '<span class="em-recipients-tools"><button type="button" class="link-button" data-em-all="1">Select all</button><button type="button" class="link-button" data-em-all="0">None</button><button type="button" class="link-button" data-em-export-list>Download list</button></span>' : '') + '</div>';
+    if (leftOut.length) {
+      var unsubN = leftOut.filter(function (p) { return leftOutWhy(p) !== 'already has a ticket'; }).length, ticketN = leftOut.length - unsubN;
+      html += '<p class="em-note">' + (unsubN ? plural(unsubN, 'person is', 'people are') + ' left out because they unsubscribed or their address bounced' + (c.kind === 'message' ? ' (tick "essential" below only for account, membership or safety messages).' : '.') : '') +
+        (ticketN ? ' ' + plural(ticketN, 'person', 'people') + ' already ' + (ticketN === 1 ? 'has' : 'have') + ' a ticket for this event. <button type="button" class="link-button" data-em-second-ticket>' + (c.allowSecondTicket ? 'Don\'t send them another' : 'Send them another anyway') + '</button>' : '') + '</p>';
     }
-    html += '</div></div>';
+    if (list.length) {
+      html += '<div class="em-recipient-list" data-keep-scroll="recipients">' + list.map(function (p) {
+        var why = leftOutWhy(p), on = !c.excluded[p.key] && !why;
+        var last = lastEmailed(p.key);
+        return '<label class="em-recipient' + (on ? '' : ' is-off') + '"><input type="checkbox" data-em-tick="' + esc(p.key) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + '>' +
+          '<span class="em-recipient-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + (why ? ' · <em>' + esc(why) + '</em>' : '') + '</small>' +
+          (last ? '<small class="em-last">Last emailed ' + esc(timeAgo(last.at)) + ': ' + esc(last.subject) + '</small>' : '') + '</span>' +
+          (c.manual[p.key] || p.extra ? '<button type="button" class="em-x" data-em-unadd="' + esc(p.key) + '" aria-label="Remove ' + esc(p.name || p.email) + '">&times;</button>' : '') + '</label>';
+      }).join('') + '</div>';
+    } else html += '<p class="sh-muted">Pick a group above, or add people by name.</p>';
+    html += '</div></section>';
     return html;
+  }
+  // When each person was last emailed (from the Sent record, shown in the list so nobody gets three emails in a day).
+  var lastIndex = null;
+  function lastEmailed(key) {
+    if (!lastIndex) {
+      lastIndex = {};
+      Object.keys(campaignPeople).forEach(function (id) {
+        var camp = state.campaigns.filter(function (c) { return c.id === id; })[0]; if (!camp) return;
+        campaignPeople[id].forEach(function (r) { if (r.status !== 'sent') return; var k = lc(r.email); if (!lastIndex[k] || lastIndex[k].at < r.sent_at) lastIndex[k] = { at: r.sent_at, subject: camp.subject }; });
+      });
+      state.legacy.forEach(function (row) { var k = lc(row.recipient_email); if (row.status === 'sent' && (!lastIndex[k] || lastIndex[k].at < row.created_at)) lastIndex[k] = { at: row.created_at, subject: row.subject }; });
+    }
+    return lastIndex[key] || null;
+  }
+
+  function detailsHtml() {
+    var c = state.c, d = c.details, dp = c.dateParts, html = '<section class="em-card"><h3><span class="em-step">3</span> ' + (c.kind === 'ticket' ? 'Event details' : 'Meeting details') + '</h3>';
+    if (c.kind === 'ticket') {
+      if (state.siteEvents.length) {
+        html += '<label class="em-field"><span>Which event?</span><select id="em-event-pick">' + selectOptions([['', 'Choose from the Events page, or type below']].concat(state.siteEvents.map(function (e) { return [e.slug, e.name + (e.date_text ? ' · ' + e.date_text : '')]; })), d.event_slug || '') + '</select></label>';
+      }
+      html += '<div class="em-grid">' +
+        '<label class="em-field em-span2"><span>Event name *</span><input type="text" id="em-d-title" data-em-detail="title" maxlength="120" value="' + esc(d.title || '') + '" placeholder="The ACMS Midlands Medics Gala"></label>' +
+        dateFields(dp, true) +
+        '<label class="em-field"><span>Venue</span><input type="text" id="em-d-venue" data-em-detail="venue" maxlength="120" value="' + esc(d.venue || '') + '" placeholder="The Assembly Rooms"></label>' +
+        '<label class="em-field"><span>Address</span><input type="text" id="em-d-address" data-em-detail="address" maxlength="200" value="' + esc(d.address || '') + '" placeholder="Bailgate, Lincoln LN1 3AR"></label>' +
+        '<label class="em-field"><span>Ticket type</span><input type="text" id="em-d-type" data-em-detail="ticket_type" maxlength="40" value="' + esc(d.ticket_type || '') + '" placeholder="Exclusive invitation, VIP, Guest…" list="em-ticket-types"></label>' +
+        '<datalist id="em-ticket-types"><option value="Exclusive invitation"><option value="VIP"><option value="General admission"><option value="Speaker"><option value="Guest of honour"><option value="Committee"></datalist>' +
+        '<label class="em-field"><span>Admits</span><select id="em-d-admits" data-em-detail="admits">' + selectOptions([1, 2, 3, 4, 5, 6].map(function (n) { return [n, n === 1 ? 'One person' : n + ' people']; }), d.admits || 1) + '</select></label>' +
+        '<label class="em-field"><span>Dress code</span><input type="text" id="em-d-dress" data-em-detail="dress_code" maxlength="60" value="' + esc(d.dress_code || '') + '" placeholder="Black tie"></label>' +
+        '<label class="em-field em-span2"><span>Notes shown on the ticket page and in the calendar</span><textarea id="em-d-notes" data-em-detail="notes" rows="2" maxlength="600" placeholder="Doors open 6:30pm. Bring student ID.">' + esc(d.notes || '') + '</textarea></label>' +
+        '</div>';
+      html += '<p class="em-hint">Everyone gets their own ticket code and QR code. At the door, scan it with any phone camera (signed in with Email or Events access) or type the code in Sent &rsaquo; this email &rsaquo; Door.</p>';
+    } else {
+      var plat = platformOf(d.meeting_url);
+      html += '<div class="em-grid">' +
+        '<label class="em-field em-span2"><span>Meeting name *</span><input type="text" id="em-d-title" data-em-detail="title" maxlength="120" value="' + esc(d.title || '') + '" placeholder="Pharmacy careers Q&amp;A"></label>' +
+        '<label class="em-field em-span2"><span>Meeting link *' + (plat && plat !== 'Online' ? ' <em class="em-plat">' + esc(plat) + '</em>' : '') + '</span><input type="url" id="em-d-url" data-em-detail="meeting_url" maxlength="600" value="' + esc(d.meeting_url || '') + '" placeholder="https://teams.microsoft.com/l/meetup-join/…  or a Zoom / Meet link"></label>' +
+        dateFields(dp, false) +
+        '<label class="em-field"><span>Meeting ID (optional)</span><input type="text" id="em-d-mid" data-em-detail="meeting_id" maxlength="60" value="' + esc(d.meeting_id || '') + '"></label>' +
+        '<label class="em-field"><span>Passcode (optional)</span><input type="text" id="em-d-pass" data-em-detail="passcode" maxlength="60" value="' + esc(d.passcode || '') + '"></label>' +
+        '<label class="em-field em-span2"><span>Notes for the calendar entry (agenda, what to prepare)</span><textarea id="em-d-notes" data-em-detail="notes" rows="2" maxlength="600">' + esc(d.notes || '') + '</textarea></label>' +
+        '</div>';
+    }
+    html += '<label class="sh-check"><input type="checkbox" data-em-calendar' + (d.calendar !== false ? ' checked' : '') + '> <span>Attach a calendar invitation (Gmail and Outlook show "Add to calendar"; it updates if you send a change later)</span></label>';
+    if (d.calendar_uid) html += '<p class="em-note">' + (d.cancelled ? 'This cancels the earlier invitation: it is taken out of people\'s calendars.' : 'This updates the earlier invitation in people\'s calendars rather than adding a second one.') + '</p>';
+    return html + '</section>';
+  }
+  function dateFields(dp, allowAllDay) {
+    return '<label class="em-field"><span>Date *</span><input type="date" id="em-d-date" data-em-date="date" value="' + esc(dp.date) + '"></label>' +
+      '<div class="em-field em-times"><span>Time (UK)</span><div class="em-time-row">' +
+      '<input type="time" id="em-d-start" data-em-date="start" value="' + esc(dp.start) + '" aria-label="Starts"' + (dp.allDay ? ' disabled' : '') + '><span aria-hidden="true">to</span>' +
+      '<input type="time" id="em-d-end" data-em-date="end" value="' + esc(dp.end) + '" aria-label="Ends"' + (dp.allDay ? ' disabled' : '') + '></div>' +
+      (allowAllDay ? '<label class="em-inline-check"><input type="checkbox" data-em-allday' + (dp.allDay ? ' checked' : '') + '> All day</label>' : '') + '</div>';
   }
 
   function messageHtml() {
-    var tpl = '<option value="">Start from scratch</option><optgroup label="Built in">' + TEMPLATES.map(function (t) { return '<option value="b:' + t.id + '"' + (state.template === 'b:' + t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</optgroup>';
-    if (state.saved && state.saved.length) tpl += '<optgroup label="Your saved templates">' + state.saved.map(function (t) { return '<option value="s:' + esc(t.id) + '"' + (state.template === 's:' + t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</optgroup>';
-    var first = recipients()[0];
-    var html = '<div class="ec-card"><h3><span class="ec-step">2</span> What do you want to say?</h3>' +
-      '<label class="ec-field"><span>Start from</span><select id="ec-template">' + tpl + '</select></label>' +
-      '<label class="ec-field"><span>Subject</span><input type="text" id="ec-subject" maxlength="150" value="' + esc(state.subject) + '" autocomplete="off"></label>' +
-      '<label class="ec-field"><span>Message</span><textarea id="ec-message" rows="10" maxlength="5000">' + esc(state.message) + '</textarea></label>' +
-      '<label class="sh-check ec-essential"><input type="checkbox" data-ec-essential' + (state.essential ? ' checked' : '') + '> <span>This is an essential message about their account, membership or safety (send it even to people who opted out of updates)</span></label>' +
-      '<div class="ec-tools"><span class="ec-insert">Insert: <button type="button" data-ec-insert="{first_name}">first name</button><button type="button" data-ec-insert="{name}">full name</button><button type="button" data-ec-insert="{phase}">phase</button><button type="button" data-ec-insert="{circle}">their Circle</button></span><span class="ec-counter">' + state.message.length + ' / 5000</span></div>' +
-      '<details class="ec-preview" open><summary>Preview' + (first ? ' for ' + esc(greetName(first.name)) : '') + '</summary><div class="ec-preview-box">' +
-      (first ? '<strong>' + esc(merge(state.subject, first) || '(no subject yet)') + '</strong>' + (state.message.trim() ? previewHtml(merge(state.message, first)) : '<p class="ce-empty">Your message appears here.</p>') : '<p class="sh-muted">Choose who it is for to see a preview.</p>') +
-      '</div></details>' +
-      '<div class="ec-actions"><button type="button" class="btn btn-outline" data-ec-save-template>Save as template…</button>' +
-      '<button type="button" class="btn btn-outline" data-ec-test' + (state.myEmail && first ? '' : ' disabled') + '>Send me a test</button></div>' +
-      '<div class="ec-save" id="ec-save-row" hidden><input type="text" id="ec-save-name" maxlength="80" placeholder="Template name" aria-label="Template name"><button type="button" class="btn btn-primary btn-sm" data-ec-save-confirm>Save</button></div></div>';
+    var c = state.c, step = c.kind === 'message' ? 3 : 4;
+    var tpl = '<option value="">Start from…</option><optgroup label="Built in">' + TEMPLATES.filter(function (t) { return t.kind === c.kind; }).map(function (t) {
+      return '<option value="b:' + t.id + '"' + (c.template === 'b:' + t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
+    }).join('') + '</optgroup>';
+    var mine = (state.saved || []).filter(function (t) { return (t.kind || 'message') === c.kind; });
+    if (mine.length) tpl += '<optgroup label="Saved by the committee">' + mine.map(function (t) { return '<option value="s:' + esc(t.id) + '"' + (c.template === 's:' + t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</optgroup>';
+    var tokens = [['{first_name}', 'First name'], ['{name}', 'Full name'], ['{course}', 'Course'], ['{year}', 'Year']];
+    if (c.kind !== 'message') tokens = tokens.concat([['{event}', c.kind === 'ticket' ? 'Event' : 'Meeting'], ['{date}', 'Date'], ['{time}', 'Time'], ['{details}', c.kind === 'ticket' ? 'Ticket (place it)' : 'Meeting box (place it)']]);
+    if (c.kind === 'ticket') tokens.push(['{ticket_code}', 'Ticket code']);
+    if (c.kind === 'meeting') tokens.push(['{meeting_link}', 'Meeting link']);
+    if (c.groups.some(function (g) { return /^sk_/.test(g); })) tokens = tokens.concat([['{phase}', 'Phase'], ['{circle}', 'Circle']]);
+    if (c.groups.indexOf('ev_registrants') !== -1 || c.groups.indexOf('fb_guests') !== -1) tokens = tokens.concat([['{event}', 'Event'], ['{feedback_link}', 'Feedback link']]);
+    var seen = {}; tokens = tokens.filter(function (t) { if (seen[t[0]]) return false; seen[t[0]] = true; return true; });
+    var fromOpts = FROM_NAMES.map(function (n) { return [n === 'LACMS' ? '' : n, n]; });
+    var list = recipients();
+
+    var html = '<section class="em-card"><h3><span class="em-step">' + step + '</span> What do you want to say?</h3>' +
+      '<div class="em-grid">' +
+      '<label class="em-field"><span>Start from a template</span><div class="em-tpl-row"><select id="em-template">' + tpl + '</select>' +
+      (c.template.indexOf('s:') === 0 ? '<button type="button" class="em-x" data-em-del-template title="Delete this saved template" aria-label="Delete this saved template">&times;</button>' : '') + '</div></label>' +
+      '<label class="em-field"><span>From</span><select id="em-from">' + selectOptions(fromOpts, c.fromName || '') + '</select></label>' +
+      '<label class="em-field em-span2"><span>Subject *</span><input type="text" id="em-subject" maxlength="150" value="' + esc(c.subject) + '" autocomplete="off"></label>' +
+      '<label class="em-field em-span2"><span>Preview text <small>(the grey line inboxes show after the subject)</small></span><input type="text" id="em-preheader" maxlength="150" value="' + esc(c.preheader) + '" autocomplete="off"></label>' +
+      '</div>' +
+      '<div class="em-editor"><div class="em-toolbar" role="toolbar" aria-label="Formatting">' +
+      [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['h1', 'H1', 'Big heading'], ['h2', 'H2', 'Small heading'], ['list', '• List', 'Bullet list'], ['olist', '1. List', 'Numbered list'],
+        ['link', 'Link', 'Link'], ['button', 'Button', 'A gold button'], ['note', 'Note', 'Highlighted note'], ['hr', '—', 'Divider line']].map(function (b) {
+        return '<button type="button" data-em-fmt="' + b[0] + '" title="' + b[2] + '" aria-label="' + b[2] + '">' + b[1] + '</button>';
+      }).join('') + '</div>' +
+      '<textarea id="em-body" rows="13" maxlength="10000" aria-label="Message" placeholder="Hi {first_name},&#10;&#10;…">' + esc(c.body) + '</textarea>' +
+      '<div class="em-tools"><span class="em-insert">Fill in: ' + tokens.map(function (t) { return '<button type="button" data-em-insert="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</span><span class="em-counter">' + c.body.length.toLocaleString('en-GB') + ' / 10,000</span></div>' +
+      '<details class="em-help"><summary>Formatting help</summary><ul><li><code>**bold**</code>, <code>*italic*</code></li><li><code># Heading</code>, <code>## Smaller heading</code></li><li><code>- item</code> or <code>1. item</code> for lists</li><li><code>[words](https://link)</code> for a link, <code>[button: Book now](https://link)</code> on its own line for a gold button</li><li><code>&gt; text</code> for a highlighted note, <code>---</code> for a line</li>' +
+      (c.kind !== 'message' ? '<li><code>{details}</code> on its own line places the ' + (c.kind === 'ticket' ? 'ticket' : 'meeting box') + '; otherwise it goes at the end.</li>' : '') + '</ul></details></div>' +
+      '<label class="sh-check em-essential"><input type="checkbox" data-em-essential' + (c.essential ? ' checked' : '') + '> <span>Essential: about their account, membership, safety, or an event they are attending. Sent even to people who unsubscribed from updates, and has no unsubscribe link. Don\'t use it for news.</span></label>' +
+      '</section>';
+
+    // Preview
+    html += '<section class="em-card em-preview-card"><div class="em-preview-head"><h3>Preview</h3><div class="em-preview-tools">' +
+      (list.length > 1 ? '<label class="em-preview-as"><span>As</span><select id="em-preview-as">' + selectOptions(list.slice(0, 50).map(function (p) { return [p.key, p.name || p.email]; }), state.previewAs || (list[0] && list[0].key)) + '</select></label>' : '') +
+      '<div class="em-seg" role="group" aria-label="Preview size"><button type="button" data-em-pmode="desktop" aria-pressed="' + (state.previewMode === 'desktop') + '" class="' + (state.previewMode === 'desktop' ? 'is-on' : '') + '">Computer</button><button type="button" data-em-pmode="mobile" aria-pressed="' + (state.previewMode === 'mobile') + '" class="' + (state.previewMode === 'mobile' ? 'is-on' : '') + '">Phone</button></div></div></div>' +
+      '<div class="em-inbox"><span class="em-inbox-from">' + esc(c.fromName || 'LACMS') + '</span><span class="em-inbox-subj"><strong id="em-inbox-subject">' + esc(c.subject || '(no subject yet)') + '</strong> <span id="em-inbox-pre">' + esc(c.preheader) + '</span></span></div>' +
+      '<div class="em-frame-wrap is-' + state.previewMode + '"><iframe id="em-frame" title="Email preview" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe><div class="em-frame-busy" id="em-frame-busy"' + (state.previewBusy ? '' : ' hidden') + '>Updating…</div></div>' +
+      '<p class="em-hint" id="em-preview-note">' + (state.previewError ? esc(state.previewError) : 'Exactly as it will arrive, with ' + esc(greetName(samplePerson().name)) + '\'s details filled in. Links in the preview work.') + '</p>' +
+      '<div class="em-actions"><button type="button" class="btn btn-outline btn-sm" data-em-test-toggle aria-expanded="' + state.testOpen + '">Send me a test</button><button type="button" class="btn btn-outline btn-sm" data-em-save-template>Save as template</button></div>';
+    if (state.testOpen) {
+      html += '<div class="em-test"><p class="em-hint">Goes to ' + esc(state.me.email || 'you') + '. Add up to two more addresses to check on other phones or apps (optional).</p><div class="em-add-row"><input type="text" id="em-test-to" value="' + esc(state.testTo) + '" placeholder="another@address.com, third@address.com" aria-label="Extra test addresses">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-em-test' + (state.testBusy ? ' disabled' : '') + '>' + (state.testBusy ? 'Sending…' : 'Send test') + '</button></div>' + (state.testResult ? '<p class="em-note">' + esc(state.testResult) + '</p>' : '') + '</div>';
+    }
+    html += '<div class="em-save-tpl" id="em-save-row" hidden><input type="text" id="em-save-name" maxlength="80" placeholder="Template name" aria-label="Template name"><button type="button" class="btn btn-primary btn-sm" data-em-save-confirm>Save</button></div></section>';
     return html;
   }
 
   function sendHtml() {
-    var n = recipients().length;
-    if (state.sending) {
-      var s = state.sending;
-      var pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
-      return '<div class="ec-card"><h3><span class="ec-step">3</span> Sending…</h3><div class="ec-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
-        '<p>' + s.done + ' of ' + s.total + ' done · ' + s.sent + ' sent' + (s.failed ? ' · <span class="ec-bad">' + s.failed + ' failed</span>' : '') + '</p>' +
-        '<button type="button" class="btn btn-outline" data-ec-cancel>' + (s.cancelled ? 'Stopping…' : 'Stop after this one') + '</button></div>';
+    var c = state.c, step = c.kind === 'message' ? 4 : 5, pr = problems();
+    var min = londonParts(new Date(Date.now() + 5 * 60000).toISOString());
+    var html = '<section class="em-card em-send"><h3><span class="em-step">' + step + '</span> Send</h3>' +
+      '<div class="em-seg em-when" role="radiogroup" aria-label="When"><button type="button" role="radio" data-em-when="now" aria-checked="' + (c.when === 'now') + '" class="' + (c.when === 'now' ? 'is-on' : '') + '">Send now</button><button type="button" role="radio" data-em-when="later" aria-checked="' + (c.when === 'later') + '" class="' + (c.when === 'later' ? 'is-on' : '') + '">Send later</button></div>';
+    if (c.when === 'later') {
+      var sp = londonParts(c.sendAt);
+      html += '<div class="em-later"><label class="em-field"><span>Date</span><input type="date" id="em-send-date" data-em-sendat="date" min="' + esc(min.date) + '" value="' + esc(sp.date) + '"></label>' +
+        '<label class="em-field"><span>Time (UK)</span><input type="time" id="em-send-time" data-em-sendat="time" value="' + esc(sp.time) + '"></label>' +
+        '<div class="em-quick">' + quickTimes().map(function (q) { return '<button type="button" class="em-chip em-chip-xs" data-em-quick="' + esc(q[0]) + '">' + esc(q[1]) + '</button>'; }).join('') + '</div></div>' +
+        '<p class="em-hint">The list of people is fixed when you schedule it. To change it, open it from Drafts &amp; scheduled.</p>';
     }
-    var res = state.result;
-    var html = '';
-    if (res) {
-      html += '<div class="ec-card ec-result' + (res.failed ? ' has-failed' : '') + '"><h3>' + (res.cancelled ? 'Stopped' : 'Done') + '</h3><p><strong>' + res.sent + '</strong> sent' + (res.failed ? ', <strong class="ec-bad">' + res.failed + ' failed</strong>' : '') + (res.cancelled ? ', ' + res.skipped + ' not sent' : '') + '. It is saved under <button type="button" class="link-button" data-ec-tab="sent">Sent</button>.</p>' +
-        (res.failed ? '<ul class="ec-failures">' + res.failures.slice(0, 8).map(function (f) { return '<li><strong>' + esc(f.name) + '</strong> (' + esc(f.email) + '): ' + esc(f.error) + '</li>'; }).join('') + '</ul>' : '') +
-        '<button type="button" class="btn btn-outline btn-sm" data-ec-dismiss-result>Dismiss</button></div>';
+    if (pr.blockers.length || pr.warnings.length) {
+      html += '<ul class="em-checks">' + pr.blockers.map(function (b) { return '<li class="is-bad">' + esc(b) + '</li>'; }).join('') + pr.warnings.map(function (w) { return '<li class="is-warn">' + esc(w) + '</li>'; }).join('') + '</ul>';
+    } else html += '<ul class="em-checks"><li class="is-ok">Ready. Each person gets their own email from the LACMS address; nobody sees anyone else.</li></ul>';
+    var label = !pr.count ? 'Choose who to send to' : (c.when === 'later' ? 'Schedule for ' + plural(pr.count, 'person', 'people') : 'Send to ' + plural(pr.count, 'person', 'people'));
+    html += '<div class="em-send-row"><button type="button" class="btn btn-outline" data-em-save-draft>Save draft</button>' +
+      '<button type="button" class="btn btn-primary em-send-btn" data-em-send' + (pr.blockers.length ? ' disabled' : '') + '>' + label + '</button></div></section>';
+    return html;
+  }
+  function quickTimes() {
+    var out = [], now = new Date();
+    function at(daysAhead, hh) {
+      var p = londonParts(new Date(now.getTime() + daysAhead * 86400000).toISOString());
+      return londonIso(p.date, hh);
     }
-    var a = audienceById(state.audience);
-    html += '<div class="ec-card ec-send"><h3><span class="ec-step">3</span> Send</h3>' +
-      '<p class="sh-muted">Each person gets their own email, from the LACMS address, with their name filled in. Nobody sees anyone else. The email tells them to write to acms@lincolnsu.com, not to reply.</p>' +
-      '<button type="button" class="btn btn-primary ec-send-btn" data-ec-send' + (n ? '' : ' disabled') + '>' + (n ? 'Send to ' + plural(n, 'person', 'people') : 'Choose who to send to') + '</button>' +
-      (n > MAX_PER_BATCH ? '<p class="ec-bad">That is more than ' + MAX_PER_BATCH + ' people - untick some, or send in more than one go.</p>' : '') +
-      (a && a.big ? '<p class="ec-warn">This group is everyone with a member account.</p>' : '') + '</div>';
+    var t9 = at(1, '09:00'); out.push([t9, 'Tomorrow 9am']);
+    out.push([at(1, '18:00'), 'Tomorrow 6pm']);
+    var dow = new Date(londonParts(now.toISOString()).date + 'T12:00:00Z').getUTCDay();
+    var toMon = ((8 - dow) % 7) || 7; out.push([at(toMon, '09:00'), 'Monday 9am']);
+    return out;
+  }
+
+  function confirmHtml() {
+    var c = state.c, list = recipients(), cf = state.confirm;
+    var big = list.length >= BIG_SEND;
+    var summary = audienceLabel() || 'chosen people';
+    return '<div class="em-modal" role="dialog" aria-modal="true" aria-labelledby="em-confirm-title"><div class="em-modal-box">' +
+      '<h3 id="em-confirm-title">' + (cf.kind === 'schedule' ? 'Schedule this email?' : 'Send this email now?') + '</h3>' +
+      '<dl class="em-dl"><dt>What</dt><dd>' + kindIcon(c.kind) + ' ' + esc(c.subject) + '</dd>' +
+      '<dt>To</dt><dd><strong>' + plural(list.length, 'person', 'people') + '</strong> · ' + esc(summary) + (list.length <= 5 ? '<br><small>' + list.map(function (p) { return esc(p.name || p.email); }).join(', ') + '</small>' : '') + '</dd>' +
+      (c.kind !== 'message' ? '<dt>' + (c.kind === 'ticket' ? 'Event' : 'Meeting') + '</dt><dd>' + esc(buildDetails().title || '') + ' · ' + esc(prettyWhen(buildDetails())) + '</dd>' : '') +
+      '<dt>When</dt><dd>' + (cf.kind === 'schedule' ? esc(when(c.sendAt)) + ' (UK time)' : 'Straight away') + '</dd>' +
+      (c.essential ? '<dt>Essential</dt><dd>Yes, sent to people who unsubscribed too</dd>' : '') + '</dl>' +
+      (big ? '<label class="sh-check"><input type="checkbox" data-em-confirm-big> <span>I\'ve checked this should go to all ' + list.length.toLocaleString('en-GB') + ' people</span></label>' : '') +
+      '<p class="em-hint">' + (cf.kind === 'schedule' ? 'You can cancel or change it until then from Drafts &amp; scheduled.' : 'Once it goes, it can\'t be unsent.') + '</p>' +
+      '<div class="em-actions em-actions-end"><button type="button" class="btn btn-outline" data-em-confirm-no>Go back</button><button type="button" class="btn btn-primary" data-em-confirm-yes' + (big ? ' disabled' : '') + '>' + (cf.kind === 'schedule' ? 'Schedule it' : 'Send now') + '</button></div>' +
+      '</div></div>';
+  }
+
+  function progressHtml() {
+    var p = state.progress, done = p.sent + p.failed + p.skipped, pc = p.total ? Math.round(done / p.total * 100) : 0;
+    var html = '<section class="em-card em-progress-card"><h3>' + (p.done ? (p.failed ? 'Sent, with some problems' : 'Sent') : 'Sending…') + '</h3>' +
+      '<div class="em-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pc + '"><span style="width:' + pc + '%"></span></div>' +
+      '<p><strong>' + p.sent.toLocaleString('en-GB') + '</strong> of ' + p.total.toLocaleString('en-GB') + ' sent' + (p.skipped ? ' · ' + p.skipped + ' left out (unsubscribed)' : '') + (p.failed ? ' · <span class="em-bad">' + p.failed + ' failed</span>' : '') + '</p>';
+    if (p.error) html += '<p class="em-warn">' + esc(p.error) + '</p>';
+    if (!p.done) html += '<p class="em-hint">Sending happens on the server, so you can leave this page and it carries on.</p>';
+    html += '<div class="em-actions">' + (p.done || p.error ? '<button type="button" class="btn btn-primary btn-sm" data-em-open-sent="' + esc(p.campaignId) + '">See who got it</button><button type="button" class="btn btn-outline btn-sm" data-em-new>Write another</button>' : '') +
+      (p.error && !p.done ? '<button type="button" class="btn btn-outline btn-sm" data-em-resume="' + esc(p.campaignId) + '">Try again</button>' : '') + '</div></section>';
     return html;
   }
 
-  function writeHtml() {
-    var html = '';
-    if (state.loadErrors.length) html += '<p class="ec-warn">Some lists couldn\'t be loaded, so they may be missing: ' + esc(state.loadErrors.join(' · ')) + '</p>';
-    if (state.logError) html += '<p class="ec-warn">' + esc(state.logError) + ' Emails will still send, but won\'t be recorded.</p>';
-    return html + audienceHtml() + messageHtml() + sendHtml();
-  }
-
-  // ---- Sent ----
-  function batches() {
-    var map = {}, order = [];
-    state.log.forEach(function (row) {
-      var b = map[row.batch_id];
-      if (!b) { b = map[row.batch_id] = { id: row.batch_id, subject: row.subject, message: row.message, audience: row.audience, at: row.created_at, rows: [], sent: 0, failed: 0 }; order.push(b); }
-      b.rows.push(row);
-      if (row.status === 'sent') b.sent++; else b.failed++;
-      if (row.created_at < b.at) b.at = row.created_at;
-    });
-    return order;
-  }
-  function sentHtml() {
-    if (state.logError) return '<p class="ec-warn">' + esc(state.logError) + '</p>';
-    var list = batches();
-    if (!list.length) return '<p class="sh-muted">Nothing sent from here yet. Emails you send from the Write tab are recorded here.</p>';
-    return '<div class="ec-batches">' + list.map(function (b) {
-      var open = state.openBatch === b.id;
-      var html = '<article class="ec-batch' + (open ? ' is-open' : '') + '"><button type="button" class="ec-batch-head" data-ec-batch="' + esc(b.id) + '" aria-expanded="' + open + '">' +
-        '<span class="ec-batch-main"><strong>' + esc(b.subject) + '</strong><small>' + esc(when(b.at)) + (b.audience ? ' · ' + esc(b.audience) : '') + '</small></span>' +
-        '<span class="ec-batch-count"><b>' + b.sent + '</b> sent' + (b.failed ? ' · <b class="ec-bad">' + b.failed + '</b> failed' : '') + '</span></button>';
-      if (open) {
-        html += '<div class="ec-batch-body"><div class="ec-batch-msg">' + previewHtml(b.message) + '</div><ul class="ec-batch-rows">' + b.rows.slice().sort(function (x, y) { return (x.recipient_name || x.recipient_email).localeCompare(y.recipient_name || y.recipient_email); }).map(function (r) {
-          return '<li class="' + (r.status === 'failed' ? 'is-failed' : '') + '"><span>' + esc(r.recipient_name || r.recipient_email) + ' <small>' + esc(r.recipient_email) + '</small></span><span>' + (r.status === 'sent' ? 'Sent' : 'Failed' + (r.error ? ': ' + esc(r.error) : '')) + '</span></li>';
-        }).join('') + '</ul><div class="ec-actions"><button type="button" class="btn btn-outline btn-sm" data-ec-reuse="' + esc(b.id) + '">Use this message again</button>' +
-          (b.failed ? '<button type="button" class="btn btn-primary btn-sm" data-ec-retry="' + esc(b.id) + '">Retry the ' + b.failed + ' that failed</button>' : '') + '</div></div>';
-      }
-      return html + '</article>';
+  // ---- Drafts & scheduled ----
+  function statsOf(id) { return state.stats[id] || { total: 0, queued: 0, sending: 0, sent: 0, failed: 0, skipped: 0, delivered: 0, opened: 0, clicked: 0, bounced: 0, checked_in: 0 }; }
+  function queueHtml() {
+    var list = state.campaigns.filter(function (c) { return c.status === 'draft' || c.status === 'scheduled' || c.status === 'sending'; });
+    if (state.campaignsError) return '<p class="em-warn">' + esc(state.campaignsError) + '</p>';
+    if (!list.length) return '<div class="em-empty"><p>No drafts or scheduled emails.</p><button type="button" class="btn btn-primary btn-sm" data-em-tab="compose">Write an email</button></div>';
+    list.sort(function (a, b) { var o = { sending: 0, scheduled: 1, draft: 2 }; return o[a.status] - o[b.status] || String(a.send_at || a.updated_at).localeCompare(String(b.send_at || b.updated_at)); });
+    return '<div class="em-list">' + list.map(function (c) {
+      var s = statsOf(c.id);
+      var badge = c.status === 'scheduled' ? '<span class="em-pill is-sched">Scheduled · ' + esc(when(c.send_at)) + '</span>' : c.status === 'sending' ? '<span class="em-pill is-sending">Sending · ' + s.sent + ' of ' + s.total + '</span>' : '<span class="em-pill">Draft</span>';
+      return '<article class="em-item"><div class="em-item-main">' + kindIcon(c.kind) + '<div><strong>' + esc(c.subject || '(no subject)') + '</strong><small>' + badge + ' ' + esc(c.audience_label || 'No one chosen yet') + (c.recipient_count ? ' · ' + plural(c.recipient_count, 'person', 'people') : '') +
+        ' · ' + (c.created_by_name ? esc(c.created_by_name) + ', ' : '') + 'updated ' + esc(timeAgo(c.updated_at)) + (c.last_error ? ' · <span class="em-bad">' + esc(c.last_error) + '</span>' : '') + '</small></div></div>' +
+        '<div class="em-item-actions">' +
+        (c.status === 'sending' ? '<button type="button" class="btn btn-primary btn-sm" data-em-resume="' + esc(c.id) + '">Carry on sending</button>' : '<button type="button" class="btn btn-outline btn-sm" data-em-edit="' + esc(c.id) + '">Open</button>') +
+        (c.status === 'scheduled' ? '<button type="button" class="btn btn-outline btn-sm" data-em-send-now="' + esc(c.id) + '">Send now</button><button type="button" class="btn btn-outline btn-sm" data-em-unschedule="' + esc(c.id) + '">Unschedule</button>' : '') +
+        (c.status !== 'sending' ? '<button type="button" class="em-x" data-em-delete="' + esc(c.id) + '" aria-label="Delete">&times;</button>' : '') +
+        '</div></article>';
     }).join('') + '</div>';
   }
 
+  // ---- Sent ----
+  function sentHtml() {
+    if (state.campaignsError) return '<p class="em-warn">' + esc(state.campaignsError) + '</p>';
+    var list = state.campaigns.filter(function (c) { return c.status === 'sent' || c.status === 'cancelled' || (c.status === 'sending'); });
+    var html = '';
+    if (!list.length && !state.legacy.length) return '<div class="em-empty"><p>Nothing sent yet. Everything you send is recorded here, with who opened it.</p></div>';
+    var totals = { sent: 0, opened: 0, delivered: 0 };
+    list.forEach(function (c) { var s = statsOf(c.id); totals.sent += s.sent; totals.opened += s.opened; totals.delivered += s.delivered; });
+    if (list.length) html += '<div class="em-kpis"><div><b>' + list.length + '</b><span>emails</span></div><div><b>' + totals.sent.toLocaleString('en-GB') + '</b><span>people reached</span></div><div><b>' + (totals.delivered ? pct(totals.opened, totals.delivered) : '–') + '</b><span>opened (average)</span></div></div>';
+    html += '<div class="em-list">' + list.map(function (c) {
+      var s = statsOf(c.id), open = state.openCampaign === c.id;
+      return '<article class="em-item em-sent' + (open ? ' is-open' : '') + '"><button type="button" class="em-item-head" data-em-open="' + esc(c.id) + '" aria-expanded="' + open + '">' +
+        '<span class="em-item-main">' + kindIcon(c.kind) + '<span><strong>' + esc(c.subject) + '</strong><small>' + esc(when(c.started_at || c.created_at)) + (c.created_by_name ? ' · ' + esc(c.created_by_name) : '') + ' · ' + esc(c.audience_label || '') + '</small></span></span>' +
+        '<span class="em-meters">' + meter('Sent', s.sent, s.total) + (s.delivered || s.opened ? meter('Opened', s.opened, s.sent) : '') + (s.clicked ? meter('Clicked', s.clicked, s.sent) : '') + (c.kind === 'ticket' ? meter('Came', s.checked_in, s.sent) : '') +
+        (s.failed ? '<span class="em-pill is-bad">' + s.failed + ' failed</span>' : '') + (c.status === 'sending' ? '<span class="em-pill is-sending">Sending</span>' : '') + '</span></button>' +
+        (open ? detailHtml(c) : '') + '</article>';
+    }).join('') + '</div>';
+    if (state.legacy.length) html += legacyHtml();
+    return html;
+  }
+  function meter(label, n, d) {
+    var p = d ? Math.round(n / d * 100) : 0;
+    return '<span class="em-meter" title="' + esc(label + ': ' + n + ' of ' + d) + '"><span class="em-meter-top"><b>' + (label === 'Sent' ? n.toLocaleString('en-GB') : p + '%') + '</b> ' + label.toLowerCase() + '</span><span class="em-meter-bar"><span style="width:' + p + '%"></span></span></span>';
+  }
+  function detailHtml(c) {
+    var d = state.detail;
+    if (!d || d.id !== c.id) return '<div class="em-detail"><p class="sh-muted">Loading…</p></div>';
+    var rows = d.rows, s = statsOf(c.id);
+    var filters = [['all', 'Everyone', rows.length], ['opened', 'Opened', rows.filter(function (r) { return r.opened_at; }).length], ['unopened', 'Not opened', rows.filter(function (r) { return r.status === 'sent' && !r.opened_at; }).length],
+      ['clicked', 'Clicked', rows.filter(function (r) { return r.clicked_at; }).length], ['failed', 'Failed', rows.filter(function (r) { return r.status === 'failed'; }).length], ['skipped', 'Left out', rows.filter(function (r) { return r.status === 'skipped'; }).length]];
+    if (c.kind === 'ticket') filters.push(['in', 'Checked in', rows.filter(function (r) { return r.checked_in_at; }).length], ['notin', 'Not checked in', rows.filter(function (r) { return r.status === 'sent' && !r.checked_in_at; }).length]);
+    var f = state.detailFilter, q = lc(state.detailSearch);
+    var shown = rows.filter(function (r) {
+      if (q && lc(r.name).indexOf(q) === -1 && lc(r.email).indexOf(q) === -1 && lc(r.ticket_code).indexOf(q) === -1) return false;
+      switch (f) {
+        case 'opened': return !!r.opened_at; case 'unopened': return r.status === 'sent' && !r.opened_at; case 'clicked': return !!r.clicked_at;
+        case 'failed': return r.status === 'failed'; case 'skipped': return r.status === 'skipped'; case 'in': return !!r.checked_in_at; case 'notin': return r.status === 'sent' && !r.checked_in_at;
+        default: return true;
+      }
+    });
+    var html = '<div class="em-detail">';
+    if (c.kind !== 'message' && c.details) html += '<p class="em-detail-when">' + kindIcon(c.kind) + ' <strong>' + esc(c.details.title || '') + '</strong> · ' + esc(prettyWhen(c.details)) + (c.details.venue ? ' · ' + esc(c.details.venue) : '') + (c.details.cancelled ? ' · <span class="em-bad">Cancellation</span>' : '') + '</p>';
+    if (!s.delivered && s.sent) html += '<p class="em-note">Delivered, opened and clicked appear here once Resend delivery tracking is switched on (README section 190, step 4).</p>';
+    html += '<div class="em-actions">' +
+      (s.failed ? '<button type="button" class="btn btn-primary btn-sm" data-em-retry="' + esc(c.id) + '">Retry the ' + s.failed + ' that failed</button>' : '') +
+      '<button type="button" class="btn btn-outline btn-sm" data-em-again="' + esc(c.id) + '">Email these people again</button>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-em-duplicate="' + esc(c.id) + '">Reuse this email</button>' +
+      (c.kind === 'meeting' && !(c.details || {}).cancelled ? '<button type="button" class="btn btn-outline btn-sm" data-em-mupdate="' + esc(c.id) + '">Change time or link</button><button type="button" class="btn btn-outline btn-sm" data-em-mcancel="' + esc(c.id) + '">Cancel the meeting</button>' : '') +
+      '<button type="button" class="btn btn-outline btn-sm" data-em-export="' + esc(c.id) + '">Download (CSV)</button></div>';
+    if (c.kind === 'ticket') {
+      html += '<div class="em-door"><span class="em-label">Door</span><div class="em-add-row"><input type="text" id="em-door-code" value="' + esc(state.doorCode) + '" placeholder="Type a ticket code, e.g. K7QM-29XD" autocomplete="off" autocapitalize="characters" aria-label="Ticket code"><button type="button" class="btn btn-primary btn-sm" data-em-door>Check in</button></div>' +
+        (state.doorResult ? '<p class="em-door-result">' + state.doorResult + '</p>' : '') +
+        '<p class="em-hint">Or scan the QR code on someone\'s ticket with your phone camera while signed in. ' + s.checked_in + ' of ' + s.sent + ' checked in.</p>' +
+        '<details class="em-addmore"><summary>Send this ticket to more people</summary><label class="em-field"><span>Email addresses (one per line, or "Name &lt;email&gt;")</span><textarea id="em-add-people" rows="3">' + esc(state.addPeople) + '</textarea></label><button type="button" class="btn btn-outline btn-sm" data-em-add-people="' + esc(c.id) + '">Send them a ticket</button></details></div>';
+    }
+    html += '<div class="em-filter-row"><div class="em-chips em-chips-sm">' + filters.filter(function (x) { return x[0] === 'all' || x[2]; }).map(function (x) {
+      return '<button type="button" class="em-chip' + (f === x[0] ? ' is-on' : '') + '" data-em-dfilter="' + x[0] + '">' + x[1] + ' <b>' + x[2] + '</b></button>';
+    }).join('') + '</div><input type="search" id="em-dsearch" placeholder="Search…" value="' + esc(state.detailSearch) + '" aria-label="Search recipients"></div>';
+    html += '<div class="em-table-wrap" data-keep-scroll="detail"><table class="em-table"><thead><tr><th>Person</th><th>Status</th>' + (c.kind === 'ticket' ? '<th>Ticket</th>' : '') + '</tr></thead><tbody>' + shown.slice(0, 500).map(function (r) {
+      return '<tr><td><strong>' + esc(r.name || r.email) + '</strong><small>' + esc(r.email) + '</small></td><td>' + statusHtml(r) + '</td>' +
+        (c.kind === 'ticket' ? '<td class="em-ticket-cell"><code>' + esc(r.ticket_code || '') + '</code>' + (r.status === 'sent' ? (r.checked_in_at ? '<span class="em-pill is-ok">In ' + esc(new Date(r.checked_in_at).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: TZ })) + '</span><button type="button" class="link-button" data-em-checkin="' + esc(r.token) + '" data-undo="1">Undo</button>' : '<button type="button" class="btn btn-outline btn-xs" data-em-checkin="' + esc(r.token) + '">Check in</button>') : '') + '</td>' : '') + '</tr>';
+    }).join('') + (shown.length > 500 ? '<tr><td colspan="3" class="sh-muted">Showing the first 500. Search to find someone, or download the CSV.</td></tr>' : '') + (!shown.length ? '<tr><td colspan="3" class="sh-muted">Nobody here.</td></tr>' : '') + '</tbody></table></div>';
+    html += '<details class="em-detail-msg"><summary>The message</summary><div class="em-msg-plain">' + esc(c.body).replace(/\n/g, '<br>') + '</div></details>';
+    return html + '</div>';
+  }
+  function statusHtml(r) {
+    if (r.status === 'failed') return '<span class="em-pill is-bad" title="' + esc(r.error || '') + '">' + (r.bounced_at ? 'Bounced' : 'Failed') + '</span><small class="em-err">' + esc(r.error || '') + '</small>';
+    if (r.status === 'skipped') return '<span class="em-pill">Left out</span><small>' + esc(r.error || '') + '</small>';
+    if (r.status === 'queued' || r.status === 'sending') return '<span class="em-pill is-sending">Waiting</span>';
+    var bits = [];
+    if (r.complained_at) bits.push('<span class="em-pill is-bad">Marked as spam</span>');
+    if (r.clicked_at) bits.push('<span class="em-pill is-ok">Clicked' + (r.click_count > 1 ? ' ×' + r.click_count : '') + '</span>');
+    else if (r.opened_at) bits.push('<span class="em-pill is-ok">Opened' + (r.open_count > 1 ? ' ×' + r.open_count : '') + '</span>');
+    else if (r.delivered_at) bits.push('<span class="em-pill">Delivered</span>');
+    else bits.push('<span class="em-pill">Sent</span>');
+    return bits.join(' ') + '<small>' + esc(timeAgo(r.opened_at || r.delivered_at || r.sent_at)) + '</small>';
+  }
+  function legacyHtml() {
+    var map = {}, order = [];
+    state.legacy.forEach(function (row) {
+      var b = map[row.batch_id];
+      if (!b) { b = map[row.batch_id] = { subject: row.subject, audience: row.audience, at: row.created_at, sent: 0, failed: 0 }; order.push(b); }
+      if (row.status === 'sent') b.sent++; else b.failed++;
+    });
+    return '<details class="em-legacy"' + (state.legacyOpen ? ' open' : '') + '><summary>Earlier emails, sent before the new email system (' + order.length + ')</summary><ul>' + order.map(function (b) {
+      return '<li><strong>' + esc(b.subject) + '</strong><small>' + esc(when(b.at)) + (b.audience ? ' · ' + esc(b.audience) : '') + ' · ' + b.sent + ' sent' + (b.failed ? ', ' + b.failed + ' failed' : '') + '</small></li>';
+    }).join('') + '</ul></details>';
+  }
+
+  // ---- Unsubscribes ----
+  function unsubHtml() {
+    var q = lc(state.supSearch);
+    var rows = Object.keys(state.suppressed).map(function (k) { var s = state.suppressed[k], p = state.people[k]; return { email: k, name: p ? p.name : '', reason: s.reason, at: s.at }; })
+      .filter(function (r) { return !q || r.email.indexOf(q) !== -1 || lc(r.name).indexOf(q) !== -1; })
+      .sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
+    var label = { unsubscribed: 'Unsubscribed from an email', opted_out: 'Switched off in their settings', manual: 'Taken off by the committee', bounced: 'Address bounced', complained: 'Marked an email as spam' };
+    var html = '<section class="em-card"><h3>People who don\'t get society updates</h3><p class="em-hint">They are left out of every email automatically, unless you tick "Essential". Bounced and spam addresses are added for you, which protects the society\'s sending reputation.</p>' +
+      '<div class="em-add-row"><input type="search" id="em-sup-search" value="' + esc(state.supSearch) + '" placeholder="Search…" aria-label="Search unsubscribes"></div>' +
+      (rows.length ? '<div class="em-table-wrap"><table class="em-table"><thead><tr><th>Person</th><th>Why</th><th></th></tr></thead><tbody>' + rows.map(function (r) {
+        return '<tr><td><strong>' + esc(r.name || r.email) + '</strong>' + (r.name ? '<small>' + esc(r.email) + '</small>' : '') + '</td><td>' + esc(label[r.reason] || r.reason) + '<small>' + esc(r.at ? timeAgo(r.at) : '') + '</small></td><td>' +
+          (r.reason === 'opted_out' ? '<small class="sh-muted">Only they can change this</small>' : '<button type="button" class="link-button" data-em-sup-remove="' + esc(r.email) + '">Allow emails again</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<p class="sh-muted">' + (q ? 'Nobody found.' : 'Nobody has unsubscribed.') + '</p>') +
+      '<div class="em-add"><label class="em-label" for="em-sup-add">Take someone off the list (they asked in person, for example)</label><div class="em-add-row"><input type="email" id="em-sup-add" value="' + esc(state.supAdd) + '" placeholder="name@example.com"><button type="button" class="btn btn-outline btn-sm" data-em-sup-add>Add</button></div></div></section>';
+    return html;
+  }
+
   // ---------------------------------------------------------------------
-  // Sending
+  // Preview (rendered by the send-campaign function, so it is exactly what arrives)
   // ---------------------------------------------------------------------
-  function sendOne(p, subject, message) {
-    var body = { type: 'custom', email: p.email, full_name: p.name || p.email, subject: merge(subject, p), message: merge(message, p) };
-    return supabaseClient.functions.invoke('send-account-email', { body: body }).then(function (r) {
-      return r.error ? describeError(r.error) : null;
-    }, function (e) { return (e && e.message) || 'Failed to send the email'; }).then(function (err) {
-      return { error: err, subject: body.subject, message: body.message };
+  var previewSeq = 0;
+  function localPreview() {
+    var c = state.c, body = esc(c.body).split(/\n{2,}/).map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
+    return '<!doctype html><html><body style="margin:0;padding:24px;background:#0a0a0c;color:#f5f1e6;font-family:-apple-system,Segoe UI,Arial,sans-serif;line-height:1.6;font-size:15px"><div style="max-width:560px;margin:0 auto;background:#141414;border-radius:14px;padding:24px;border:1px solid rgba(212,166,43,.3)">' + body + '</div></body></html>';
+  }
+  function requestPreview() {
+    if (state.tab !== 'compose' || state.progress || !state.loaded || state.setupNeeded) return;
+    var seq = ++previewSeq, c = state.c;
+    if (!c.body.trim() && !c.subject.trim()) { state.previewHtml = ''; state.previewError = ''; paintPreview(); return; }
+    state.previewBusy = true; var busy = document.getElementById('em-frame-busy'); if (busy) busy.hidden = false;
+    invoke({ action: 'preview', campaign: campaignPayload(), sample: samplePerson() }).then(function (res) {
+      if (seq !== previewSeq) return;
+      state.previewBusy = false; state.previewHtml = res.html || ''; state.previewError = '';
+      paintPreview();
+    }, function (e) {
+      if (seq !== previewSeq) return;
+      state.previewBusy = false; state.previewHtml = localPreview();
+      state.previewError = 'Showing a simple preview: ' + (e.message || 'the live preview is not available');
+      paintPreview();
     });
   }
-  function logRows(rows) {
-    if (!rows.length) return Promise.resolve();
-    return supabaseClient.from('email_log').insert(rows).select().then(function (r) {
-      if (r.error) { console.error('Recording the emails failed (has migration 097 been run?):', r.error.message); return; }
-      state.log = (r.data || []).concat(state.log);
-    }, function () { /* the emails already went */ });
+  var schedulePreview = debounce(requestPreview, 650);
+  function paintPreview() {
+    var f = document.getElementById('em-frame'); if (!f) return;
+    var html = state.previewHtml || '<!doctype html><html><body style="margin:0;display:grid;place-items:center;height:100vh;background:#0a0a0c;color:#837e73;font-family:-apple-system,Segoe UI,Arial,sans-serif;font-size:14px">Your email appears here as you write.</body></html>';
+    // Links open in a new tab, never inside the preview.
+    html = html.replace('<head>', '<head><base target="_blank">');
+    if (f.getAttribute('data-html') !== String(html.length) + ':' + previewSeq) { f.srcdoc = html; f.setAttribute('data-html', String(html.length) + ':' + previewSeq); }
+    var busy = document.getElementById('em-frame-busy'); if (busy) busy.hidden = !state.previewBusy;
+    var note = document.getElementById('em-preview-note');
+    if (note) note.textContent = state.previewError || ('Exactly as it will arrive, with ' + greetName(samplePerson().name) + '\'s details filled in. Links in the preview work.');
+  }
+  // Typing shouldn't rebuild the page (it would lose the cursor): refresh only what depends on the text.
+  function softUpdate() {
+    var c = state.c;
+    var cnt = root.querySelector('.em-counter'); if (cnt) cnt.textContent = c.body.length.toLocaleString('en-GB') + ' / 10,000';
+    var s = document.getElementById('em-inbox-subject'); if (s) s.textContent = c.subject || '(no subject yet)';
+    var pre = document.getElementById('em-inbox-pre'); if (pre) pre.textContent = c.preheader;
+    var send = root.querySelector('.em-send');
+    if (send) { var tmp = document.createElement('div'); tmp.innerHTML = sendHtml(); var fresh = tmp.firstChild; if (fresh) send.parentNode.replaceChild(fresh, send); }
+    saveLocalSoon();
+    schedulePreview();
   }
 
-  function startSend(list, opts) {
-    opts = opts || {};
-    var subject = state.subject.trim(), message = state.message.trim();
-    var batch = uuid();
-    var audience = opts.audienceLabel || audienceLabel();
-    state.result = null;
-    state.sending = { done: 0, total: list.length, sent: 0, failed: 0, cancelled: false, batch: batch };
-    var failures = [];
-    var pendingLog = [];
+  // ---------------------------------------------------------------------
+  // Saving and sending
+  // ---------------------------------------------------------------------
+  function campaignRow(status) {
+    var p = campaignPayload(), c = state.c;
+    return {
+      kind: p.kind, status: status, subject: p.subject, preheader: p.preheader || null, body: p.body, from_name: p.from_name, essential: p.essential,
+      details: p.details, audience: serializeAudience(), audience_label: audienceLabel() || null, recipient_count: recipients().length,
+      send_at: status === 'scheduled' ? c.sendAt : null, created_by_name: state.me.name || null,
+      calendar_sequence: c.calendarSequence || 0
+    };
+  }
+  function saveCampaign(status) {
+    var row = campaignRow(status), c = state.c;
+    var q = c.id ? supabaseClient.from('email_campaigns').update(row).eq('id', c.id).select().single()
+      : supabaseClient.from('email_campaigns').insert(row).select().single();
+    return q.then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      c.id = r.data.id;
+      var i = state.campaigns.map(function (x) { return x.id; }).indexOf(r.data.id);
+      if (i === -1) state.campaigns.unshift(r.data); else state.campaigns[i] = r.data;
+      saveLocalDraft();
+      return r.data;
+    });
+  }
+  function writeRecipients(campaignId, list) {
+    return supabaseClient.from('email_recipients').delete().eq('campaign_id', campaignId).in('status', ['queued', 'skipped', 'failed']).then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      var rows = list.map(function (p) { return { campaign_id: campaignId, email: p.email, name: p.name || null, kind: personKind(p), merge: mergeFor(p) }; });
+      var chunks = [];
+      for (var i = 0; i < rows.length; i += 500) chunks.push(rows.slice(i, i + 500));
+      return chunks.reduce(function (pr, chunk) {
+        return pr.then(function () { return supabaseClient.from('email_recipients').insert(chunk).then(function (res) { if (res.error) throw new Error(res.error.message); }); });
+      }, Promise.resolve());
+    });
+  }
+  function personKind(p) {
+    if (p.kinds && p.kinds.professional) return 'professional';
+    if (p.kinds && p.kinds.member) return 'member';
+    if (p.kinds && p.kinds.pending) return 'pending_member';
+    if (p.menteeApp || p.mentorApp) return 'applicant';
+    return 'other';
+  }
+
+  function saveDraftNow() {
+    return saveCampaign('draft').then(function () {
+      state.flash = 'Draft saved. Anyone with the Email tile can open it from Drafts &amp; scheduled.';
+      render();
+    }, function (e) { state.flash = '<span class="em-bad">Couldn\'t save the draft: ' + esc(e.message) + '</span>'; render(); });
+  }
+
+  function doSend() {
+    var list = recipients(), c = state.c;
+    var schedule = c.when === 'later';
+    state.confirm = null;
+    state.progress = { campaignId: null, total: list.length, sent: 0, failed: 0, skipped: 0, done: false, error: '' };
     render();
-    var i = 0;
-    function next() {
-      var s = state.sending;
-      if (!s || s.cancelled || i >= list.length) return finish();
-      var p = list[i++];
-      return sendOne(p, subject, message).then(function (res) {
-        s.done++;
-        if (res.error) { s.failed++; failures.push({ name: p.name || p.email, email: p.email, error: res.error }); } else s.sent++;
-        pendingLog.push({
-          batch_id: batch, recipient_email: p.email, recipient_name: p.name || null, recipient_kind: p.kinds && p.kinds.professional ? 'professional' : (p.kinds && p.kinds.member ? 'member' : (p.menteeApp || p.mentorApp ? 'applicant' : 'other')),
-          audience: audience || null, subject: res.subject, message: res.message, status: res.error ? 'failed' : 'sent', error: res.error ? String(res.error).slice(0, 1000) : null
+    saveCampaign('draft').then(function (row) {
+      state.progress.campaignId = row.id;
+      return writeRecipients(row.id, list).then(function () { return row; });
+    }).then(function (row) {
+      if (schedule) {
+        return supabaseClient.from('email_campaigns').update({ status: 'scheduled', send_at: c.sendAt }).eq('id', row.id).then(function (r) {
+          if (r.error) throw new Error(r.error.message);
+          state.progress = null;
+          state.flash = 'Scheduled for ' + esc(when(c.sendAt)) + ' (UK time), to ' + plural(list.length, 'person', 'people') + '.';
+          finishCompose();
+          return loadCampaigns().then(function () { state.tab = 'queue'; render(); });
         });
-        if (pendingLog.length >= 5) { var chunk = pendingLog.splice(0, pendingLog.length); logRows(chunk); }
-        render();
-        return sleep(SEND_GAP_MS).then(next);
+      }
+      return runSend(row.id);
+    }).catch(function (e) {
+      if (state.progress) { state.progress.error = e.message || String(e); render(); }
+    });
+  }
+  function finishCompose() {
+    var kind = state.c.kind;
+    state.c = freshCompose(kind);
+    lsDel(DRAFT_KEY);
+    state.previewHtml = ''; state.previewAs = ''; lastIndex = null;
+  }
+  // Keep calling the function until everyone is done; it works through the list on the server.
+  function runSend(id) {
+    var p = state.progress || (state.progress = { campaignId: id, total: 0, sent: 0, failed: 0, skipped: 0, done: false, error: '' });
+    p.campaignId = id; p.error = '';
+    state.tab = 'compose';
+    render();
+    var stop = false;
+    function poll() {
+      if (stop) return;
+      supabaseClient.rpc('email_campaign_stats').then(function (r) {
+        if (r.error || !r.data) return;
+        state.stats = r.data;
+        var s = r.data[id]; if (!s || !state.progress) return;
+        state.progress.total = s.total; state.progress.sent = s.sent; state.progress.failed = s.failed; state.progress.skipped = s.skipped;
+        if (state.tab === 'compose') render();
+      });
+      setTimeout(poll, 2000);
+    }
+    setTimeout(poll, 1500);
+    function round(n) {
+      return invoke({ action: 'send', campaign_id: id }).then(function (res) {
+        if (res.done || res.scheduled || n > 30) return res;
+        return round(n + 1);
       });
     }
-    function finish() {
-      var s = state.sending;
-      var chunk = pendingLog.splice(0, pendingLog.length);
-      return logRows(chunk).then(function () {
-        state.result = { sent: s.sent, failed: s.failed, cancelled: s.cancelled, skipped: list.length - s.done, failures: failures };
-        state.sending = null;
-        if (!s.failed) { state.subject = ''; state.message = ''; state.template = ''; lsDel(DRAFT_KEY); }
-        return loadLog();
-      }).then(render);
-    }
-    return next();
-  }
-
-  function confirmAndSend() {
-    var list = recipients();
-    if (!list.length) return;
-    var subject = state.subject.trim(), message = state.message.trim();
-    if (!subject || !message) { window.alert('Add a subject and a message first.'); return; }
-    if (list.length > MAX_PER_BATCH) { window.alert('That is more than ' + MAX_PER_BATCH + ' people. Untick some, or send in more than one go.'); return; }
-    var leftover = (subject + ' ' + message).match(/\[[^\]\n]{2,60}\]/g);
-    if (leftover && !window.confirm('Your email still has text in [square brackets] that looks like something to fill in:\n\n' + leftover.slice(0, 4).join('\n') + '\n\nSend it anyway?')) return;
-    var a = audienceById(state.audience);
-    var first = list[0];
-    var msg = 'Send "' + subject + '" to ' + plural(list.length, 'person', 'people') + '?\n\n' +
-      (list.length <= 6 ? list.map(function (p) { return '• ' + (p.name || p.email); }).join('\n') + '\n\n' : 'Starting with ' + (first.name || first.email) + '.\n\n') +
-      'It goes out straight away and cannot be unsent.';
-    if (a && a.big && !window.confirm('This is going to every member (' + list.length + ' people). Are you sure?')) return;
-    if (!window.confirm(msg)) return;
-    startSend(list);
+    return round(0).then(function () {
+      stop = true;
+      return loadCampaigns();
+    }).then(function () {
+      var s = statsOf(id);
+      if (state.progress) { state.progress.total = s.total; state.progress.sent = s.sent; state.progress.failed = s.failed; state.progress.skipped = s.skipped; state.progress.done = true; }
+      if (state.c.id === id) finishCompose();
+      delete campaignPeople[id];
+      render();
+    }, function (e) {
+      stop = true;
+      if (state.progress) state.progress.error = (e.message || String(e)) + ' Nothing is lost: it is saved under Drafts & scheduled, and you can try again.';
+      loadCampaigns().then(render);
+    });
   }
 
   function sendTest() {
-    var first = recipients()[0];
-    if (!first || !state.myEmail) return;
-    var subject = state.subject.trim(), message = state.message.trim();
-    if (!subject || !message) { window.alert('Add a subject and a message first.'); return; }
-    var me = { email: state.myEmail, name: first.name, phase: first.phase, circle: first.circle, kinds: {} };
-    var btn = root.querySelector('[data-ec-test]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-    sendOne(me, '[Test] ' + subject, message).then(function (res) {
-      if (btn) { btn.disabled = false; btn.textContent = 'Send me a test'; }
-      window.alert(res.error ? 'Couldn\'t send the test: ' + res.error : 'A test went to ' + state.myEmail + ', filled in as if for ' + (first.name || first.email) + '. It isn\'t recorded in Sent.');
+    var pr = state.c;
+    if (!pr.subject.trim() || !pr.body.trim()) { state.testResult = 'Add a subject and a message first.'; render(); return; }
+    var extra = state.testTo.split(/[\s,;]+/).filter(validEmail).slice(0, 2);
+    state.testBusy = true; state.testResult = ''; render();
+    invoke({ action: 'test', campaign: campaignPayload(), sample: samplePerson(), to: extra }).then(function (res) {
+      state.testBusy = false; state.testResult = 'Sent to ' + (res.sent || []).join(', ') + ', filled in as if for ' + samplePerson().name + '. Tests aren\'t recorded in Sent.'; render();
+    }, function (e) { state.testBusy = false; state.testResult = 'Couldn\'t send the test: ' + e.message; render(); });
+  }
+
+  // ---------------------------------------------------------------------
+  // Opening, reusing, following up
+  // ---------------------------------------------------------------------
+  function loadIntoCompose(camp, opts) {
+    opts = opts || {};
+    var c = freshCompose(camp.kind);
+    if (!opts.copy) c.id = camp.id;
+    c.subject = camp.subject || ''; c.preheader = camp.preheader || ''; c.body = camp.body || ''; c.fromName = camp.from_name || ''; c.essential = !!camp.essential;
+    c.details = Object.assign({ calendar: true, admits: 1 }, clone(camp.details || {}));
+    var sp = londonParts(c.details.starts_at), ep = londonParts(c.details.ends_at);
+    c.dateParts = { date: c.details.all_day ? String(c.details.starts_at || '').slice(0, 10) : sp.date, start: c.details.all_day ? '' : sp.time, end: c.details.all_day ? '' : ep.time, allDay: !!c.details.all_day };
+    if (camp.status === 'scheduled' && !opts.copy) { c.when = 'later'; c.sendAt = camp.send_at; }
+    state.c = c;
+    if (opts.keepAudience !== false) applyAudience(camp.audience || {});
+    state.tab = 'compose'; state.previewHtml = ''; state.previewAs = ''; state.confirm = null; state.progress = null;
+    saveLocalDraft();
+    render(); schedulePreview();
+    window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+  }
+  function followUp(camp, mode) {
+    // mode: 'again' | 'update' | 'cancel'
+    return loadCampaignPeople(camp.id).then(function () {
+      if (mode === 'again') {
+        state.c = freshCompose('message');
+        state.c.fromCampaign = { id: camp.id, subject: camp.subject, kind: camp.kind };
+        state.c.refine.subset = 'received';
+        state.c.subject = 'Re: ' + camp.subject;
+        state.c.body = 'Hi {first_name},\n\n[your message]\n\nThe LACMS Committee';
+      } else {
+        loadIntoCompose(camp, { copy: true, keepAudience: false });
+        state.c.fromCampaign = { id: camp.id, subject: camp.subject, kind: camp.kind };
+        state.c.refine.subset = 'received';
+        state.c.details.calendar_uid = (camp.details && camp.details.calendar_uid) || camp.id;
+        state.c.calendarSequence = (camp.calendar_sequence || 0) + 1;
+        state.c.essential = true;
+        if (mode === 'cancel') {
+          state.c.details.cancelled = true;
+          state.c.subject = 'Cancelled: ' + ((camp.details && camp.details.title) || camp.subject);
+          state.c.body = 'Hi {first_name},\n\nUnfortunately **{event}** on {date} is cancelled. It has been taken out of your calendar if you added it.\n\n{details}\n\n[Reason, and what happens next]\n\nSorry for any inconvenience,\nThe LACMS Committee';
+        } else {
+          state.c.subject = 'Updated: ' + ((camp.details && camp.details.title) || camp.subject);
+          state.c.body = 'Hi {first_name},\n\nThe details for **{event}** have changed. The new details are below, and your calendar will update if you added it.\n\n{details}\n\nThe LACMS Committee';
+        }
+      }
+      state.tab = 'compose'; state.previewHtml = '';
+      saveLocalDraft(); render(); schedulePreview();
+      window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
     });
+  }
+  function openDetail(id) {
+    state.openCampaign = state.openCampaign === id ? '' : id;
+    state.detailFilter = 'all'; state.detailSearch = ''; state.doorResult = ''; state.doorCode = '';
+    render();
+    if (!state.openCampaign) return;
+    delete campaignPeople[id];
+    loadCampaignPeople(id).then(function (rows) { state.detail = { id: id, rows: rows }; lastIndex = null; render(); }, function (e) { state.detail = { id: id, rows: [] }; state.flash = '<span class="em-bad">' + esc(e.message) + '</span>'; render(); });
+  }
+  function refreshDetail() {
+    var id = state.openCampaign; if (!id) return Promise.resolve();
+    delete campaignPeople[id];
+    return Promise.all([loadCampaignPeople(id), supabaseClient.rpc('email_campaign_stats')]).then(function (res) {
+      state.detail = { id: id, rows: res[0] }; if (res[1] && res[1].data) state.stats = res[1].data; render();
+    });
+  }
+  function exportCsv(camp, rows) {
+    var head = ['Name', 'Email', 'Status', 'Sent', 'Delivered', 'Opened', 'Clicked', 'Error'];
+    if (camp.kind === 'ticket') head.push('Ticket code', 'Checked in');
+    var lines = [head.join(',')].concat(rows.map(function (r) {
+      var v = [r.name, r.email, r.status, r.sent_at, r.delivered_at, r.opened_at, r.clicked_at, r.error];
+      if (camp.kind === 'ticket') v.push(r.ticket_code, r.checked_in_at);
+      return v.map(csvCell).join(',');
+    }));
+    download('lacms-email-' + String(camp.subject || 'email').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40) + '.csv', '\ufeff' + lines.join('\n'));
+  }
+  function parseAddresses(text) {
+    var out = [], seen = {};
+    String(text || '').split(/[\n,;]+/).forEach(function (part) {
+      var t = part.trim(); if (!t) return;
+      var m = /^(.*?)<([^>]+)>$/.exec(t), name = '', email = t;
+      if (m) { name = m[1].trim().replace(/^"|"$/g, ''); email = m[2].trim(); }
+      if (!validEmail(email) || seen[lc(email)]) return;
+      seen[lc(email)] = true; out.push({ email: email, name: name });
+    });
+    return out;
+  }
+  function checkIn(token, undo) {
+    return supabaseClient.rpc('email_ticket_check_in', { p_token: token, p_undo: !!undo }).then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      var d = r.data || {};
+      state.doorResult = undo ? 'Undone: ' + esc(d.name || '') + ' is no longer checked in.'
+        : d.already ? '<span class="em-bad">Already used</span>: ' + esc(d.name || '') + ' (' + esc(d.code || '') + ') checked in at ' + esc(new Date(d.was).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: TZ })) + '.'
+        : '<span class="em-ok">✓ Welcome, ' + esc(d.name || '') + '</span> (' + esc(d.code || '') + ')';
+      return refreshDetail();
+    }).catch(function (e) { state.doorResult = '<span class="em-bad">' + esc(e.message) + '</span>'; render(); });
+  }
+
+  // ---------------------------------------------------------------------
+  // Formatting toolbar
+  // ---------------------------------------------------------------------
+  function applyFormat(kind) {
+    var ta = document.getElementById('em-body'); if (!ta) return;
+    var v = ta.value, s = ta.selectionStart, e = ta.selectionEnd, sel = v.slice(s, e);
+    var lineStart = v.lastIndexOf('\n', s - 1) + 1;
+    var ins, cs, ce;
+    function wrap(a, b, ph) { var t = sel || ph; ins = a + t + b; cs = s + a.length; ce = cs + t.length; v = v.slice(0, s) + ins + v.slice(e); }
+    function prefixLines(pre) {
+      var block = v.slice(lineStart, e) || '';
+      var lines = (block || 'Item').split('\n').map(function (l, i) { return (typeof pre === 'function' ? pre(i) : pre) + l.replace(/^(#{1,2}\s|[-*]\s|\d+\.\s|>\s?)/, ''); });
+      ins = lines.join('\n'); v = v.slice(0, lineStart) + ins + v.slice(Math.max(e, lineStart + block.length)); cs = lineStart; ce = lineStart + ins.length;
+    }
+    function block(text, selFrom, selLen) {
+      var before = s > 0 && v[s - 1] !== '\n' ? '\n\n' : (s > 1 && v[s - 2] !== '\n' ? '\n' : '');
+      ins = before + text + '\n'; v = v.slice(0, s) + ins + v.slice(e); cs = s + before.length + selFrom; ce = cs + selLen;
+    }
+    switch (kind) {
+      case 'bold': wrap('**', '**', 'bold words'); break;
+      case 'italic': wrap('*', '*', 'italic words'); break;
+      case 'h1': prefixLines('# '); break;
+      case 'h2': prefixLines('## '); break;
+      case 'list': prefixLines('- '); break;
+      case 'olist': prefixLines(function (i) { return (i + 1) + '. '; }); break;
+      case 'note': prefixLines('> '); break;
+      case 'link': if (/^https?:\/\//.test(sel)) { ins = '[link words](' + sel + ')'; v = v.slice(0, s) + ins + v.slice(e); cs = s + 1; ce = s + 11; } else wrap('[', '](https://)', 'link words'); break;
+      case 'button': block('[button: ' + (sel || 'Book your place') + '](https://)', 9, (sel || 'Book your place').length); break;
+      case 'hr': block('---', 3, 0); break;
+    }
+    ta.value = v; state.c.body = v;
+    ta.focus(); try { ta.setSelectionRange(cs, ce); } catch (x) { /* ignore */ }
+    softUpdate();
+  }
+
+  var lastTemplateBody = '';
+  function applyTemplate(v) {
+    var c = state.c;
+    c.template = v;
+    var t = null;
+    if (v.indexOf('b:') === 0) t = TEMPLATES.filter(function (x) { return x.id === v.slice(2); })[0];
+    else if (v.indexOf('s:') === 0) { var s = (state.saved || []).filter(function (x) { return x.id === v.slice(2); })[0]; if (s) t = { subject: s.subject, preheader: s.preheader || '', body: s.message, details: s.details || {} }; }
+    if (!t) return;
+    if (c.body.trim().length > 40 && c.body.trim() !== String(lastTemplateBody || '').trim() && !window.confirm('Replace what you have written with this template?')) { c.template = ''; return; }
+    lastTemplateBody = t.body || '';
+    c.subject = t.subject || ''; c.preheader = t.preheader || ''; c.body = t.body || '';
+    if (t.details) Object.keys(t.details).forEach(function (k) { if (['starts_at', 'ends_at', 'calendar_uid', 'cancelled'].indexOf(k) === -1 && !c.details[k]) c.details[k] = t.details[k]; });
+    saveLocalDraft();
   }
 
   // ---------------------------------------------------------------------
   // Events
   // ---------------------------------------------------------------------
-  function applyTemplate(v) {
-    state.template = v;
-    var t = null;
-    if (v.indexOf('b:') === 0) t = TEMPLATES.filter(function (x) { return x.id === v.slice(2); })[0];
-    else if (v.indexOf('s:') === 0) t = (state.saved || []).filter(function (x) { return x.id === v.slice(2); })[0];
-    if (t) { state.subject = t.subject; state.message = t.message; saveDraft(); }
-  }
+  function busy(btn, text) { if (btn) { btn.disabled = true; btn.setAttribute('data-label', btn.textContent); btn.textContent = text || 'Working…'; } }
 
   root.addEventListener('click', function (e) {
-    var el;
-    if ((el = e.target.closest('[data-ec-tab]'))) { state.tab = el.getAttribute('data-ec-tab'); render(); return; }
-    if ((el = e.target.closest('[data-ec-aud]'))) {
-      var id = el.getAttribute('data-ec-aud');
-      state.audience = state.audience === id ? '' : id;
-      state.refine = freshRefine();
-      state.excluded = {};
-      render(); return;
+    var el, t = e.target;
+    if ((el = t.closest('[data-em-tab]'))) { state.tab = el.getAttribute('data-em-tab'); state.flash = ''; if (state.tab === 'compose' && state.progress && state.progress.done) state.progress = null; render(); if (state.tab === 'compose') schedulePreview(); return; }
+    if (t.closest('[data-em-flash-close]')) { state.flash = ''; render(); return; }
+    if ((el = t.closest('[data-em-kind]'))) {
+      var k = el.getAttribute('data-em-kind'); if (k === state.c.kind) return;
+      var keepBody = state.c.body.trim() && !/^b:/.test(state.c.template);
+      state.c.kind = k;
+      if (!keepBody) { var first = TEMPLATES.filter(function (x) { return x.kind === k; })[0]; if (first && k !== 'message') applyTemplate('b:' + first.id); else if (k === 'message' && /^b:[tm]-/.test(state.c.template)) { state.c.template = ''; state.c.subject = ''; state.c.preheader = ''; state.c.body = ''; } }
+      saveLocalDraft(); render(); schedulePreview(); return;
     }
-    if ((el = e.target.closest('[data-ec-add]'))) { state.manual[el.getAttribute('data-ec-add')] = true; state.search = ''; render(); return; }
-    if ((el = e.target.closest('[data-ec-unadd]'))) { e.preventDefault(); delete state.manual[el.getAttribute('data-ec-unadd')]; render(); return; }
-    if ((el = e.target.closest('[data-ec-all]'))) {
-      var on = el.getAttribute('data-ec-all') === '1';
-      candidates().forEach(function (p) { if (on) delete state.excluded[p.key]; else state.excluded[p.key] = true; });
-      render(); return;
+    if ((el = t.closest('[data-em-group]'))) {
+      var gid = el.getAttribute('data-em-group'), i = state.c.groups.indexOf(gid);
+      if (i === -1) state.c.groups.push(gid); else state.c.groups.splice(i, 1);
+      state.c.excluded = {}; saveLocalDraft(); render(); schedulePreview(); return;
     }
-    if ((el = e.target.closest('[data-ec-insert]'))) {
-      var ta = document.getElementById('ec-message'); if (!ta) return;
-      var tok = el.getAttribute('data-ec-insert'), s = ta.selectionStart, en = ta.selectionEnd;
-      state.message = ta.value.slice(0, s) + tok + ta.value.slice(en);
-      saveDraft(); render();
-      var nt = document.getElementById('ec-message'); if (nt) { nt.focus(); nt.setSelectionRange(s + tok.length, s + tok.length); }
+    if ((el = t.closest('[data-em-fcourse]'))) { var cs = el.getAttribute('data-em-fcourse'), fc = state.c.filters.courses; if (fc[cs]) delete fc[cs]; else fc[cs] = true; saveLocalDraft(); render(); schedulePreview(); return; }
+    if ((el = t.closest('[data-em-fyear]'))) { var ys = el.getAttribute('data-em-fyear'), fy = state.c.filters.years; if (fy[ys]) delete fy[ys]; else fy[ys] = true; saveLocalDraft(); render(); schedulePreview(); return; }
+    if ((el = t.closest('[data-em-frole]'))) { state.c.filters.role = el.getAttribute('data-em-frole'); saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.closest('[data-em-fclear]')) { state.c.filters = { courses: {}, years: {}, role: 'any' }; saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.closest('[data-em-clear-from]')) { state.c.fromCampaign = null; saveLocalDraft(); render(); return; }
+    if ((el = t.closest('[data-em-add]'))) { state.c.manual[el.getAttribute('data-em-add')] = true; state.search = ''; saveLocalDraft(); render(); var si = document.getElementById('em-search'); if (si) si.focus(); return; }
+    if (t.closest('[data-em-add-address]')) { state.c.extras = state.c.extras.concat(parseAddresses(state.search)); state.search = ''; saveLocalDraft(); render(); return; }
+    if ((el = t.closest('[data-em-unadd]'))) {
+      e.preventDefault();
+      var uk = el.getAttribute('data-em-unadd');
+      delete state.c.manual[uk]; state.c.extras = state.c.extras.filter(function (x) { return lc(x.email) !== uk; });
+      saveLocalDraft(); render(); return;
+    }
+    if (t.closest('[data-em-paste-toggle]')) { state.pasteOpen = !state.pasteOpen; render(); var pa = document.getElementById('em-paste'); if (pa) pa.focus(); return; }
+    if (t.closest('[data-em-paste-add]')) {
+      var found = parseAddresses(state.paste), have = {};
+      state.c.extras.forEach(function (x) { have[lc(x.email)] = true; });
+      var added = 0;
+      found.forEach(function (x) {
+        var key = lc(x.email);
+        if (state.people[key]) { state.c.manual[key] = true; added++; }
+        else if (!have[key]) { state.c.extras.push(x); added++; }
+      });
+      state.paste = ''; state.pasteOpen = false;
+      state.flash = added ? plural(added, 'address', 'addresses') + ' added.' : 'No valid email addresses found.';
+      saveLocalDraft(); render(); schedulePreview(); return;
+    }
+    if ((el = t.closest('[data-em-all]'))) {
+      var on = el.getAttribute('data-em-all') === '1';
+      candidates().forEach(function (p) { if (on) delete state.c.excluded[p.key]; else state.c.excluded[p.key] = true; });
+      saveLocalDraft(); render(); return;
+    }
+    if (t.closest('[data-em-second-ticket]')) { state.c.allowSecondTicket = !state.c.allowSecondTicket; render(); return; }
+    if (t.closest('[data-em-export-list]')) {
+      download('lacms-recipients.csv', '\ufeff' + ['Name,Email,Details,Included'].concat(candidates().map(function (p) { return [p.name, p.email, describePerson(p), !state.c.excluded[p.key] && !leftOutWhy(p) ? 'yes' : 'no (' + (leftOutWhy(p) || 'unticked') + ')'].map(csvCell).join(','); })).join('\n'));
       return;
     }
-    if (e.target.closest('[data-ec-send]')) { confirmAndSend(); return; }
-    if (e.target.closest('[data-ec-test]')) { sendTest(); return; }
-    if (e.target.closest('[data-ec-cancel]')) { if (state.sending) { state.sending.cancelled = true; render(); } return; }
-    if (e.target.closest('[data-ec-dismiss-result]')) { state.result = null; render(); return; }
-    if (e.target.closest('[data-ec-save-template]')) {
-      var row = document.getElementById('ec-save-row'); if (row) { row.hidden = false; var inp = document.getElementById('ec-save-name'); if (inp) inp.focus(); }
-      return;
+    if ((el = t.closest('[data-em-insert]'))) {
+      var ta = document.getElementById('em-body'); if (!ta) return;
+      var tok = el.getAttribute('data-em-insert'), s0 = ta.selectionStart, e0 = ta.selectionEnd;
+      if (tok === '{details}') tok = (s0 > 0 && ta.value[s0 - 1] !== '\n' ? '\n\n' : '') + '{details}\n';
+      ta.value = ta.value.slice(0, s0) + tok + ta.value.slice(e0); state.c.body = ta.value;
+      ta.focus(); ta.setSelectionRange(s0 + tok.length, s0 + tok.length); softUpdate(); return;
     }
-    if (e.target.closest('[data-ec-save-confirm]')) {
-      var nameEl = document.getElementById('ec-save-name'); var nm = nameEl ? nameEl.value.trim() : '';
-      if (!nm || !state.subject.trim() || !state.message.trim()) { window.alert('Give the template a name, and write a subject and message first.'); return; }
-      supabaseClient.from('account_email_templates').insert({ name: nm, subject: state.subject.trim(), message: state.message.trim() }).select().single().then(function (r) {
-        if (r.error) { window.alert('Couldn\'t save it: ' + r.error.message); return; }
-        state.saved = (state.saved || []).concat([r.data]); state.template = 's:' + r.data.id; render();
+    if ((el = t.closest('[data-em-fmt]'))) { applyFormat(el.getAttribute('data-em-fmt')); return; }
+    if ((el = t.closest('[data-em-pmode]'))) { state.previewMode = el.getAttribute('data-em-pmode'); render(); return; }
+    if (t.closest('[data-em-test-toggle]')) { state.testOpen = !state.testOpen; state.testResult = ''; render(); return; }
+    if (t.closest('[data-em-test]')) { sendTest(); return; }
+    if (t.closest('[data-em-save-template]')) { var row = document.getElementById('em-save-row'); if (row) { row.hidden = false; var inp = document.getElementById('em-save-name'); if (inp) inp.focus(); } return; }
+    if (t.closest('[data-em-save-confirm]')) {
+      var nameEl = document.getElementById('em-save-name'), nm = nameEl ? nameEl.value.trim() : '';
+      if (!nm || !state.c.subject.trim() || !state.c.body.trim()) { state.flash = 'Give the template a name, and write a subject and message first.'; render(); return; }
+      var det = buildDetails(); delete det.starts_at; delete det.ends_at; delete det.calendar_uid; delete det.cancelled;
+      supabaseClient.from('account_email_templates').insert({ name: nm, subject: state.c.subject.trim(), message: state.c.body.trim(), kind: state.c.kind, preheader: state.c.preheader.trim() || null, details: det }).select().single().then(function (r) {
+        if (r.error) { state.flash = '<span class="em-bad">Couldn\'t save it: ' + esc(r.error.message) + '</span>'; render(); return; }
+        state.saved = (state.saved || []).concat([r.data]); state.c.template = 's:' + r.data.id; state.flash = 'Template "' + esc(nm) + '" saved for the whole committee.'; render();
       });
       return;
     }
-    if ((el = e.target.closest('[data-ec-batch]'))) { var bid = el.getAttribute('data-ec-batch'); state.openBatch = state.openBatch === bid ? '' : bid; render(); return; }
-    if ((el = e.target.closest('[data-ec-reuse]'))) {
-      var b = batches().filter(function (x) { return x.id === el.getAttribute('data-ec-reuse'); })[0];
-      if (b) { state.subject = b.subject; state.message = b.message; state.template = ''; state.tab = 'write'; saveDraft(); render(); }
+    if (t.closest('[data-em-del-template]')) {
+      var tid = state.c.template.slice(2), tt = (state.saved || []).filter(function (x) { return x.id === tid; })[0];
+      if (!tt || !window.confirm('Delete the saved template "' + tt.name + '" for everyone?')) return;
+      supabaseClient.from('account_email_templates').delete().eq('id', tid).then(function (r) {
+        if (r.error) { state.flash = '<span class="em-bad">' + esc(r.error.message) + '</span>'; render(); return; }
+        state.saved = state.saved.filter(function (x) { return x.id !== tid; }); state.c.template = ''; render();
+      });
       return;
     }
-    if ((el = e.target.closest('[data-ec-retry]'))) {
-      var rb = batches().filter(function (x) { return x.id === el.getAttribute('data-ec-retry'); })[0];
-      if (!rb) return;
-      var failed = rb.rows.filter(function (r) { return r.status === 'failed'; }).map(function (r) {
-        var p = state.people[lc(r.recipient_email)] || { key: lc(r.recipient_email), email: r.recipient_email, name: r.recipient_name || '', kinds: {} };
-        return p;
+    if ((el = t.closest('[data-em-when]'))) {
+      state.c.when = el.getAttribute('data-em-when');
+      if (state.c.when === 'later' && !state.c.sendAt) state.c.sendAt = quickTimes()[0][0];
+      saveLocalDraft(); render(); return;
+    }
+    if ((el = t.closest('[data-em-quick]'))) { state.c.sendAt = el.getAttribute('data-em-quick'); saveLocalDraft(); render(); return; }
+    if ((el = t.closest('[data-em-save-draft]'))) { busy(el, 'Saving…'); saveDraftNow(); return; }
+    if (t.closest('[data-em-send]')) { var pr = problems(); if (pr.blockers.length) return; state.confirm = { kind: state.c.when === 'later' ? 'schedule' : 'send' }; render(); var yes = root.querySelector('[data-em-confirm-yes]'); if (yes && !yes.disabled) yes.focus(); return; }
+    if (t.closest('[data-em-confirm-no]') || t.classList.contains('em-modal')) { state.confirm = null; render(); return; }
+    if (t.closest('[data-em-confirm-yes]')) { doSend(); return; }
+    if (t.closest('[data-em-new]')) { finishCompose(); state.progress = null; state.tab = 'compose'; render(); return; }
+    if ((el = t.closest('[data-em-open-sent]'))) { var oid = el.getAttribute('data-em-open-sent'); state.progress = null; state.tab = 'sent'; state.openCampaign = ''; openDetail(oid); return; }
+    if ((el = t.closest('[data-em-resume]'))) { var rid = el.getAttribute('data-em-resume'); state.progress = { campaignId: rid, total: statsOf(rid).total, sent: statsOf(rid).sent, failed: 0, skipped: 0, done: false, error: '' }; runSend(rid); return; }
+
+    // Drafts & scheduled
+    if ((el = t.closest('[data-em-edit]'))) {
+      var ec = state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-edit'); })[0];
+      if (!ec) return;
+      if (ec.status === 'scheduled') {
+        // Opening a scheduled email takes it off the schedule until it is scheduled again.
+        supabaseClient.from('email_campaigns').update({ status: 'draft' }).eq('id', ec.id).then(function () { ec.status = 'draft'; ec.audience = ec.audience || {}; loadIntoCompose(ec); state.c.when = 'later'; state.c.sendAt = ec.send_at; state.flash = 'This was scheduled for ' + esc(when(ec.send_at)) + '. It is paused while you edit; schedule it again when you\'re done.'; render(); });
+      } else loadIntoCompose(ec);
+      return;
+    }
+    if ((el = t.closest('[data-em-send-now]'))) {
+      var sn = el.getAttribute('data-em-send-now');
+      if (!window.confirm('Send it now instead of at the scheduled time?')) return;
+      supabaseClient.from('email_campaigns').update({ status: 'draft', send_at: null }).eq('id', sn).then(function () { state.progress = { campaignId: sn, total: 0, sent: 0, failed: 0, skipped: 0, done: false, error: '' }; runSend(sn); });
+      return;
+    }
+    if ((el = t.closest('[data-em-unschedule]'))) {
+      supabaseClient.from('email_campaigns').update({ status: 'draft' }).eq('id', el.getAttribute('data-em-unschedule')).then(function (r) {
+        state.flash = r.error ? '<span class="em-bad">' + esc(r.error.message) + '</span>' : 'Unscheduled. It is a draft again and won\'t be sent.';
+        loadCampaigns().then(render);
       });
-      if (!failed.length || !window.confirm('Send "' + rb.subject + '" again to the ' + failed.length + ' that failed?')) return;
-      state.subject = rb.subject; state.message = rb.message; state.tab = 'write';
-      startSend(failed, { audienceLabel: 'Retry' });
+      return;
+    }
+    if ((el = t.closest('[data-em-delete]'))) {
+      var dc = state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-delete'); })[0];
+      if (!dc || !window.confirm('Delete "' + (dc.subject || 'this draft') + '"? This can\'t be undone.')) return;
+      supabaseClient.from('email_campaigns').delete().eq('id', dc.id).then(function (r) {
+        if (r.error) { state.flash = '<span class="em-bad">' + esc(r.error.message) + '</span>'; render(); return; }
+        if (state.c.id === dc.id) state.c.id = null;
+        state.campaigns = state.campaigns.filter(function (x) { return x.id !== dc.id; }); updateTileCount(); render();
+      });
+      return;
+    }
+
+    // Sent
+    if ((el = t.closest('[data-em-open]'))) { openDetail(el.getAttribute('data-em-open')); return; }
+    if ((el = t.closest('[data-em-dfilter]'))) { state.detailFilter = el.getAttribute('data-em-dfilter'); render(); return; }
+    if ((el = t.closest('[data-em-retry]'))) {
+      var rc = el.getAttribute('data-em-retry');
+      busy(el, 'Retrying…');
+      supabaseClient.from('email_recipients').update({ status: 'queued', error: null, claimed_at: null }).eq('campaign_id', rc).eq('status', 'failed').then(function (r) {
+        if (r.error) { state.flash = '<span class="em-bad">' + esc(r.error.message) + '</span>'; render(); return; }
+        return invoke({ action: 'send', campaign_id: rc }).then(function () { return loadCampaigns(); }).then(refreshDetail, function (er) { state.flash = '<span class="em-bad">' + esc(er.message) + '</span>'; return refreshDetail(); });
+      });
+      return;
+    }
+    if ((el = t.closest('[data-em-again]'))) { followUp(state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-again'); })[0], 'again'); return; }
+    if ((el = t.closest('[data-em-mupdate]'))) { followUp(state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-mupdate'); })[0], 'update'); return; }
+    if ((el = t.closest('[data-em-mcancel]'))) { followUp(state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-mcancel'); })[0], 'cancel'); return; }
+    if ((el = t.closest('[data-em-duplicate]'))) {
+      var dup = state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-duplicate'); })[0];
+      if (dup) { loadIntoCompose(dup, { copy: true }); delete state.c.details.calendar_uid; delete state.c.details.cancelled; state.flash = 'A copy of "' + esc(dup.subject) + '" with the same people. Change anything, then send.'; render(); }
+      return;
+    }
+    if ((el = t.closest('[data-em-export]'))) {
+      var xc = state.campaigns.filter(function (x) { return x.id === el.getAttribute('data-em-export'); })[0];
+      if (xc && state.detail && state.detail.id === xc.id) exportCsv(xc, state.detail.rows);
+      return;
+    }
+    if ((el = t.closest('[data-em-checkin]'))) { checkIn(el.getAttribute('data-em-checkin'), el.getAttribute('data-undo') === '1'); return; }
+    if (t.closest('[data-em-door]')) { doorLookup(); return; }
+    if ((el = t.closest('[data-em-add-people]'))) {
+      var ac = el.getAttribute('data-em-add-people'), people = parseAddresses(state.addPeople);
+      if (!people.length) { state.doorResult = '<span class="em-bad">No valid addresses.</span>'; render(); return; }
+      busy(el, 'Sending…');
+      var rows2 = people.map(function (x) { var p = state.people[lc(x.email)] || { email: x.email, name: x.name, kinds: {} }; return { campaign_id: ac, email: p.email, name: p.name || x.name || null, kind: personKind(p), merge: p.key ? mergeFor(p) : {} }; });
+      supabaseClient.from('email_recipients').insert(rows2).then(function (r) {
+        if (r.error) throw new Error(/duplicate|unique/i.test(r.error.message) ? 'Someone in that list already has this ticket.' : r.error.message);
+        return invoke({ action: 'send', campaign_id: ac });
+      }).then(function () { state.addPeople = ''; state.doorResult = plural(people.length, 'ticket') + ' sent.'; return loadCampaigns(); }).then(refreshDetail, function (er) { state.doorResult = '<span class="em-bad">' + esc(er.message) + '</span>'; render(); });
+      return;
+    }
+
+    // Unsubscribes
+    if ((el = t.closest('[data-em-sup-remove]'))) {
+      var sr = el.getAttribute('data-em-sup-remove'), why = (state.suppressed[sr] || {}).reason;
+      if (!window.confirm(why === 'bounced' || why === 'complained' ? 'This address ' + (why === 'bounced' ? 'bounced' : 'marked an email as spam') + '. Only allow emails again if you know it now works and they want them. Continue?' : 'Allow society updates to ' + sr + ' again? Only do this if they asked.')) return;
+      supabaseClient.from('email_suppressions').delete().eq('email', sr).then(function (r) {
+        if (r.error) { state.flash = '<span class="em-bad">' + esc(r.error.message) + '</span>'; render(); return; }
+        delete state.suppressed[sr]; render();
+      });
+      return;
+    }
+    if (t.closest('[data-em-sup-add]')) {
+      var sa = lc(state.supAdd); if (!validEmail(sa)) { state.flash = 'That doesn\'t look like an email address.'; render(); return; }
+      supabaseClient.from('email_suppressions').insert({ email: sa, reason: 'manual', note: 'Added from the dashboard' }).then(function (r) {
+        if (r.error && !/duplicate/i.test(r.error.message)) { state.flash = '<span class="em-bad">' + esc(r.error.message) + '</span>'; render(); return; }
+        if (!state.suppressed[sa]) state.suppressed[sa] = { reason: 'manual', at: new Date().toISOString() };
+        state.supAdd = ''; render();
+      });
       return;
     }
   });
 
+  function doorLookup() {
+    var code = state.doorCode.trim(); if (!code) return;
+    supabaseClient.rpc('email_ticket_find', { p_code: code }).then(function (r) {
+      if (r.error) throw new Error(r.error.message);
+      if (!r.data) { state.doorResult = '<span class="em-bad">No ticket with the code ' + esc(code.toUpperCase()) + '.</span> Check the letters (there is no O, I or L in codes).'; render(); return; }
+      state.doorCode = '';
+      return checkIn(r.data.token, false);
+    }).catch(function (e) { state.doorResult = '<span class="em-bad">' + esc(e.message) + '</span>'; render(); });
+  }
+
   root.addEventListener('change', function (e) {
-    var el;
-    if ((el = e.target.closest('[data-ec-refine]'))) { state.refine[el.getAttribute('data-ec-refine')] = el.value; state.excluded = {}; render(); return; }
-    if ((el = e.target.closest('[data-ec-essential]'))) { state.essential = el.checked; render(); return; }
-    if ((el = e.target.closest('[data-ec-tick]'))) {
-      var k = el.getAttribute('data-ec-tick');
-      if (el.checked) delete state.excluded[k]; else state.excluded[k] = true;
-      render(); return;
+    var t = e.target, el;
+    if ((el = t.closest('[data-em-refine]'))) { state.c.refine[el.getAttribute('data-em-refine')] = el.value; state.c.excluded = {}; saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.matches('[data-em-essential]')) { state.c.essential = t.checked; saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.matches('[data-em-calendar]')) { state.c.details.calendar = t.checked; saveLocalDraft(); schedulePreview(); return; }
+    if (t.matches('[data-em-allday]')) { state.c.dateParts.allDay = t.checked; saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.matches('[data-em-confirm-big]')) { var y = root.querySelector('[data-em-confirm-yes]'); if (y) y.disabled = !t.checked; return; }
+    if ((el = t.closest('[data-em-tick]'))) {
+      var k = el.getAttribute('data-em-tick');
+      if (el.checked) delete state.c.excluded[k]; else state.c.excluded[k] = true;
+      saveLocalDraft(); render(); return;
     }
-    if (e.target.id === 'ec-template') { applyTemplate(e.target.value); render(); return; }
+    if (t.id === 'em-template') { applyTemplate(t.value); render(); schedulePreview(); return; }
+    if (t.id === 'em-from') { state.c.fromName = t.value; saveLocalDraft(); render(); schedulePreview(); return; }
+    if (t.id === 'em-preview-as') { state.previewAs = t.value; requestPreview(); return; }
+    if (t.id === 'em-event-pick') {
+      var ev = state.siteEvents.filter(function (x) { return x.slug === t.value; })[0];
+      state.c.details.event_slug = t.value || undefined;
+      if (ev) {
+        state.c.details.title = ev.name;
+        var parsed = Date.parse(ev.date_text);
+        if (!isNaN(parsed) && !state.c.dateParts.date) { var dd = new Date(parsed); state.c.dateParts.date = dd.getFullYear() + '-' + String(dd.getMonth() + 1).padStart(2, '0') + '-' + String(dd.getDate()).padStart(2, '0'); }
+      }
+      saveLocalDraft(); render(); schedulePreview(); return;
+    }
+    if ((el = t.closest('[data-em-date]'))) { state.c.dateParts[el.getAttribute('data-em-date')] = el.value; saveLocalDraft(); render(); schedulePreview(); return; }
+    if ((el = t.closest('[data-em-sendat]'))) {
+      var sp = londonParts(state.c.sendAt), part = el.getAttribute('data-em-sendat');
+      sp[part] = el.value;
+      state.c.sendAt = sp.date ? londonIso(sp.date, sp.time || '09:00') : '';
+      saveLocalDraft(); render(); return;
+    }
+    if (t.matches('[data-em-detail="admits"]')) { state.c.details.admits = parseInt(t.value, 10) || 1; saveLocalDraft(); schedulePreview(); return; }
   });
 
   root.addEventListener('input', function (e) {
-    if (e.target.id === 'ec-search') { state.search = e.target.value; render(); return; }
-    if (e.target.id === 'ec-subject') { state.subject = e.target.value; saveDraft(); updatePreviewOnly(); return; }
-    if (e.target.id === 'ec-message') { state.message = e.target.value; saveDraft(); updatePreviewOnly(); return; }
-  });
-
-  // Typing shouldn't rebuild the whole page (it would lose the cursor); just refresh the preview and counter.
-  function updatePreviewOnly() {
-    var first = recipients()[0];
-    var box = root.querySelector('.ec-preview-box');
-    if (box) {
-      box.innerHTML = first
-        ? '<strong>' + esc(merge(state.subject, first) || '(no subject yet)') + '</strong>' + (state.message.trim() ? previewHtml(merge(state.message, first)) : '<p class="ce-empty">Your message appears here.</p>')
-        : '<p class="sh-muted">Choose who it is for to see a preview.</p>';
+    var t = e.target, el;
+    if (t.id === 'em-search') { state.search = t.value; render(); return; }
+    if (t.id === 'em-paste') { state.paste = t.value; return; }
+    if (t.id === 'em-subject') { state.c.subject = t.value; softUpdate(); return; }
+    if (t.id === 'em-preheader') { state.c.preheader = t.value; softUpdate(); return; }
+    if (t.id === 'em-body') { state.c.body = t.value; softUpdate(); return; }
+    if (t.id === 'em-test-to') { state.testTo = t.value; return; }
+    if (t.id === 'em-dsearch') { state.detailSearch = t.value; render(); return; }
+    if (t.id === 'em-door-code') { state.doorCode = t.value; return; }
+    if (t.id === 'em-add-people') { state.addPeople = t.value; return; }
+    if (t.id === 'em-sup-search') { state.supSearch = t.value; render(); return; }
+    if (t.id === 'em-sup-add') { state.supAdd = t.value; return; }
+    if ((el = t.closest('[data-em-detail]')) && el.tagName !== 'SELECT') {
+      state.c.details[el.getAttribute('data-em-detail')] = el.value;
+      if (el.getAttribute('data-em-detail') === 'meeting_url') {
+        var lab = el.parentNode.querySelector('.em-plat'), plat = platformOf(el.value);
+        if (lab) lab.textContent = plat;
+      }
+      softUpdate(); return;
     }
-    var c = root.querySelector('.ec-counter'); if (c) c.textContent = state.message.length + ' / 5000';
-  }
+  });
+  root.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.id === 'em-door-code') { e.preventDefault(); doorLookup(); }
+    if (e.key === 'Escape' && state.confirm) { state.confirm = null; render(); }
+    if ((e.metaKey || e.ctrlKey) && e.target.id === 'em-body' && (e.key === 'b' || e.key === 'i')) { e.preventDefault(); applyFormat(e.key === 'b' ? 'bold' : 'italic'); }
+  });
 
   // ---------------------------------------------------------------------
   // Boot: load when the section is opened
@@ -798,7 +1797,7 @@
   function ensureLoaded() {
     if (state.loaded || state.loading) return;
     render();
-    Promise.all([loadAll(), loadTemplates()]).then(render);
+    loadAll();
   }
   if (panel && window.MutationObserver) {
     new MutationObserver(function () { if (visible()) ensureLoaded(); }).observe(panel, { attributes: true, attributeFilter: ['style'] });
@@ -818,13 +1817,22 @@
 
   window.lacmsEmailCentre = {
     // Opens the Email section with a group already chosen (used by shortcuts elsewhere on the dashboard).
-    open: function (audienceId, opts) {
-      if (audienceById(audienceId)) { state.audience = audienceId; state.tab = 'write'; state.excluded = {}; state.refine = freshRefine(); }
-      if (opts && opts.event) state.refine.event = opts.event;
-      if (opts && opts.template) applyTemplate('b:' + opts.template);
+    open: function (groupId, opts) {
+      function apply() {
+        state.c = freshCompose('message');
+        if (groupById(groupId)) state.c.groups = [groupId];
+        if (opts && opts.event) state.c.refine.event = opts.event;
+        if (opts && opts.template) applyTemplate('b:' + opts.template);
+        state.tab = 'compose'; state.progress = null;
+        render(); schedulePreview();
+      }
       var card = document.querySelector('[data-dash-section="email"]');
       if (card) card.click();
-      if (state.loaded) render();
+      if (state.loaded) apply();
+      else {
+        var tries = 0;
+        (function wait() { if (state.loaded) apply(); else if (tries++ < 100) setTimeout(wait, 150); })();
+      }
     }
   };
 })();

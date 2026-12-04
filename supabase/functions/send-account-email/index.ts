@@ -91,8 +91,9 @@ function escapeHtml(str: string) {
 
 const LOGO_URL = 'https://lincolnacms.uk/Media/ACMS%20Branding/logo.png';
 const GOLD = '#d4a62b';
-const SERIF = 'Georgia, "Times New Roman", serif';
-const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif';
+// Single quotes inside: these go inside style="..." attributes, where a double quote would end the attribute.
+const SERIF = "Georgia, 'Times New Roman', serif";
+const SANS = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
 
 function emailButton(href: string, label: string) {
   return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0;"><tr><td style="border-radius:8px; background:' + GOLD + ';">' +
