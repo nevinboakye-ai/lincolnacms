@@ -1,6 +1,10 @@
 // Dashboard > Email: the society's email system (the president, or anyone given the Email tile).
 //
 // What it does
+//   * Writing an email is a guided set of steps: 1 what kind of email and where to start from,
+//     2 who it is for (everyone, each course as its own option, committee, specific people, other
+//     groups), 3 the event or meeting details (tickets and meetings only), 4 write it with a live
+//     preview, 5 check everything, send a test, and send now or schedule it.
 //   * Write to exactly the people you mean: whole courses (only Pharmacy, only Medicine ...), years,
 //     the Executive or Supporting Committee, course leads and reps, professionals, Sankofa, event
 //     guests, people who got an earlier email (or only those who didn't open it), and any individual
@@ -170,12 +174,12 @@
   function freshRefine() { return { phase: 'all', status: 'all', placed: 'all', circle: 'all', event: 'all', updates: 'asked', procat: 'all', subset: 'all' }; }
   function freshCompose(kind) {
     return {
-      id: null, kind: kind || 'message', template: '',
+      id: null, kind: kind || 'message', template: '', step: 'type', reached: 'type',
       subject: '', preheader: '', body: '', fromName: '', essential: false,
       details: { calendar: true, admits: 1 },
       dateParts: { date: '', start: '', end: '', allDay: false },
       groups: [], refine: freshRefine(), fromCampaign: null,
-      filters: { courses: {}, years: {}, role: 'any' },
+      filters: { courses: {}, years: {}, role: 'any' }, courseYears: {},
       manual: {}, extras: [], excluded: {}, allowSecondTicket: false,
       when: 'now', sendAt: ''
     };
@@ -193,7 +197,7 @@
     saved: null,                  // saved templates
     legacy: [], legacyOpen: false,
     c: freshCompose(),
-    search: '', paste: '', pasteOpen: false,
+    search: '', paste: '', pasteOpen: false, audTab: '', listOpen: false, suggestNote: '',
     previewAs: '', previewMode: 'desktop', previewHtml: '', previewError: '', previewBusy: false,
     testTo: '', testOpen: false, testBusy: false, testResult: '',
     confirm: null,                // { kind: 'send'|'schedule', n }
@@ -444,34 +448,34 @@
 
   function groupList() {
     var g = [];
-    g.push({ id: 'all_members', section: 'Everyone', label: 'Every member', big: true, match: function (p) { return isMemberish(p) && !p.sixthForm; } });
+    g.push({ id: 'all_members', section: 'Everyone', panel: 'everyone', label: 'Every member', desc: 'Everyone with a membership, on every course and in every year', big: true, match: function (p) { return isMemberish(p) && !p.sixthForm; } });
     state.courses.forEach(function (c) {
-      g.push({ id: 'course:' + c.slug, section: 'By course', label: c.short_name || c.name, title: c.name, accent: c.accent,
+      g.push({ id: 'course:' + c.slug, section: 'By course', panel: 'courses', label: c.short_name || c.name, title: c.name, accent: c.accent,
         match: function (p) { return isMemberish(p) && courseSlugOf(p) === c.slug; } });
     });
-    g.push({ id: 'committee', section: 'Committee and roles', label: 'Whole committee', match: function (p) { return isMemberish(p) && isCommittee(p); } });
-    g.push({ id: 'exec', section: 'Committee and roles', label: 'Executive Committee', match: function (p) { return isMemberish(p) && p.memberType === 'executive_committee'; } });
-    g.push({ id: 'supp', section: 'Committee and roles', label: 'Supporting Committee', match: function (p) { return isMemberish(p) && p.memberType === 'supporting_committee'; } });
-    g.push({ id: 'general', section: 'Committee and roles', label: 'General members (not committee)', match: function (p) { return isMemberish(p) && !isCommittee(p) && !p.sixthForm; } });
-    g.push({ id: 'leads', section: 'Committee and roles', label: 'Course leads', match: function (p) { return hasCourseRole(p, 'lead'); } });
-    g.push({ id: 'reps', section: 'Committee and roles', label: 'Course reps', match: function (p) { return hasCourseRole(p, 'rep'); } });
-    g.push({ id: 'sixth', section: 'Committee and roles', label: 'Sixth-formers and aspiring', match: function (p) { return isMemberish(p) && p.sixthForm; } });
-    g.push({ id: 'pending', section: 'Committee and roles', label: 'Listed, not signed in yet', match: function (p) { return !!p.kinds.pending; } });
-    g.push({ id: 'pros', section: 'Professionals', label: 'Healthcare professionals', refine: ['procat'], match: function (p) { return !!p.kinds.professional; } });
-    g.push({ id: 'sk_mentee_apps', section: 'Sankofa', label: 'Students who applied', refine: ['phase', 'status', 'placed'], match: function (p) { return !!p.menteeApp; } });
-    g.push({ id: 'sk_mentor_apps', section: 'Sankofa', label: 'Mentors who applied', refine: ['placed'], match: function (p) { return !!p.mentorApp; } });
-    g.push({ id: 'sk_hub_mentees', section: 'Sankofa', label: 'Mentees in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentee'; } });
-    g.push({ id: 'sk_hub_mentors', section: 'Sankofa', label: 'Mentors in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentor'; } });
+    g.push({ id: 'committee', section: 'Committee and roles', panel: 'committee', label: 'Whole committee', desc: 'The Executive and Supporting Committee together', match: function (p) { return isMemberish(p) && isCommittee(p); } });
+    g.push({ id: 'exec', section: 'Committee and roles', panel: 'committee', label: 'Executive Committee', desc: 'President, officers and secretaries', match: function (p) { return isMemberish(p) && p.memberType === 'executive_committee'; } });
+    g.push({ id: 'supp', section: 'Committee and roles', panel: 'committee', label: 'Supporting Committee', desc: 'Everyone in a supporting role', match: function (p) { return isMemberish(p) && p.memberType === 'supporting_committee'; } });
+    g.push({ id: 'general', section: 'Committee and roles', panel: 'everyone', label: 'General members', desc: 'Every member who is not on the committee', match: function (p) { return isMemberish(p) && !isCommittee(p) && !p.sixthForm; } });
+    g.push({ id: 'leads', section: 'Committee and roles', panel: 'committee', label: 'Course leads', desc: 'Leads for each course in the Members Hub', match: function (p) { return hasCourseRole(p, 'lead'); } });
+    g.push({ id: 'reps', section: 'Committee and roles', panel: 'committee', label: 'Course reps', desc: 'Reps for each course and year', match: function (p) { return hasCourseRole(p, 'rep'); } });
+    g.push({ id: 'sixth', section: 'Committee and roles', panel: 'everyone', label: 'Sixth-formers and aspiring', desc: 'Not counted in Every member', match: function (p) { return isMemberish(p) && p.sixthForm; } });
+    g.push({ id: 'pending', section: 'Committee and roles', panel: 'everyone', label: 'Listed, not signed in yet', desc: 'On the members list but haven\'t logged in yet', match: function (p) { return !!p.kinds.pending; } });
+    g.push({ id: 'pros', panel: 'more', section: 'Professionals', label: 'Healthcare professionals', refine: ['procat'], match: function (p) { return !!p.kinds.professional; } });
+    g.push({ id: 'sk_mentee_apps', panel: 'more', section: 'Sankofa', label: 'Students who applied', refine: ['phase', 'status', 'placed'], match: function (p) { return !!p.menteeApp; } });
+    g.push({ id: 'sk_mentor_apps', panel: 'more', section: 'Sankofa', label: 'Mentors who applied', refine: ['placed'], match: function (p) { return !!p.mentorApp; } });
+    g.push({ id: 'sk_hub_mentees', panel: 'more', section: 'Sankofa', label: 'Mentees in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentee'; } });
+    g.push({ id: 'sk_hub_mentors', panel: 'more', section: 'Sankofa', label: 'Mentors in the Hub', refine: ['circle'], match: function (p) { return p.hubRole === 'mentor'; } });
     if (!state.motmUnavailable) {
-      g.push({ id: 'motm_not_yet', section: 'Member of the Semester', label: 'Haven\'t nominated this month', match: function (p) { return !!p.kinds.member && !p.nominated; } });
-      g.push({ id: 'motm_done', section: 'Member of the Semester', label: 'Nominated this month', match: function (p) { return !!p.kinds.member && !!p.nominated; } });
+      g.push({ id: 'motm_not_yet', panel: 'more', section: 'Member of the Semester', label: 'Haven\'t nominated this month', match: function (p) { return !!p.kinds.member && !p.nominated; } });
+      g.push({ id: 'motm_done', panel: 'more', section: 'Member of the Semester', label: 'Nominated this month', match: function (p) { return !!p.kinds.member && !!p.nominated; } });
     }
     if (!state.fbUnavailable) {
-      g.push({ id: 'ev_registrants', section: 'Events', label: 'Registered for an event', refine: ['event'], match: function (p) { return !!p.eventSlugs && Object.keys(p.eventSlugs).length > 0; } });
-      g.push({ id: 'fb_guests', section: 'Events', label: 'Guests who left feedback', refine: ['updates'], match: function (p) { return !!p.fbGuest && !p.kinds.member; } });
+      g.push({ id: 'ev_registrants', panel: 'more', section: 'Events', label: 'Registered for an event', refine: ['event'], match: function (p) { return !!p.eventSlugs && Object.keys(p.eventSlugs).length > 0; } });
+      g.push({ id: 'fb_guests', panel: 'more', section: 'Events', label: 'Guests who left feedback', refine: ['updates'], match: function (p) { return !!p.fbGuest && !p.kinds.member; } });
     }
-    g.push({ id: 'req_students', section: 'Requests', label: 'Student account requests waiting', match: function (p) { return !!p.reqStudent; } });
-    g.push({ id: 'req_pros', section: 'Requests', label: 'Professional requests waiting', match: function (p) { return !!p.reqPro; } });
+    g.push({ id: 'req_students', panel: 'more', section: 'Requests', label: 'Student account requests waiting', match: function (p) { return !!p.reqStudent; } });
+    g.push({ id: 'req_pros', panel: 'more', section: 'Requests', label: 'Professional requests waiting', match: function (p) { return !!p.reqPro; } });
     return g;
   }
   var groupsCache = null;
@@ -507,6 +511,11 @@
     return true;
   }
 
+  // Years picked on the "By course" tab apply to the courses only (Pharmacy Year 2 + the whole Supporting Committee).
+  function passesCourseYears(g, p) {
+    var ys = Object.keys(state.c.courseYears || {});
+    return g.panel !== 'courses' || !ys.length || ys.indexOf(p.year) !== -1;
+  }
   // People from an earlier email ("everyone who got X", "only those who didn't open it" ...).
   var campaignPeople = {};   // campaign id -> rows
   function fromCampaignRows() {
@@ -543,7 +552,7 @@
     var sel = state.c.groups.map(groupById).filter(Boolean);
     if (sel.length) {
       allPeople().forEach(function (p) {
-        for (var i = 0; i < sel.length; i++) if (sel[i].match(p) && passesRefine(sel[i], p)) { if (passesFilters(p)) add(p); return; }
+        for (var i = 0; i < sel.length; i++) if (sel[i].match(p) && passesRefine(sel[i], p) && passesCourseYears(sel[i], p)) { if (passesFilters(p)) add(p); return; }
       });
     }
     fromCampaignRows().forEach(function (r) {
@@ -606,7 +615,8 @@
     return bits.join(' · ');
   }
   function audienceLabel() {
-    var bits = state.c.groups.map(function (id) { var g = groupById(id); return g ? (g.title || g.label) : ''; }).filter(Boolean);
+    var cy = Object.keys(state.c.courseYears || {}), cyTxt = cy.length ? ' (' + cy.join(', ') + ')' : '';
+    var bits = state.c.groups.map(function (id) { var g = groupById(id); return g ? (g.panel === 'courses' ? courseShort(id.slice(7)) + cyTxt : (g.title || g.label)) : ''; }).filter(Boolean);
     var rf = state.c.refine;
     state.c.groups.forEach(function (id) {
       var g = groupById(id); if (!g || !g.refine) return;
@@ -632,7 +642,7 @@
   // Draft kept in this browser between visits (as well as "Save draft" to the database)
   // ---------------------------------------------------------------------
   function serializeAudience() {
-    return { groups: state.c.groups, refine: state.c.refine, filters: state.c.filters, manual: Object.keys(state.c.manual), extras: state.c.extras,
+    return { groups: state.c.groups, refine: state.c.refine, filters: state.c.filters, courseYears: state.c.courseYears, manual: Object.keys(state.c.manual), extras: state.c.extras,
       excluded: Object.keys(state.c.excluded), allowSecondTicket: state.c.allowSecondTicket, fromCampaign: state.c.fromCampaign };
   }
   function applyAudience(a) {
@@ -640,6 +650,7 @@
     state.c.groups = (a.groups || []).filter(function (id) { return !!groupById(id); });
     state.c.refine = Object.assign(freshRefine(), a.refine || {});
     state.c.filters = Object.assign({ courses: {}, years: {}, role: 'any' }, a.filters || {});
+    state.c.courseYears = Object.assign({}, a.courseYears || {});
     state.c.manual = {};
     (a.manual || []).forEach(function (k) { if (state.people[k]) state.c.manual[k] = true; });
     state.c.extras = (a.extras || []).filter(function (x) { return x && validEmail(x.email); });
@@ -650,8 +661,8 @@
   }
   function saveLocalDraft() {
     var c = state.c;
-    if (!c.subject && !c.body && !c.groups.length) { lsDel(DRAFT_KEY); return; }
-    lsSet(DRAFT_KEY, JSON.stringify({ id: c.id, kind: c.kind, template: c.template, subject: c.subject, preheader: c.preheader, body: c.body, fromName: c.fromName,
+    if (!c.subject && !c.body && !c.groups.length && c.step === 'type') { lsDel(DRAFT_KEY); return; }
+    lsSet(DRAFT_KEY, JSON.stringify({ id: c.id, kind: c.kind, template: c.template, step: c.step, reached: c.reached, subject: c.subject, preheader: c.preheader, body: c.body, fromName: c.fromName,
       essential: c.essential, details: c.details, dateParts: c.dateParts, audience: serializeAudience(), when: c.when, sendAt: c.sendAt }));
   }
   var saveLocalSoon = debounce(saveLocalDraft, 400);
@@ -660,7 +671,7 @@
       var d = JSON.parse(lsGet(DRAFT_KEY) || 'null');
       if (!d) return;
       var c = freshCompose(d.kind);
-      ['id', 'template', 'subject', 'preheader', 'body', 'fromName', 'essential', 'when', 'sendAt'].forEach(function (k) { if (d[k] != null) c[k] = d[k]; });
+      ['id', 'template', 'step', 'reached', 'subject', 'preheader', 'body', 'fromName', 'essential', 'when', 'sendAt'].forEach(function (k) { if (d[k] != null) c[k] = d[k]; });
       c.details = Object.assign(c.details, d.details || {});
       c.dateParts = Object.assign(c.dateParts, d.dateParts || {});
       // A draft id that has since been sent or deleted is forgotten.
@@ -707,22 +718,10 @@
   // Checks before sending
   // ---------------------------------------------------------------------
   function problems() {
-    var c = state.c, out = [], warn = [];
+    var c = state.c, warn = [];
     var list = recipients();
-    if (!list.length) out.push('Choose who it is for.');
-    if (list.length > MAX_RECIPIENTS) out.push('That is more than ' + MAX_RECIPIENTS.toLocaleString('en-GB') + ' people. Narrow it down, or send in more than one go.');
-    if (!c.subject.trim()) out.push('Add a subject.');
-    if (!c.body.trim()) out.push('Write the message.');
+    var out = [].concat(stepBlockers('audience'), stepBlockers('details'), stepBlockers('write'));
     var d = buildDetails();
-    if (c.kind === 'ticket') {
-      if (!d.title) out.push('Give the event a name (Event details).');
-      if (!d.starts_at) out.push('Add the date of the event.');
-    }
-    if (c.kind === 'meeting') {
-      if (!d.title) out.push('Give the meeting a name.');
-      if (!/^https?:\/\/\S+$/i.test(d.meeting_url || '')) out.push('Add the meeting link (it starts with https://).');
-      if (!d.starts_at) out.push('Add the date and time of the meeting.');
-    }
     if (c.kind !== 'message' && d.starts_at && !d.cancelled && new Date(d.ends_at || d.starts_at).getTime() < Date.now()) warn.push('The ' + (c.kind === 'ticket' ? 'event' : 'meeting') + ' date is in the past.');
     var leftover = (c.subject + ' ' + c.body).match(/\[(?!button:)[^\]\n]{2,60}\](?!\()/g);
     if (leftover) warn.push('There is still text in [square brackets] to fill in: ' + leftover.slice(0, 3).join(', '));
@@ -784,7 +783,69 @@
     paintPreview();
   }
 
-  // ---- Write ----
+  // ---- Write: a guided, step-by-step composer ----
+  //   1 Type        message, event ticket or meeting invitation, and where to start from
+  //   2 Recipients  everyone, one or more courses (each its own option), committee, specific people, other groups
+  //   3 Details     event or meeting details (tickets and meetings only)
+  //   4 Write       subject, message and a live preview
+  //   5 Check       everything on one page, a test send, now or later, send
+  var STEPS = {
+    type: { short: 'Type', title: 'What are you sending?' },
+    audience: { short: 'Recipients', title: 'Who is it for?' },
+    details: { short: 'Details', title: '' },
+    write: { short: 'Write', title: 'Write your email' },
+    review: { short: 'Check & send', title: 'Check and send' }
+  };
+  function stepList() { return state.c.kind === 'message' ? ['type', 'audience', 'write', 'review'] : ['type', 'audience', 'details', 'write', 'review']; }
+  function stepShort(id) { return id === 'details' ? (state.c.kind === 'ticket' ? 'Event' : 'Meeting') : STEPS[id].short; }
+  function curStep() {
+    var s = stepList();
+    if (s.indexOf(state.c.step) !== -1) return state.c.step;
+    return state.c.step === 'details' ? 'write' : 'type';
+  }
+  // What still needs doing on a step before moving on.
+  function stepBlockers(id) {
+    var c = state.c, out = [];
+    if (id === 'audience') {
+      var n = recipients().length;
+      if (!n) out.push('Choose who it is for.');
+      if (n > MAX_RECIPIENTS) out.push('That is more than ' + MAX_RECIPIENTS.toLocaleString('en-GB') + ' people. Narrow it down, or send in more than one go.');
+    } else if (id === 'details' && c.kind !== 'message') {
+      var d = buildDetails();
+      if (c.kind === 'ticket') {
+        if (!d.title) out.push('Give the event a name.');
+        if (!d.starts_at) out.push('Add the date of the event.');
+      } else {
+        if (!d.title) out.push('Give the meeting a name.');
+        if (!/^https?:\/\/\S+$/i.test(d.meeting_url || '')) out.push('Add the meeting link (it starts with https://).');
+        if (!d.starts_at) out.push('Add the date and time of the meeting.');
+      }
+    } else if (id === 'write') {
+      if (!c.subject.trim()) out.push('Add a subject.');
+      if (!c.body.trim()) out.push('Write the message.');
+    }
+    return out;
+  }
+  function stepIndex(id) { return stepList().indexOf(id); }
+  function reachedIndex() { var i = stepIndex(state.c.reached); return Math.max(i, stepIndex(curStep())); }
+  function canReach(id) {
+    var s = stepList(), i = s.indexOf(id);
+    if (i === -1) return false;
+    if (i <= stepIndex(curStep())) return true;
+    for (var j = 0; j < i; j++) if (stepBlockers(s[j]).length) return false;
+    return true;
+  }
+  function goStep(id) {
+    if (!canReach(id)) return;
+    state.c.step = id;
+    if (stepIndex(id) > stepIndex(state.c.reached)) state.c.reached = id;
+    state.confirm = null; state.search = '';
+    saveLocalDraft(); render();
+    if (id === 'write' || id === 'review') schedulePreview();
+    var top = root.getBoundingClientRect().top + window.scrollY - 80;
+    if (window.scrollY > top) window.scrollTo({ top: top, behavior: 'smooth' });
+  }
+
   function composeHtml() {
     var c = state.c, html = '';
     if (state.loadErrors.length) html += '<p class="em-warn">Some lists couldn\'t be loaded, so they may be missing: ' + esc(state.loadErrors.join(' · ')) + '</p>';
@@ -792,40 +853,246 @@
     if (c.id) {
       var cur = state.campaigns.filter(function (x) { return x.id === c.id; })[0];
       html += '<div class="em-editing"><span>Editing ' + (cur && cur.status === 'scheduled' ? 'a scheduled email' : 'a saved draft') + (cur && cur.created_by_name ? ' by ' + esc(cur.created_by_name) : '') + '. Changes are kept when you save or send.</span><button type="button" class="link-button" data-em-new>Start a new email instead</button></div>';
+    } else if (c.step !== 'type' || c.subject || c.groups.length) {
+      html += '<div class="em-restart"><button type="button" class="link-button" data-em-new>Start again</button></div>';
     }
-    // 1. Kind
-    html += '<section class="em-card"><h3><span class="em-step">1</span> What are you sending?</h3><div class="em-kinds">' + Object.keys(KINDS).map(function (k) {
-      return '<button type="button" class="em-kind' + (c.kind === k ? ' is-on' : '') + '" data-em-kind="' + k + '" aria-pressed="' + (c.kind === k) + '">' + kindIcon(k) + '<span><strong>' + KINDS[k].label + '</strong><small>' + KINDS[k].desc + '</small></span></button>';
-    }).join('') + '</div></section>';
-    html += audienceHtml();
-    if (c.kind !== 'message') html += detailsHtml();
-    html += messageHtml();
-    html += sendHtml();
+    var step = curStep();
+    html += '<nav class="em-wiz" aria-label="Steps">' + stepperHtml() + '</nav>';
+    if (step !== 'type') html += summaryHtml();
+    if (step === 'type') html += typeStepHtml();
+    else if (step === 'audience') html += audienceHtml();
+    else if (step === 'details') html += detailsHtml();
+    else if (step === 'write') html += messageHtml();
+    else html += reviewHtml();
+    html += footHtml();
     return html;
+  }
+  function stepperHtml() {
+    var steps = stepList(), ci = stepIndex(curStep()), ri = reachedIndex();
+    return '<ol class="em-stepper" id="em-stepper">' + steps.map(function (id, i) {
+      var done = i !== ci && i <= ri && !stepBlockers(id).length;
+      var reach = canReach(id);
+      return '<li class="em-st' + (i === ci ? ' is-current' : '') + (done ? ' is-done' : '') + '">' +
+        '<button type="button" data-em-step="' + id + '"' + (reach ? '' : ' disabled') + (i === ci ? ' aria-current="step"' : '') + '>' +
+        '<span class="em-st-n" aria-hidden="true">' + (done ? '✓' : (i + 1)) + '</span><span class="em-st-l"><span class="em-sr">Step ' + (i + 1) + ': </span>' + esc(stepShort(id)) + (done ? '<span class="em-sr"> (done)</span>' : '') + '</span></button></li>';
+    }).join('') + '</ol>';
+  }
+  function clip(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  // A one-line reminder of the choices so far, shown above every step after the first.
+  function summaryHtml() {
+    var c = state.c, n = recipients().length, bits = [];
+    bits.push('<button type="button" class="em-sum-item" data-em-step="type">' + kindIcon(c.kind) + '<span>' + esc(KINDS[c.kind].label) + '</span></button>');
+    bits.push('<button type="button" class="em-sum-item" data-em-step="audience"><strong>' + (n ? plural(n, 'person', 'people') : 'No one yet') + '</strong>' + (n ? '<span class="em-sum-faint">' + esc(clip(audienceLabel(), 60)) + '</span>' : '') + '</button>');
+    if (c.kind !== 'message') {
+      var d = buildDetails();
+      if (d.title) bits.push('<button type="button" class="em-sum-item" data-em-step="details"><span>' + esc(clip(d.title, 40)) + '</span>' + (d.starts_at ? '<span class="em-sum-faint">' + esc(prettyWhen(d)) + '</span>' : '') + '</button>');
+    }
+    if (c.subject.trim() && curStep() !== 'write') bits.push('<button type="button" class="em-sum-item" data-em-step="write"><span class="em-sum-faint">Subject</span><span>' + esc(clip(c.subject, 60)) + '</span></button>');
+    return '<div class="em-sum" id="em-sum">' + bits.join('') + '</div>';
+  }
+  function footHtml() {
+    var steps = stepList(), step = curStep(), i = steps.indexOf(step), next = steps[i + 1], prev = steps[i - 1];
+    var bl = stepBlockers(step);
+    return '<div class="em-wiz-foot" id="em-wiz-foot">' +
+      (prev ? '<button type="button" class="btn btn-outline" data-em-step="' + prev + '"><span aria-hidden="true">&larr;</span> Back</button>' : '<span></span>') +
+      '<div class="em-wiz-foot-r">' +
+      (next && bl.length ? '<span class="em-wiz-why">' + esc(bl[0]) + '</span>' : '') +
+      (step !== 'type' && step !== 'review' ? '<button type="button" class="btn btn-outline" data-em-save-draft>Save draft</button>' : '') +
+      (next ? '<button type="button" class="btn btn-primary" data-em-next' + (bl.length ? ' disabled' : '') + '>Next: ' + esc(stepShort(next)) + ' <span aria-hidden="true">&rarr;</span></button>' : '') +
+      '</div></div>';
+  }
+  // Re-draw the parts that depend on what is being typed, without touching the field being typed in.
+  function swapHtml(sel, html) {
+    var el = root.querySelector(sel); if (!el) return;
+    var tmp = document.createElement('div'); tmp.innerHTML = html;
+    if (tmp.firstChild) el.parentNode.replaceChild(tmp.firstChild, el);
+  }
+  function refreshChrome() {
+    if (state.tab !== 'compose' || state.progress) return;
+    swapHtml('#em-stepper', stepperHtml());
+    swapHtml('#em-wiz-foot', footHtml());
+    if (curStep() !== 'type') swapHtml('#em-sum', summaryHtml());
+  }
+
+  // ---- Step 1: what kind of email, and where to start from ----
+  var TEMPLATE_BLURBS = {
+    general: 'A plain message with a greeting and sign-off.',
+    course: 'Written for one course, with the course name filled in.',
+    announce: 'Announce an event, with a booking button.',
+    newsletter: 'Events, opportunities and news, in sections.',
+    opportunity: 'A placement, job or scheme with a closing date.',
+    committee: 'A notice to the committee.',
+    'sk-update': 'An update for people in Sankofa.',
+    'sk-welcome': 'Tell mentees and mentors their Circle is ready.',
+    'motm-nudge': 'Ask members to nominate someone.',
+    'motm-close': 'Nominations are closing soon.',
+    'motm-thanks': 'Thank people who nominated.',
+    'fb-request': 'Ask people who came to an event for feedback.',
+    'fb-join': 'Invite guests who left feedback to join.',
+    blank: 'Start with an empty page.',
+    't-exclusive': 'Invitation only, with a personal ticket.',
+    't-standard': 'A simple ticket for people who booked.',
+    't-gala': 'Formal wording, dress code and dietary note.',
+    'm-invite': 'Any online meeting, with a calendar invitation.',
+    'm-committee': 'A committee meeting, with an agenda.',
+    'm-webinar': 'A talk or info session for people who signed up.',
+    'm-reminder': 'A short "starting soon" note with the link.'
+  };
+  // Who a template is usually for. Chosen for you on the next step if you haven't picked anyone yet.
+  var TEMPLATE_AUDIENCE = {
+    newsletter: ['all_members'], committee: ['committee'], 'm-committee': ['committee'],
+    'sk-update': ['sk_mentee_apps'], 'sk-welcome': ['sk_hub_mentees', 'sk_hub_mentors'],
+    'motm-nudge': ['motm_not_yet'], 'motm-close': ['motm_not_yet'], 'motm-thanks': ['motm_done'],
+    'fb-request': ['ev_registrants'], 'fb-join': ['fb_guests']
+  };
+  var TEMPLATE_PANEL = { course: 'courses' };
+
+  function typeStepHtml() {
+    var c = state.c;
+    var html = '<section class="em-card"><h3>What are you sending?</h3>' +
+      '<p class="em-hint">Choose the kind of email first. Event tickets and meeting invitations get an extra step for the event or meeting details.</p>' +
+      '<div class="em-kinds">' + Object.keys(KINDS).map(function (k) {
+        return '<button type="button" class="em-kind' + (c.kind === k ? ' is-on' : '') + '" data-em-kind="' + k + '" aria-pressed="' + (c.kind === k) + '">' + kindIcon(k) + '<span><strong>' + KINDS[k].label + '</strong><small>' + KINDS[k].desc + '</small></span></button>';
+      }).join('') + '</div></section>';
+    var built = TEMPLATES.filter(function (t) { return t.kind === c.kind; });
+    var mine = (state.saved || []).filter(function (t) { return (t.kind || 'message') === c.kind; });
+    html += '<section class="em-card"><h3>Start from</h3><p class="em-hint">Pick a starting point. You can change every word when you write it.</p><div class="em-tpls">' +
+      built.map(function (t) {
+        var v = 'b:' + t.id, on = c.template === v;
+        var aud = (TEMPLATE_AUDIENCE[t.id] || []).map(function (id) { var g = groupById(id); return g ? (g.title || g.label) : ''; }).filter(Boolean);
+        if (TEMPLATE_PANEL[t.id] === 'courses') aud = ['one course'];
+        return '<button type="button" class="em-tpl' + (on ? ' is-on' : '') + '" data-em-pick-template="' + v + '" aria-pressed="' + on + '"><strong>' + esc(t.name) + '</strong><small>' + esc(TEMPLATE_BLURBS[t.id] || '') + '</small>' +
+          (aud.length ? '<span class="em-tpl-for">Usually for: ' + esc(aud.join(', ')) + '</span>' : '') + '</button>';
+      }).join('') +
+      mine.map(function (t) {
+        var v = 's:' + t.id, on = c.template === v;
+        return '<button type="button" class="em-tpl is-saved' + (on ? ' is-on' : '') + '" data-em-pick-template="' + esc(v) + '" aria-pressed="' + on + '"><strong>' + esc(t.name) + '</strong><small>' + esc(clip(t.subject, 70)) + '</small><span class="em-tpl-for">Saved by the committee</span></button>';
+      }).join('') + '</div></section>';
+    return html;
+  }
+  function suggestAudience(v) {
+    var c = state.c, id = v.indexOf('b:') === 0 ? v.slice(2) : '';
+    var empty = !c.groups.length && !Object.keys(c.manual).length && !c.extras.length && !c.fromCampaign;
+    state.suggestNote = '';
+    if (TEMPLATE_PANEL[id]) state.audTab = TEMPLATE_PANEL[id];
+    if (!empty || !TEMPLATE_AUDIENCE[id]) return;
+    var ids = TEMPLATE_AUDIENCE[id].filter(function (g) { return !!groupById(g); });
+    if (!ids.length) return;
+    c.groups = ids.slice();
+    state.audTab = '';
+    var t = TEMPLATES.filter(function (x) { return x.id === id; })[0];
+    state.suggestNote = 'Chosen for you because you picked "' + (t ? t.name : 'that template') + '". Change it if you like.';
+  }
+
+  // ---- Step 2: who it is for ----
+  var AUD_TABS = [['everyone', 'Everyone'], ['courses', 'By course'], ['committee', 'Committee'], ['people', 'Specific people'], ['more', 'More groups']];
+  function selectedIn(panel) {
+    var c = state.c;
+    if (panel === 'people') return Object.keys(c.manual).length + c.extras.length;
+    var n = c.groups.filter(function (id) { var g = groupById(id); return g && g.panel === panel; }).length;
+    if (panel === 'more' && c.fromCampaign) n++;
+    return n;
+  }
+  function audTab() {
+    if (state.audTab) return state.audTab;
+    var c = state.c;
+    for (var i = 0; i < c.groups.length; i++) { var g = groupById(c.groups[i]); if (g) return g.panel; }
+    if (Object.keys(c.manual).length || c.extras.length) return 'people';
+    if (c.fromCampaign) return 'more';
+    return 'everyone';
+  }
+  function groupCard(g, extra) {
+    var on = state.c.groups.indexOf(g.id) !== -1, n = countFor(g);
+    return '<button type="button" class="em-gcard' + (on ? ' is-on' : '') + (g.accent ? ' em-accent-' + esc(g.accent) : '') + '" data-em-group="' + esc(g.id) + '" aria-pressed="' + on + '">' +
+      '<span class="em-gcard-tick" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+      '<span class="em-gcard-main"><strong>' + esc(g.label) + '</strong>' + (g.desc ? '<small>' + esc(g.desc) + '</small>' : '') + (extra || '') + '</span>' +
+      '<span class="em-gcard-n"><b>' + n.toLocaleString('en-GB') + '</b><small>' + (n === 1 ? 'person' : 'people') + '</small></span></button>';
+  }
+  function courseCard(g) {
+    var slug = g.id.slice(7), byYear = {}, order = [];
+    allPeople().forEach(function (p) { if (g.match(p) && p.year) { if (!byYear[p.year]) { byYear[p.year] = 0; order.push(p.year); } byYear[p.year]++; } });
+    order = state.years.filter(function (y) { return byYear[y]; }).concat(order.filter(function (y) { return state.years.indexOf(y) === -1; }));
+    var yrs = order.length ? '<span class="em-gcard-years">' + order.map(function (y) { return esc(y.replace(/^Year\s+/i, 'Y').replace(/^Foundation Year$/i, 'FY')) + ': ' + byYear[y]; }).join(' · ') + '</span>' : '';
+    var full = courseName(slug), short = courseShort(slug);
+    return groupCard({ id: g.id, label: short, desc: full && full !== short ? full : '', accent: g.accent, match: g.match }, yrs);
+  }
+  function chipsFor(list) {
+    return '<div class="em-chips">' + list.map(function (g) {
+      var on = state.c.groups.indexOf(g.id) !== -1;
+      return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + '" data-em-group="' + esc(g.id) + '" aria-pressed="' + on + '"' + (g.desc ? ' title="' + esc(g.desc) + '"' : '') + '>' + (on ? '<span aria-hidden="true">✓</span>' : '') + esc(g.label) + ' <b>' + countFor(g) + '</b></button>';
+    }).join('') + '</div>';
+  }
+  function yearChips() {
+    var cy = state.c.courseYears || {};
+    if (!state.years.length) return '';
+    return '<div class="em-aud-group"><span class="em-label">Which years? <small>(optional, leave all off for every year)</small></span><div class="em-chips em-chips-sm">' + state.years.map(function (y) {
+      var on = !!cy[y];
+      return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + '" data-em-cyear="' + esc(y) + '" aria-pressed="' + on + '">' + esc(y) + '</button>';
+    }).join('') + '</div></div>';
   }
 
   function audienceHtml() {
-    var c = state.c, html = '<section class="em-card"><h3><span class="em-step">2</span> Who is it for?</h3>' +
-      '<p class="em-hint">Tap one or more groups. Then narrow it down by course, year or role if you need to, or add people by name.</p>';
-    var sections = {}, order = [];
-    groups().forEach(function (g) { if (!sections[g.section]) { sections[g.section] = []; order.push(g.section); } sections[g.section].push(g); });
-    var openMore = order.slice(3).some(function (s) { return sections[s].some(function (g) { return c.groups.indexOf(g.id) !== -1; }); });
-    order.forEach(function (s, i) {
-      if (i === 3) html += '<details class="em-more"' + (openMore ? ' open' : '') + '><summary>More groups: professionals, Sankofa, events, requests</summary>';
-      html += '<div class="em-aud-group"><span class="em-label">' + esc(s) + '</span><div class="em-chips">' + sections[s].map(function (g) {
-        var on = c.groups.indexOf(g.id) !== -1;
-        return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + (g.accent ? ' em-accent-' + esc(g.accent) : '') + '" data-em-group="' + esc(g.id) + '" aria-pressed="' + on + '"' + (g.title ? ' title="' + esc(g.title) + '"' : '') + '>' + (on ? '<span aria-hidden="true">✓</span>' : '') + esc(g.label) + ' <b>' + countFor(g) + '</b></button>';
-      }).join('') + '</div></div>';
-    });
-    if (order.length > 3) html += '</details>';
+    var c = state.c, tab = audTab();
+    var html = '<section class="em-card"><h3>Who is it for?</h3>' +
+      '<p class="em-hint">Choose one or more. You can mix them, for example Pharmacy and Medicine, or the Supporting Committee plus a few people by name. Nobody gets it twice.</p>';
+    if (state.suggestNote) html += '<p class="em-note">' + esc(state.suggestNote) + '</p>';
+    html += '<div class="em-audtabs" role="tablist" aria-label="Kinds of group">' + AUD_TABS.map(function (t) {
+      var n = selectedIn(t[0]), on = tab === t[0];
+      return '<button type="button" role="tab" id="em-audtab-' + t[0] + '" aria-selected="' + on + '" aria-controls="em-audpanel" class="' + (on ? 'is-on' : '') + '" data-em-audtab="' + t[0] + '">' + t[1] + (n ? ' <span class="em-count">' + n + '</span>' : '') + '</button>';
+    }).join('') + '</div><div class="em-audpanel" id="em-audpanel" role="tabpanel" aria-labelledby="em-audtab-' + tab + '">';
 
-    if (c.fromCampaign) {
-      html += '<div class="em-from"><span class="em-label">From an earlier email</span><div class="em-from-row"><span>People who got <strong>' + esc(c.fromCampaign.subject) + '</strong></span>' +
-        '<select data-em-refine="subset" aria-label="Which of them">' + selectOptions(Object.keys(SUBSETS).filter(function (k) { return (k !== 'checked_in' && k !== 'not_checked_in') || c.fromCampaign.kind === 'ticket'; }).map(function (k) { return [k, SUBSETS[k][0].toUpperCase() + SUBSETS[k].slice(1)]; }), c.refine.subset) + '</select>' +
-        '<button type="button" class="em-x" data-em-clear-from aria-label="Remove">&times;</button></div></div>';
+    var gs = groups();
+    if (tab === 'everyone') {
+      html += '<div class="em-gcards">' + gs.filter(function (g) { return g.panel === 'everyone'; }).map(function (g) { return groupCard(g); }).join('') + '</div>';
+    } else if (tab === 'courses') {
+      var cg = gs.filter(function (g) { return g.panel === 'courses'; });
+      html += cg.length ? '<p class="em-hint">Each course is its own option. Pick one to write to just that course, or several to write to all of them.</p><div class="em-gcards em-courses">' + cg.map(courseCard).join('') + '</div>' + yearChips()
+        : '<p class="sh-muted">No courses are set up yet. Courses come from the Members Hub (migration 136).</p>';
+    } else if (tab === 'committee') {
+      html += '<div class="em-gcards">' + gs.filter(function (g) { return g.panel === 'committee'; }).map(function (g) { return groupCard(g); }).join('') + '</div>';
+    } else if (tab === 'people') {
+      html += peoplePanelHtml();
+    } else {
+      html += morePanelHtml();
     }
+    html += '</div></section>';
+    html += chosenHtml();
+    return html;
+  }
 
-    // Group-specific options
+  function peoplePanelHtml() {
+    var c = state.c, html = '<div class="em-add"><label class="em-label" for="em-search">Find someone by name or email</label><div class="em-add-row"><input type="search" id="em-search" placeholder="Search members, committee, professionals, applicants…" value="' + esc(state.search) + '" autocomplete="off">' +
+      '<button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle aria-expanded="' + state.pasteOpen + '">Paste addresses</button></div>';
+    var q = lc(state.search);
+    if (q.length >= 2) {
+      var hits = allPeople().filter(function (p) { return !c.manual[p.key] && (lc(p.name).indexOf(q) !== -1 || p.key.indexOf(q) !== -1); }).slice(0, 8);
+      html += '<div class="em-hits">' + (hits.length ? hits.map(function (p) {
+        return '<div class="em-hit"><span class="em-hit-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + '</small></span><button type="button" class="btn btn-outline btn-sm" data-em-add="' + esc(p.key) + '">Add</button></div>';
+      }).join('') : '<p class="sh-muted">Nobody found. ' + (validEmail(state.search) ? '<button type="button" class="link-button" data-em-add-address>Add ' + esc(state.search.trim()) + ' as a new address</button>' : 'You can paste any email address with "Paste addresses".') + '</p>') + '</div>';
+    } else html += '<p class="em-hint">Type at least two letters. You can add as many people as you like, on their own or on top of the groups you chose.</p>';
+    if (state.pasteOpen) {
+      html += '<div class="em-paste"><label class="em-field"><span>Email addresses (one per line, or separated by commas). "Name &lt;email&gt;" works too.</span><textarea id="em-paste" rows="4" placeholder="ada.okoye@nhs.net&#10;Kwame Mensah <kwame@example.com>">' + esc(state.paste) + '</textarea></label>' +
+        '<div class="em-actions"><button type="button" class="btn btn-primary btn-sm" data-em-paste-add>Add them</button><button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle>Close</button></div></div>';
+    }
+    html += '</div>';
+    var named = Object.keys(c.manual).map(function (k) { return state.people[k] || c.manual[k]; }).filter(function (p) { return p && p.key; }).concat(c.extras.map(extraPerson));
+    if (named.length) {
+      html += '<div class="em-aud-group"><span class="em-label">Added by name (' + named.length + ')</span><div class="em-named">' + named.map(function (p) {
+        return '<span class="em-pill"><span>' + esc(p.name || p.email) + '</span><button type="button" class="em-x" data-em-unadd="' + esc(p.key) + '" aria-label="Remove ' + esc(p.name || p.email) + '">&times;</button></span>';
+      }).join('') + '</div></div>';
+    }
+    return html;
+  }
+
+  function morePanelHtml() {
+    var c = state.c, html = '', sections = {}, order = [];
+    groups().filter(function (g) { return g.panel === 'more'; }).forEach(function (g) { if (!sections[g.section]) { sections[g.section] = []; order.push(g.section); } sections[g.section].push(g); });
+    order.forEach(function (s) { html += '<div class="em-aud-group"><span class="em-label">' + esc(s) + '</span>' + chipsFor(sections[s]) + '</div>'; });
+
+    // Options for the groups chosen here
+    var need = {};
+    c.groups.forEach(function (id) { var g = groupById(id); (g && g.refine || []).forEach(function (r) { need[r] = true; }); });
+    var rf = c.refine, refine = '';
     var need = {};
     c.groups.forEach(function (id) { var g = groupById(id); (g && g.refine || []).forEach(function (r) { need[r] = true; }); });
     var rf = c.refine, refine = '';
@@ -840,11 +1107,39 @@
       refine += '<label class="em-field"><span>Kind of professional</span><select data-em-refine="procat">' + selectOptions([['all', 'Every professional']].concat(Object.keys(cats).sort().map(function (x) { return [x, x[0].toUpperCase() + x.slice(1)]; })), rf.procat) + '</select></label>';
     }
     if (refine) html += '<div class="em-refine">' + refine + '</div>';
+    if (refine) html += '<div class="em-refine">' + refine + '</div>';
 
-    // Narrow down
+    if (c.fromCampaign) {
+      html += '<div class="em-from"><span class="em-label">From an earlier email</span><div class="em-from-row"><span>People who got <strong>' + esc(c.fromCampaign.subject) + '</strong></span>' +
+        '<select data-em-refine="subset" aria-label="Which of them">' + selectOptions(Object.keys(SUBSETS).filter(function (k) { return (k !== 'checked_in' && k !== 'not_checked_in') || c.fromCampaign.kind === 'ticket'; }).map(function (k) { return [k, SUBSETS[k][0].toUpperCase() + SUBSETS[k].slice(1)]; }), c.refine.subset) + '</select>' +
+        '<button type="button" class="em-x" data-em-clear-from aria-label="Remove">&times;</button></div></div>';
+    } else {
+      html += '<p class="em-hint">To email the people who got an earlier email (or only those who didn\'t open it), open it under Sent and choose "Email these people again".</p>';
+    }
+    return html;
+  }
+
+  // Everyone chosen so far, from every tab, with ways to narrow it down and check the list.
+  function chosenHtml() {
+    var c = state.c, list = candidates();
+    var chosen = list.filter(function (p) { return !c.excluded[p.key] && !leftOutWhy(p); });
+    var leftOut = list.filter(function (p) { return !!leftOutWhy(p); });
+    var html = '<section class="em-card em-chosen"><h3 class="em-total" aria-live="polite">' + (list.length ? plural(chosen.length, 'person', 'people') + ' will get it' : 'No one chosen yet') + '</h3>';
+
+    var pills = c.groups.map(function (id) {
+      var g = groupById(id); if (!g) return '';
+      var cyl = Object.keys(c.courseYears || {});
+      return '<span class="em-pill"><span>' + esc(g.panel === 'courses' ? courseShort(id.slice(7)) + (cyl.length ? ' · ' + cyl.join(', ') : '') : g.label) + '</span><button type="button" class="em-x" data-em-group="' + esc(id) + '" aria-label="Remove ' + esc(g.label) + '">&times;</button></span>';
+    });
+    if (c.fromCampaign) pills.push('<span class="em-pill"><span>Got "' + esc(clip(c.fromCampaign.subject, 40)) + '"</span><button type="button" class="em-x" data-em-clear-from aria-label="Remove">&times;</button></span>');
+    var named = Object.keys(c.manual).length + c.extras.length;
+    if (named) pills.push('<button type="button" class="em-pill em-pill-btn" data-em-audtab="people">' + plural(named, 'person', 'people') + ' added by name</button>');
+    pills = pills.filter(Boolean);
+    html += pills.length ? '<div class="em-named">' + pills.join('') + '</div>' : '<p class="sh-muted">Nothing chosen yet. Pick a group above, or add people by name.</p>';
+
     if (c.groups.length || c.fromCampaign) {
       var f = c.filters, nf = Object.keys(f.courses).length + Object.keys(f.years).length + (f.role !== 'any' ? 1 : 0);
-      html += '<details class="em-narrow"' + (nf ? ' open' : '') + '><summary>Narrow down' + (nf ? ' <span class="em-count">' + nf + '</span>' : '') + ' <small>only some courses, years or roles</small></summary><div class="em-narrow-body">' +
+      html += '<details class="em-narrow"' + (nf ? ' open' : '') + '><summary>Narrow it down' + (nf ? ' <span class="em-count">' + nf + '</span>' : '') + ' <small>only some courses, years or roles, across everything chosen</small></summary><div class="em-narrow-body">' +
         '<div class="em-aud-group"><span class="em-label">Only these courses</span><div class="em-chips em-chips-sm">' + state.courses.map(function (co) {
           var on = !!f.courses[co.slug];
           return '<button type="button" class="em-chip' + (on ? ' is-on' : '') + '" data-em-fcourse="' + esc(co.slug) + '" aria-pressed="' + on + '">' + esc(co.short_name || co.name) + '</button>';
@@ -859,45 +1154,29 @@
         (nf ? '<button type="button" class="link-button" data-em-fclear>Clear these</button>' : '') + '</div></details>';
     }
 
-    // Individuals
-    html += '<div class="em-add"><label class="em-label" for="em-search">Add a specific person</label><div class="em-add-row"><input type="search" id="em-search" placeholder="Search members, professionals, applicants by name or email…" value="' + esc(state.search) + '" autocomplete="off">' +
-      '<button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle aria-expanded="' + state.pasteOpen + '">Paste addresses</button></div>';
-    var q = lc(state.search);
-    if (q.length >= 2) {
-      var hits = allPeople().filter(function (p) { return !c.manual[p.key] && (lc(p.name).indexOf(q) !== -1 || p.key.indexOf(q) !== -1); }).slice(0, 8);
-      html += '<div class="em-hits">' + (hits.length ? hits.map(function (p) {
-        return '<div class="em-hit"><span class="em-hit-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + '</small></span><button type="button" class="btn btn-outline btn-sm" data-em-add="' + esc(p.key) + '">Add</button></div>';
-      }).join('') : '<p class="sh-muted">Nobody found. ' + (validEmail(state.search) ? '<button type="button" class="link-button" data-em-add-address>Add ' + esc(state.search.trim()) + ' as a new address</button>' : 'You can paste any email address with "Paste addresses".') + '</p>') + '</div>';
+    var unsubN = leftOut.filter(function (p) { return leftOutWhy(p) !== 'already has a ticket'; }).length, ticketN = leftOut.length - unsubN;
+    if (unsubN || c.essential) {
+      html += '<div class="em-leftout">' + (unsubN ? '<p class="em-note">' + plural(unsubN, 'person is', 'people are') + ' left out because they unsubscribed or their address bounced.</p>' : '') +
+        '<label class="sh-check em-essential"><input type="checkbox" data-em-essential' + (c.essential ? ' checked' : '') + '> <span>This is essential: about their account, membership, safety, or an event they are attending. It goes to people who unsubscribed from updates too, with no unsubscribe link. Never use it for news.</span></label></div>';
     }
-    if (state.pasteOpen) {
-      html += '<div class="em-paste"><label class="em-field"><span>Email addresses (one per line, or separated by commas). "Name &lt;email&gt;" works too.</span><textarea id="em-paste" rows="4" placeholder="ada.okoye@nhs.net&#10;Kwame Mensah <kwame@example.com>">' + esc(state.paste) + '</textarea></label>' +
-        '<div class="em-actions"><button type="button" class="btn btn-primary btn-sm" data-em-paste-add>Add them</button><button type="button" class="btn btn-outline btn-sm" data-em-paste-toggle>Close</button></div></div>';
-    }
-    html += '</div>';
+    if (ticketN) html += '<p class="em-note">' + plural(ticketN, 'person', 'people') + ' already ' + (ticketN === 1 ? 'has' : 'have') + ' a ticket for this event, so they are left out. <button type="button" class="link-button" data-em-second-ticket>' + (c.allowSecondTicket ? 'Don\'t send them another' : 'Send them another anyway') + '</button></p>';
 
-    // The list
-    var list = candidates();
-    var chosen = list.filter(function (p) { return !c.excluded[p.key] && !leftOutWhy(p); });
-    var leftOut = list.filter(function (p) { return !!leftOutWhy(p); });
-    html += '<div class="em-recipients"><div class="em-recipients-head"><strong class="em-total">' + (list.length ? plural(chosen.length, 'person', 'people') + ' will get it' : 'No one chosen yet') + '</strong>' +
-      (list.length ? '<span class="em-recipients-tools"><button type="button" class="link-button" data-em-all="1">Select all</button><button type="button" class="link-button" data-em-all="0">None</button><button type="button" class="link-button" data-em-export-list>Download list</button></span>' : '') + '</div>';
-    if (leftOut.length) {
-      var unsubN = leftOut.filter(function (p) { return leftOutWhy(p) !== 'already has a ticket'; }).length, ticketN = leftOut.length - unsubN;
-      html += '<p class="em-note">' + (unsubN ? plural(unsubN, 'person is', 'people are') + ' left out because they unsubscribed or their address bounced' + (c.kind === 'message' ? ' (tick "essential" below only for account, membership or safety messages).' : '.') : '') +
-        (ticketN ? ' ' + plural(ticketN, 'person', 'people') + ' already ' + (ticketN === 1 ? 'has' : 'have') + ' a ticket for this event. <button type="button" class="link-button" data-em-second-ticket>' + (c.allowSecondTicket ? 'Don\'t send them another' : 'Send them another anyway') + '</button>' : '') + '</p>';
-    }
     if (list.length) {
-      html += '<div class="em-recipient-list" data-keep-scroll="recipients">' + list.map(function (p) {
-        var why = leftOutWhy(p), on = !c.excluded[p.key] && !why;
-        var last = lastEmailed(p.key);
-        return '<label class="em-recipient' + (on ? '' : ' is-off') + '"><input type="checkbox" data-em-tick="' + esc(p.key) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + '>' +
-          '<span class="em-recipient-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + (why ? ' · <em>' + esc(why) + '</em>' : '') + '</small>' +
-          (last ? '<small class="em-last">Last emailed ' + esc(timeAgo(last.at)) + ': ' + esc(last.subject) + '</small>' : '') + '</span>' +
-          (c.manual[p.key] || p.extra ? '<button type="button" class="em-x" data-em-unadd="' + esc(p.key) + '" aria-label="Remove ' + esc(p.name || p.email) + '">&times;</button>' : '') + '</label>';
-      }).join('') + '</div>';
-    } else html += '<p class="sh-muted">Pick a group above, or add people by name.</p>';
-    html += '</div></section>';
-    return html;
+      html += '<details class="em-listbox"' + (state.listOpen ? ' open' : '') + '><summary data-em-list-toggle>See everyone on the list <small>untick anyone who shouldn\'t get it</small></summary>' +
+        '<div class="em-recipients-head"><span class="em-recipients-tools"><button type="button" class="link-button" data-em-all="1">Select all</button><button type="button" class="link-button" data-em-all="0">None</button><button type="button" class="link-button" data-em-export-list>Download list</button></span></div>';
+      if (state.listOpen) {
+        html += '<div class="em-recipient-list" data-keep-scroll="recipients">' + list.map(function (p) {
+          var why = leftOutWhy(p), on = !c.excluded[p.key] && !why;
+          var last = lastEmailed(p.key);
+          return '<label class="em-recipient' + (on ? '' : ' is-off') + '"><input type="checkbox" data-em-tick="' + esc(p.key) + '"' + (on ? ' checked' : '') + (why ? ' disabled' : '') + '>' +
+            '<span class="em-recipient-main"><strong>' + esc(p.name || p.email) + '</strong><small>' + esc(p.email) + (describePerson(p) ? ' · ' + esc(describePerson(p)) : '') + (why ? ' · <em>' + esc(why) + '</em>' : '') + '</small>' +
+            (last ? '<small class="em-last">Last emailed ' + esc(timeAgo(last.at)) + ': ' + esc(last.subject) + '</small>' : '') + '</span>' +
+            (c.manual[p.key] || p.extra ? '<button type="button" class="em-x" data-em-unadd="' + esc(p.key) + '" aria-label="Remove ' + esc(p.name || p.email) + '">&times;</button>' : '') + '</label>';
+        }).join('') + '</div>';
+      }
+      html += '</details>';
+    }
+    return html + '</section>';
   }
   // When each person was last emailed (from the Sent record, shown in the list so nobody gets three emails in a day).
   var lastIndex = null;
@@ -914,7 +1193,8 @@
   }
 
   function detailsHtml() {
-    var c = state.c, d = c.details, dp = c.dateParts, html = '<section class="em-card"><h3><span class="em-step">3</span> ' + (c.kind === 'ticket' ? 'Event details' : 'Meeting details') + '</h3>';
+    var c = state.c, d = c.details, dp = c.dateParts, html = '<section class="em-card"><h3>' + (c.kind === 'ticket' ? 'Event details' : 'Meeting details') + '</h3>' +
+      '<p class="em-hint">' + (c.kind === 'ticket' ? 'These go on everyone\'s ticket and in the calendar invitation. Fields marked * are needed.' : 'These go in the meeting box at the top of the email and in the calendar invitation. Fields marked * are needed.') + '</p>';
     if (c.kind === 'ticket') {
       if (state.siteEvents.length) {
         html += '<label class="em-field"><span>Which event?</span><select id="em-event-pick">' + selectOptions([['', 'Choose from the Events page, or type below']].concat(state.siteEvents.map(function (e) { return [e.slug, e.name + (e.date_text ? ' · ' + e.date_text : '')]; })), d.event_slug || '') + '</select></label>';
@@ -955,8 +1235,8 @@
   }
 
   function messageHtml() {
-    var c = state.c, step = c.kind === 'message' ? 3 : 4;
-    var tpl = '<option value="">Start from…</option><optgroup label="Built in">' + TEMPLATES.filter(function (t) { return t.kind === c.kind; }).map(function (t) {
+    var c = state.c;
+    var tpl = '<option value="">Change template…</option><optgroup label="Built in">' + TEMPLATES.filter(function (t) { return t.kind === c.kind; }).map(function (t) {
       return '<option value="b:' + t.id + '"' + (c.template === 'b:' + t.id ? ' selected' : '') + '>' + esc(t.name) + '</option>';
     }).join('') + '</optgroup>';
     var mine = (state.saved || []).filter(function (t) { return (t.kind || 'message') === c.kind; });
@@ -971,9 +1251,9 @@
     var fromOpts = FROM_NAMES.map(function (n) { return [n === 'LACMS' ? '' : n, n]; });
     var list = recipients();
 
-    var html = '<section class="em-card"><h3><span class="em-step">' + step + '</span> What do you want to say?</h3>' +
+    var html = '<div class="em-write-grid"><section class="em-card"><h3>Write your email</h3>' +
       '<div class="em-grid">' +
-      '<label class="em-field"><span>Start from a template</span><div class="em-tpl-row"><select id="em-template">' + tpl + '</select>' +
+      '<label class="em-field"><span>Template</span><div class="em-tpl-row"><select id="em-template">' + tpl + '</select>' +
       (c.template.indexOf('s:') === 0 ? '<button type="button" class="em-x" data-em-del-template title="Delete this saved template" aria-label="Delete this saved template">&times;</button>' : '') + '</div></label>' +
       '<label class="em-field"><span>From</span><select id="em-from">' + selectOptions(fromOpts, c.fromName || '') + '</select></label>' +
       '<label class="em-field em-span2"><span>Subject *</span><input type="text" id="em-subject" maxlength="150" value="' + esc(c.subject) + '" autocomplete="off"></label>' +
@@ -988,8 +1268,15 @@
       '<div class="em-tools"><span class="em-insert">Fill in: ' + tokens.map(function (t) { return '<button type="button" data-em-insert="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</span><span class="em-counter">' + c.body.length.toLocaleString('en-GB') + ' / 10,000</span></div>' +
       '<details class="em-help"><summary>Formatting help</summary><ul><li><code>**bold**</code>, <code>*italic*</code></li><li><code># Heading</code>, <code>## Smaller heading</code></li><li><code>- item</code> or <code>1. item</code> for lists</li><li><code>[words](https://link)</code> for a link, <code>[button: Book now](https://link)</code> on its own line for a gold button</li><li><code>&gt; text</code> for a highlighted note, <code>---</code> for a line</li>' +
       (c.kind !== 'message' ? '<li><code>{details}</code> on its own line places the ' + (c.kind === 'ticket' ? 'ticket' : 'meeting box') + '; otherwise it goes at the end.</li>' : '') + '</ul></details></div>' +
-      '<label class="sh-check em-essential"><input type="checkbox" data-em-essential' + (c.essential ? ' checked' : '') + '> <span>Essential: about their account, membership, safety, or an event they are attending. Sent even to people who unsubscribed from updates, and has no unsubscribe link. Don\'t use it for news.</span></label>' +
+      '<div class="em-actions"><button type="button" class="btn btn-outline btn-sm" data-em-save-template>Save as a template</button></div>' +
+      '<div class="em-save-tpl" id="em-save-row" hidden><input type="text" id="em-save-name" maxlength="80" placeholder="Template name" aria-label="Template name"><button type="button" class="btn btn-primary btn-sm" data-em-save-confirm>Save</button></div>' +
       '</section>';
+    html += previewHtml(false) + '</div>';
+    return html;
+  }
+  // The live preview (on the Write step) and, on the last step, with a test send.
+  function previewHtml(withTest) {
+    var c = state.c, list = recipients(), html = '';
 
     // Preview
     html += '<section class="em-card em-preview-card"><div class="em-preview-head"><h3>Preview</h3><div class="em-preview-tools">' +
@@ -998,19 +1285,42 @@
       '<div class="em-inbox"><span class="em-inbox-from">' + esc(c.fromName || 'LACMS') + '</span><span class="em-inbox-subj"><strong id="em-inbox-subject">' + esc(c.subject || '(no subject yet)') + '</strong> <span id="em-inbox-pre">' + esc(c.preheader) + '</span></span></div>' +
       '<div class="em-frame-wrap is-' + state.previewMode + '"><iframe id="em-frame" title="Email preview" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe><div class="em-frame-busy" id="em-frame-busy"' + (state.previewBusy ? '' : ' hidden') + '>Updating…</div></div>' +
       '<p class="em-hint" id="em-preview-note">' + (state.previewError ? esc(state.previewError) : 'Exactly as it will arrive, with ' + esc(greetName(samplePerson().name)) + '\'s details filled in. Links in the preview work.') + '</p>' +
-      '<div class="em-actions"><button type="button" class="btn btn-outline btn-sm" data-em-test-toggle aria-expanded="' + state.testOpen + '">Send me a test</button><button type="button" class="btn btn-outline btn-sm" data-em-save-template>Save as template</button></div>';
-    if (state.testOpen) {
-      html += '<div class="em-test"><p class="em-hint">Goes to ' + esc(state.me.email || 'you') + '. Add up to two more addresses to check on other phones or apps (optional).</p><div class="em-add-row"><input type="text" id="em-test-to" value="' + esc(state.testTo) + '" placeholder="another@address.com, third@address.com" aria-label="Extra test addresses">' +
+      '';
+    if (withTest) {
+      html += '<div class="em-test"><h4>Send yourself a test first</h4><p class="em-hint">Goes to ' + esc(state.me.email || 'you') + ', marked [Test]. Add up to two more addresses to check on other phones or apps (optional).</p><div class="em-add-row"><input type="text" id="em-test-to" value="' + esc(state.testTo) + '" placeholder="another@address.com, third@address.com" aria-label="Extra test addresses">' +
         '<button type="button" class="btn btn-primary btn-sm" data-em-test' + (state.testBusy ? ' disabled' : '') + '>' + (state.testBusy ? 'Sending…' : 'Send test') + '</button></div>' + (state.testResult ? '<p class="em-note">' + esc(state.testResult) + '</p>' : '') + '</div>';
     }
-    html += '<div class="em-save-tpl" id="em-save-row" hidden><input type="text" id="em-save-name" maxlength="80" placeholder="Template name" aria-label="Template name"><button type="button" class="btn btn-primary btn-sm" data-em-save-confirm>Save</button></div></section>';
+    html += '</section>';
     return html;
   }
 
+  function reviewHtml() {
+    var c = state.c, list = recipients(), d = buildDetails();
+    function row(label, val, step) {
+      return '<div class="em-rv-row"><dt>' + label + '</dt><dd>' + val + '</dd>' + (step ? '<dd class="em-rv-edit"><button type="button" class="link-button" data-em-step="' + step + '" aria-label="Change ' + esc(label.toLowerCase()) + '">Change</button></dd>' : '<dd class="em-rv-edit"></dd>') + '</div>';
+    }
+    var who = '<strong>' + plural(list.length, 'person', 'people') + '</strong>' + (audienceLabel() ? '<br><small>' + esc(audienceLabel()) + '</small>' : '') +
+      (list.length && list.length <= 6 ? '<br><small>' + list.map(function (p) { return esc(p.name || p.email); }).join(', ') + '</small>' : '');
+    var html = '<section class="em-card"><h3>Check and send</h3><p class="em-hint">Everything in one place. Change anything, look at the preview, send yourself a test, then send it now or later.</p><dl class="em-review">' +
+      row('Type', kindIcon(c.kind) + ' ' + esc(KINDS[c.kind].label), 'type') +
+      row('To', who, 'audience');
+    if (c.kind !== 'message') {
+      var where = c.kind === 'ticket' ? [d.venue, d.address].filter(Boolean).join(', ') : (d.platform || '');
+      var extra = c.kind === 'ticket' ? [d.ticket_type, d.admits > 1 ? 'admits ' + d.admits : '', d.dress_code].filter(Boolean).join(' · ') : (d.passcode ? 'Passcode ' + d.passcode : '');
+      html += row(c.kind === 'ticket' ? 'Event' : 'Meeting', '<strong>' + esc(d.title || '') + '</strong><br><small>' + esc(prettyWhen(d)) + (where ? ' · ' + esc(where) : '') + '</small>' + (extra ? '<br><small>' + esc(extra) + '</small>' : '') +
+        (d.calendar !== false ? '<br><small>With a calendar invitation' + (d.calendar_uid ? (d.cancelled ? ' that cancels the earlier one' : ' that updates the earlier one') : '') + '</small>' : ''), 'details');
+    }
+    html += row('From', esc(c.fromName || 'LACMS'), 'write') +
+      row('Subject', esc(c.subject) + (c.preheader ? '<br><small>' + esc(c.preheader) + '</small>' : ''), 'write') +
+      row('Unsubscribes', '<label class="sh-check em-essential"><input type="checkbox" data-em-essential' + (c.essential ? ' checked' : '') + '> <span>' + (c.essential ? 'Essential: goes to people who unsubscribed too, with no unsubscribe link.' : 'Respected: people who unsubscribed are left out, and the email has an unsubscribe link. Tick only for account, membership, safety or an event they are attending.') + '</span></label>', null) +
+      '</dl></section>';
+    html += '<div class="em-review-grid">' + previewHtml(true) + sendHtml() + '</div>';
+    return html;
+  }
   function sendHtml() {
-    var c = state.c, step = c.kind === 'message' ? 4 : 5, pr = problems();
+    var c = state.c, pr = problems();
     var min = londonParts(new Date(Date.now() + 5 * 60000).toISOString());
-    var html = '<section class="em-card em-send"><h3><span class="em-step">' + step + '</span> Send</h3>' +
+    var html = '<section class="em-card em-send"><h3>When should it go?</h3>' +
       '<div class="em-seg em-when" role="radiogroup" aria-label="When"><button type="button" role="radio" data-em-when="now" aria-checked="' + (c.when === 'now') + '" class="' + (c.when === 'now' ? 'is-on' : '') + '">Send now</button><button type="button" role="radio" data-em-when="later" aria-checked="' + (c.when === 'later') + '" class="' + (c.when === 'later' ? 'is-on' : '') + '">Send later</button></div>';
     if (c.when === 'later') {
       var sp = londonParts(c.sendAt);
@@ -1205,6 +1515,7 @@
   }
   function requestPreview() {
     if (state.tab !== 'compose' || state.progress || !state.loaded || state.setupNeeded) return;
+    if (curStep() !== 'write' && curStep() !== 'review') return;
     var seq = ++previewSeq, c = state.c;
     if (!c.body.trim() && !c.subject.trim()) { state.previewHtml = ''; state.previewError = ''; paintPreview(); return; }
     state.previewBusy = true; var busy = document.getElementById('em-frame-busy'); if (busy) busy.hidden = false;
@@ -1236,8 +1547,8 @@
     var cnt = root.querySelector('.em-counter'); if (cnt) cnt.textContent = c.body.length.toLocaleString('en-GB') + ' / 10,000';
     var s = document.getElementById('em-inbox-subject'); if (s) s.textContent = c.subject || '(no subject yet)';
     var pre = document.getElementById('em-inbox-pre'); if (pre) pre.textContent = c.preheader;
-    var send = root.querySelector('.em-send');
-    if (send) { var tmp = document.createElement('div'); tmp.innerHTML = sendHtml(); var fresh = tmp.firstChild; if (fresh) send.parentNode.replaceChild(fresh, send); }
+    if (root.querySelector('.em-send')) swapHtml('.em-send', sendHtml());
+    refreshChrome();
     saveLocalSoon();
     schedulePreview();
   }
@@ -1322,6 +1633,7 @@
     state.c = freshCompose(kind);
     lsDel(DRAFT_KEY);
     state.previewHtml = ''; state.previewAs = ''; lastIndex = null;
+    state.audTab = ''; state.listOpen = false; state.suggestNote = ''; state.search = ''; state.testResult = '';
   }
   // Keep calling the function until everyone is done; it works through the list on the server.
   function runSend(id) {
@@ -1386,7 +1698,8 @@
     var sp = londonParts(c.details.starts_at), ep = londonParts(c.details.ends_at);
     c.dateParts = { date: c.details.all_day ? String(c.details.starts_at || '').slice(0, 10) : sp.date, start: c.details.all_day ? '' : sp.time, end: c.details.all_day ? '' : ep.time, allDay: !!c.details.all_day };
     if (camp.status === 'scheduled' && !opts.copy) { c.when = 'later'; c.sendAt = camp.send_at; }
-    state.c = c;
+    c.step = 'review'; c.reached = 'review';
+    state.c = c; state.audTab = ''; state.listOpen = false; state.suggestNote = '';
     if (opts.keepAudience !== false) applyAudience(camp.audience || {});
     state.tab = 'compose'; state.previewHtml = ''; state.previewAs = ''; state.confirm = null; state.progress = null;
     saveLocalDraft();
@@ -1402,6 +1715,7 @@
         state.c.refine.subset = 'received';
         state.c.subject = 'Re: ' + camp.subject;
         state.c.body = 'Hi {first_name},\n\n[your message]\n\nThe LACMS Committee';
+        state.c.step = 'write'; state.c.reached = 'review'; state.audTab = ''; state.suggestNote = '';
       } else {
         loadIntoCompose(camp, { copy: true, keepAudience: false });
         state.c.fromCampaign = { id: camp.id, subject: camp.subject, kind: camp.kind };
@@ -1417,6 +1731,7 @@
           state.c.subject = 'Updated: ' + ((camp.details && camp.details.title) || camp.subject);
           state.c.body = 'Hi {first_name},\n\nThe details for **{event}** have changed. The new details are below, and your calendar will update if you added it.\n\n{details}\n\nThe LACMS Committee';
         }
+        state.c.step = mode === 'cancel' ? 'write' : 'details';
       }
       state.tab = 'compose'; state.previewHtml = '';
       saveLocalDraft(); render(); schedulePreview();
@@ -1529,6 +1844,22 @@
     var el, t = e.target;
     if ((el = t.closest('[data-em-tab]'))) { state.tab = el.getAttribute('data-em-tab'); state.flash = ''; if (state.tab === 'compose' && state.progress && state.progress.done) state.progress = null; render(); if (state.tab === 'compose') schedulePreview(); return; }
     if (t.closest('[data-em-flash-close]')) { state.flash = ''; render(); return; }
+    // The steps
+    if ((el = t.closest('[data-em-step]'))) { if (!el.disabled) goStep(el.getAttribute('data-em-step')); return; }
+    if (t.closest('[data-em-next]')) {
+      var st = stepList(), si = st.indexOf(curStep());
+      if (!stepBlockers(curStep()).length && st[si + 1]) goStep(st[si + 1]);
+      return;
+    }
+    if ((el = t.closest('[data-em-pick-template]'))) {
+      var pv = el.getAttribute('data-em-pick-template');
+      applyTemplate(pv);
+      if (state.c.template !== pv) { render(); return; }   // they chose to keep what they had written
+      suggestAudience(pv);
+      goStep('audience'); return;
+    }
+    if ((el = t.closest('[data-em-audtab]'))) { state.audTab = el.getAttribute('data-em-audtab'); state.search = ''; render(); if (state.audTab === 'people') { var sf = document.getElementById('em-search'); if (sf) sf.focus(); } return; }
+    if (t.closest('[data-em-list-toggle]')) { e.preventDefault(); state.listOpen = !state.listOpen; render(); return; }
     if ((el = t.closest('[data-em-kind]'))) {
       var k = el.getAttribute('data-em-kind'); if (k === state.c.kind) return;
       var keepBody = state.c.body.trim() && !/^b:/.test(state.c.template);
@@ -1539,9 +1870,10 @@
     if ((el = t.closest('[data-em-group]'))) {
       var gid = el.getAttribute('data-em-group'), i = state.c.groups.indexOf(gid);
       if (i === -1) state.c.groups.push(gid); else state.c.groups.splice(i, 1);
-      state.c.excluded = {}; saveLocalDraft(); render(); schedulePreview(); return;
+      state.c.excluded = {}; state.suggestNote = ''; saveLocalDraft(); render(); schedulePreview(); return;
     }
     if ((el = t.closest('[data-em-fcourse]'))) { var cs = el.getAttribute('data-em-fcourse'), fc = state.c.filters.courses; if (fc[cs]) delete fc[cs]; else fc[cs] = true; saveLocalDraft(); render(); schedulePreview(); return; }
+    if ((el = t.closest('[data-em-cyear]'))) { var cyv = el.getAttribute('data-em-cyear'), cyo = state.c.courseYears; if (cyo[cyv]) delete cyo[cyv]; else cyo[cyv] = true; state.c.excluded = {}; saveLocalDraft(); render(); schedulePreview(); return; }
     if ((el = t.closest('[data-em-fyear]'))) { var ys = el.getAttribute('data-em-fyear'), fy = state.c.filters.years; if (fy[ys]) delete fy[ys]; else fy[ys] = true; saveLocalDraft(); render(); schedulePreview(); return; }
     if ((el = t.closest('[data-em-frole]'))) { state.c.filters.role = el.getAttribute('data-em-frole'); saveLocalDraft(); render(); schedulePreview(); return; }
     if (t.closest('[data-em-fclear]')) { state.c.filters = { courses: {}, years: {}, role: 'any' }; saveLocalDraft(); render(); schedulePreview(); return; }
@@ -1587,7 +1919,6 @@
     }
     if ((el = t.closest('[data-em-fmt]'))) { applyFormat(el.getAttribute('data-em-fmt')); return; }
     if ((el = t.closest('[data-em-pmode]'))) { state.previewMode = el.getAttribute('data-em-pmode'); render(); return; }
-    if (t.closest('[data-em-test-toggle]')) { state.testOpen = !state.testOpen; state.testResult = ''; render(); return; }
     if (t.closest('[data-em-test]')) { sendTest(); return; }
     if (t.closest('[data-em-save-template]')) { var row = document.getElementById('em-save-row'); if (row) { row.hidden = false; var inp = document.getElementById('em-save-name'); if (inp) inp.focus(); } return; }
     if (t.closest('[data-em-save-confirm]')) {
@@ -1823,6 +2154,7 @@
         if (groupById(groupId)) state.c.groups = [groupId];
         if (opts && opts.event) state.c.refine.event = opts.event;
         if (opts && opts.template) applyTemplate('b:' + opts.template);
+        state.c.step = 'audience'; state.c.reached = 'audience'; state.audTab = ''; state.suggestNote = '';
         state.tab = 'compose'; state.progress = null;
         render(); schedulePreview();
       }
