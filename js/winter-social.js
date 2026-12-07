@@ -14,7 +14,7 @@
   var MAPS = 'https://www.google.com/maps/search/?api=1&query=Ross+Lucas+Medical+Sciences+Building+University+of+Lincoln';
   // Used until the database answers (and if it never does), so the page still says the right thing.
   var DEFAULTS = {
-    hunt_opens_at: '2026-12-08T09:00:00Z', hunt_closes_at: '2026-12-08T21:00:00Z', hunt_paused: false,
+    hunt_opens_at: '2026-12-08T12:00:00Z', hunt_closes_at: '2026-12-08T21:00:00Z', hunt_paused: false,
     event_starts_at: '2026-12-09T18:30:00Z', event_ends_at: '2026-12-09T21:30:00Z', feedback_opens_at: '2026-12-09T20:30:00Z',
     phase: null, announcement: null, public_race: true, photo_required: true, hint_wait: 4
   };

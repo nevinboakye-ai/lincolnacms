@@ -81,13 +81,12 @@
     var s = WS.settings();
     return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Six stops. Six scrolls. <span class="ws-script">One prize.</span></h2></div></div>' +
       '<ol class="ws-steps">' +
-      step('Find a hunt poster', 'They&rsquo;re up around campus on ' + esc(FX.weekday(s.hunt_opens_at)) + '. Scan the code to land here.', 0) +
-      step('Sign up in seconds', 'Your name, course, year and uni email. Follow <b>@lincolnacms</b> and like the Winter Social post to be eligible.', 1) +
-      step('Open your scroll', 'Santa reads you a riddle. Work out where on campus it points.', 2) +
-      step('Scan the strip, snap a photo', 'Each stop has a strip with a QR code. Scan it, take a selfie (or a photo of the spot), and your next scroll unrolls.', 3) +
-      step('Find the gift card', 'The last scroll leads to the exact spot. First one there wins the &pound;25 gift card.', 4) +
+      step('Scan a hunt poster', 'Posters go up around campus at ' + esc(FX.time(s.hunt_opens_at)) + ' on ' + esc(FX.weekday(s.hunt_opens_at)) + '.', 0) +
+      step('Sign up', 'Follow <b>@lincolnacms</b> and like the Winter Social post to be eligible.', 1) +
+      step('Solve the riddle', 'Santa reads it out. Head to the spot and scan the strip there.', 2) +
+      step('First to the end wins', 'Six stops in order. The last one hides the &pound;25 gift card.', 3) +
       '</ol>' +
-      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry per person, using your University of Lincoln email. Stops must be found in order. Leave every strip where you found it for the next hunter. Stuck for a few minutes? Santa will give you a hint.</p></div></div>' +
+      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry each, with your uni email. Leave every strip where you found it. Stuck? Santa sends a hint.</p></div></div>' +
       (ph === 'promo' ? '<div class="ws-card ws-rv"><div class="ws-help"><i>⏰</i><p><b>Starts ' + esc(FX.day(s.hunt_opens_at)) + ' at ' + esc(FX.time(s.hunt_opens_at)) + '.</b> Come back to this page then, or scan any hunt poster.</p></div></div>' : '') +
       '</section>';
   }

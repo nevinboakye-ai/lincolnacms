@@ -18,11 +18,13 @@
     return a;
   }
   // Fetch + decrypt one recording -> { url, lines: [[start, end], ...], dur }
+  // Bump VOICE_V whenever the recordings are re-made, so phones don't keep playing a cached old file.
+  var VOICE_V = '2';
   function loadVoice(audio) {
     if (!audio || !audio.file || !audio.key || !window.crypto || !crypto.subtle) return Promise.reject(new Error('no voice'));
     var ck = audio.file + '#' + audio.key;
     if (cache[ck]) return cache[ck];
-    cache[ck] = fetch(audio.file, { cache: 'force-cache' }).then(function (r) { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); })
+    cache[ck] = fetch(audio.file + (audio.file.indexOf('?') < 0 ? '?v=' + VOICE_V : ''), { cache: 'force-cache' }).then(function (r) { if (!r.ok) throw new Error('fetch'); return r.arrayBuffer(); })
       .then(function (buf) {
         var bytes = new Uint8Array(buf);
         return crypto.subtle.importKey('raw', b64u(audio.key), { name: 'AES-GCM' }, false, ['decrypt']).then(function (k) {
