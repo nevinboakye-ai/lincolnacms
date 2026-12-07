@@ -53,6 +53,8 @@
       var saved = null;
       try { saved = localStorage.getItem(THEME_KEY); } catch (err) { /* ignore */ }
       if (saved === 'light' || saved === 'dark') return;
+      // The festive theme keeps the dark red look while it's on (js/christmas.js).
+      if (document.documentElement.classList.contains('xmas')) return;
       document.documentElement.setAttribute('data-theme', e.matches ? 'light' : 'dark');
       applyThemeLabel();
     };
