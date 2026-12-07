@@ -853,9 +853,3 @@
 .ws-demo-loop li i { display: block; font-style: normal; font-size: 1.4rem; margin-bottom: 4px; }
 .ws-demo-loop li:not(:last-child)::after { content: '\2192'; position: absolute; right: -8px; top: 50%; transform: translateY(-50%); font-size: .8rem; opacity: .5; }
 
-/* Compact LACMS Wrapped (home) */
-.ws-wrapped-mini { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 20px; color: #fff; text-decoration: none; background: linear-gradient(135deg, #5a3fb8, #2c1a6e); box-shadow: 0 10px 24px rgba(20, 8, 60, .35); }
-.ws-wrapped-mini .wi { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(255, 255, 255, .14); font-size: 1.3rem; }
-.ws-wrapped-mini .wt { flex: 1; min-width: 0; } .ws-wrapped-mini b { display: block; font-size: 1rem; } .ws-wrapped-mini small { display: block; font-size: .8rem; opacity: .8; margin-top: 2px; }
-.ws-wrapped-mini .wa svg { width: 18px; height: 18px; } .ws-wrapped-mini .wb { flex: none; padding: 4px 10px; border-radius: 20px; background: rgba(255, 255, 255, .16); font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.ws-wrapped-mini.is-soon { cursor: default; }
