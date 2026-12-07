@@ -27,70 +27,9 @@ html.xmas {
   --xmas-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html.xmas:not([data-theme="light"]) {
-  --color-bg: #140405;
-  --color-bg-alt: #1b0507;
-  --color-surface: #250a0c;
-  --color-surface-raised: #301013;
-  --color-border: rgba(255, 228, 204, 0.13);
-  --color-border-strong: rgba(255, 228, 204, 0.27);
-
-  --color-text: #fbf3e6;
-  --color-text-muted: #dcc7b8;
-  --color-text-faint: #a98e82;
-
-  --color-gold: #e2b84a;
-  --color-gold-light: #f0d488;
-  --color-focus: #f0d488;
-
-  --accent-red: #ff8f93;
-
-  --header-bg: rgba(20, 4, 5, 0.82);
-  --header-bg-scrolled: rgba(20, 4, 5, 0.94);
-  color-scheme: dark;
-}
-
-/* ---------- Tokens: light (a warm, snowy cream with red trim) ---------- */
-html.xmas[data-theme="light"] {
-  --color-bg: #fcf6ef;
-  --color-bg-alt: #f7ebe0;
-  --color-surface: #ffffff;
-  --color-surface-raised: #fdf3ea;
-  --color-border: rgba(110, 18, 24, 0.13);
-  --color-border-strong: rgba(110, 18, 24, 0.24);
-  --color-text: #2a0d0f;
-  --color-text-muted: #5e4040;
-  --color-text-faint: #8a6d6a;
-  --header-bg: rgba(255, 250, 245, 0.84);
-  --header-bg-scrolled: rgba(255, 250, 245, 0.95);
-}
-
-/* ---------- Page atmosphere: a fixed glow behind everything ---------- */
-html.xmas body { background: var(--color-bg); }
-html.xmas body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(70% 45% at 50% -8%, rgba(193, 39, 45, 0.36), transparent 70%),
-    radial-gradient(45% 35% at 100% 45%, rgba(30, 122, 70, 0.12), transparent 70%),
-    radial-gradient(50% 40% at 0% 75%, rgba(30, 122, 70, 0.14), transparent 70%);
-}
-html.xmas[data-theme="light"] body::before {
-  background:
-    radial-gradient(70% 40% at 50% -8%, rgba(193, 39, 45, 0.12), transparent 70%),
-    radial-gradient(45% 35% at 100% 40%, rgba(212, 166, 43, 0.1), transparent 70%),
-    radial-gradient(50% 40% at 0% 75%, rgba(30, 122, 70, 0.07), transparent 70%);
-}
-
-/* Muted bands get a faint candlelit wash instead of a flat block. */
-html.xmas:not([data-theme="light"]) .section--muted {
-  background:
-    radial-gradient(60% 80% at 50% 0%, rgba(193, 39, 45, 0.16), transparent 70%),
-    var(--color-bg-alt);
-}
+/* Page backgrounds, surfaces, text and header keep the site's original
+   black (and original cream in light mode). The festive feel comes from the
+   decorations, the red welcome screen and the festive membership card. */
 
 /* Photo scrims (home hero, programme cards) are left as they were: the photos look best untinted. */
 
@@ -338,11 +277,6 @@ html.xmas .btn-primary.btn-glow { box-shadow: 0 4px 22px -4px rgba(212, 166, 43,
 
 /* The CTA band becomes a wrapped present: a gold ribbon runs through it. */
 html.xmas .cta-band { position: relative; overflow: hidden; }
-html.xmas:not([data-theme="light"]) .cta-band {
-  background:
-    radial-gradient(60% 90% at 50% 0%, rgba(193, 39, 45, 0.35), transparent 70%),
-    linear-gradient(160deg, var(--color-surface), var(--color-bg));
-}
 html.xmas .cta-band::before {
   content: '';
   position: absolute;
