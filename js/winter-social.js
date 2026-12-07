@@ -285,14 +285,14 @@
       '<div style="margin-top:22px"><a class="ws-btn ws-btn--ghost ws-btn--block" href="#give" data-go="give">' + ICON.heart + 'Meet our two charities</a></div></section>';
 
     // LACMS Wrapped
-    h += '<section class="ws-sec ws-rv">' + wrappedCard() + '</section>';
+    h += '<section class="ws-sec ws-rv">' + wrappedMini() + '</section>';
 
     h += '<p class="ws-foot">Lincoln African Caribbean Medical Society &middot; <a href="index.html">lincolnacms.uk</a><br>Questions? <a href="mailto:acms@lincolnsu.com">acms@lincolnsu.com</a></p>';
     return h;
   }
   function dayNum(iso) { var d = new Date(iso); try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: '2-digit' }).format(d); } catch (e) { return String(d.getDate()); } }
   function heroCta(ph, claimed) {
-    if (ph === 'promo') return '<a class="ws-btn ws-btn--gold ws-btn--block ws-shine" href="#hunt" data-go="hunt">How the treasure hunt works' + ICON.arrow + '</a><button type="button" class="ws-btn ws-btn--ghost ws-btn--block" data-ics>' + ICON.cal + 'Add the social to my calendar</button>';
+    if (ph === 'promo') return '<button type="button" class="ws-btn ws-btn--gold ws-btn--block ws-shine" data-practice>🎮 Try a practice round' + ICON.arrow + '</button><a class="ws-btn ws-btn--ghost ws-btn--block" href="#hunt" data-go="hunt">How the treasure hunt works</a>';
     if (ph === 'hunt') {
       if (WS.S && WS.S.me) return '<a class="ws-btn ws-btn--gold ws-btn--block ws-shine" href="#hunt" data-go="hunt">' + (WS.S.me.finished_at ? 'See my finish &amp; the race' : 'Continue my hunt') + ICON.arrow + '</a>';
       return claimed ? '<a class="ws-btn ws-btn--ghost ws-btn--block" href="#hunt" data-go="hunt">See the final race</a><button type="button" class="ws-btn ws-btn--gold ws-btn--block" data-ics>' + ICON.cal + 'Add the social to my calendar</button>'
@@ -346,6 +346,12 @@
       (compact ? '' : '<div class="ws-wrapped-chips">' + chips + '</div>') +
       '<span class="ws-btn ws-btn--light ws-btn--sm" style="margin-top:' + (compact ? '14px' : '0') + '">' + (open ? 'Have your say' : 'Open Wrapped') + ICON.arrow + '</span>' +
       (c && c.ballots ? '<p class="ws-small" style="margin-top:10px;color:rgba(255,255,255,.7)">' + c.ballots + ' people have voted so far</p>' : '') + '</a>';
+  }
+  // A one-line Wrapped card for the home page
+  function wrappedMini() {
+    var soon = WS.wedSoon(), c = wrapped && wrapped.campaign, open = !c || c.open;
+    var sub = soon ? 'Coming soon: voting opens Wednesday 9th' : open ? 'Vote for the semester&rsquo;s best' : (c && c.show_results ? 'The results are out' : 'Voting has closed');
+    return (soon ? '<div' : '<a href="wrapped.html"') + ' class="ws-wrapped-mini' + (soon ? ' is-soon' : '') + '"><span class="wi" aria-hidden="true">📊</span><span class="wt"><b>LACMS Wrapped</b><small>' + sub + '</small></span>' + (soon ? '<span class="wb">Soon</span></div>' : '<span class="wa" aria-hidden="true">' + ICON.arrow + '</span></a>');
   }
   WS.wrappedCard = wrappedCard;
 

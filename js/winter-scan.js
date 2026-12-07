@@ -33,16 +33,22 @@
   }
   function device() { var ua = navigator.userAgent || ''; return /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Android/i.test(ua) ? 'android' : /Mobi/i.test(ua) ? 'other' : 'desktop'; }
 
-  WS.scan = function () {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { noCamera('This browser can&rsquo;t open the camera here. Scan the strip with your phone&rsquo;s own camera app instead: it brings you straight back.'); return; }
+  // WS.scan() opens the real camera. WS.scan({ demo: true, onFound: fn }) plays the practice round: no camera,
+  // a pretend strip slides into the frame, and the same "found it" moment plays.
+  WS.scan = function (opts) {
+    opts = opts && !opts.target ? opts : {};
+    var demo = !!opts.demo;
+    if (!demo && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)) { noCamera('This browser can&rsquo;t open the camera here. Scan the strip with your phone&rsquo;s own camera app instead: it brings you straight back.'); return; }
+
     FX.unlockAudio();
     var el = document.createElement('div');
     el.className = 'ws-scan'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Scan the QR code');
     el.innerHTML = '<video class="ws-scan-video" playsinline muted autoplay></video>' +
+      (demo ? '<div class="ws-scan-demo" aria-hidden="true"><div class="ws-demo-strip"><div class="l"><small>The LACMS Winter</small><b>Treasure Hunt</b><span>Practice</span></div><div class="q"><i></i></div></div></div>' : '') +
       '<div class="ws-scan-shade" aria-hidden="true"></div>' +
       '<div class="ws-scan-frame" aria-hidden="true"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><i class="line"></i><i class="glow"></i></div>' +
-      '<div class="ws-scan-top"><button type="button" class="ws-scan-x" data-x aria-label="Close the scanner">&times;</button><span>Scan the strip</span><button type="button" class="ws-scan-torch" data-torch hidden aria-label="Torch">🔦</button></div>' +
-      '<div class="ws-scan-msg" data-msg><b>Point at the QR code on the strip</b><small>Hold steady, it finds it by itself</small></div>' +
+      '<div class="ws-scan-top"><button type="button" class="ws-scan-x" data-x aria-label="Close the scanner">&times;</button><span>' + (demo ? 'Practice scan' : 'Scan the strip') + '</span><button type="button" class="ws-scan-torch" data-torch hidden aria-label="Torch">🔦</button></div>' +
+      '<div class="ws-scan-msg" data-msg><b>' + (demo ? 'This is your camera in the real hunt' : 'Point at the QR code on the strip') + '</b><small>' + (demo ? 'Point it at the strip and it finds the code by itself' : 'Hold steady, it finds it by itself') + '</small></div>' +
       '<div class="ws-scan-found" aria-hidden="true"><div class="ring"></div><div class="ring r2"></div><div class="tick">✓</div><div class="spark">' + new Array(13).join('<i></i>') + '</div><b>Found it!</b></div>' +
       '<canvas hidden></canvas>';
     document.body.appendChild(el);
@@ -76,6 +82,11 @@
       if (f.indexOf('qr_code') !== -1) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
     }).catch(function () { /* fall back */ }) : Promise.resolve()).then(function () { if (!detector) return loadJsQR(); });
 
+    if (demo) {
+      window.setTimeout(function () { if (!stopped) el.classList.add('is-live', 'is-demo'); }, 350);
+      window.setTimeout(function () { if (!stopped) found(null); }, 2600);
+      return;
+    }
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
       if (stopped) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = s; track = s.getVideoTracks()[0];
@@ -133,10 +144,10 @@
     function found(secret) {
       el.classList.add('is-found');
       FX.chime('magic'); FX.buzz([15, 40, 15, 40, 60]);
-      try { video.pause(); } catch (e) { /* ignore */ }
+      try { if (!demo) video.pause(); } catch (e) { /* ignore */ }
       window.setTimeout(function () {
         stopped = false; close();
-        window.setTimeout(function () { if (WS.hunt && WS.hunt.checkpoint) WS.hunt.checkpoint(secret); }, 250);
+        window.setTimeout(function () { if (demo) { if (opts.onFound) opts.onFound(); } else if (WS.hunt && WS.hunt.checkpoint) WS.hunt.checkpoint(secret); }, 250);
       }, 1350);
     }
   };
