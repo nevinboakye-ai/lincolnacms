@@ -60,6 +60,7 @@
     } else {
       out += '<p class="ws-p" style="color:#fff">The hunt has closed. Thank you to everyone who took part!</p>';
     }
+    if (!m) out += '<button type="button" class="ws-btn ws-btn--ghost ws-btn--block" style="margin-top:12px;color:#fff;border-color:rgba(255,255,255,.35)" data-practice>🎮 Try a practice round</button>';
     out += '</div>';
     out += WS.setupNote();
 
