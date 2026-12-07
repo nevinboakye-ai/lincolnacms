@@ -38,6 +38,7 @@
   function ms(iso) { return Date.parse(iso); }
   WS.phase = function () {
     var s = st();
+    var pv = WS.preview && WS.preview(); if (pv) return pv;
     if (s.phase) return s.phase;
     var n = FX.now();
     if (n < ms(s.hunt_opens_at)) return 'promo';
@@ -701,7 +702,7 @@
   renderAll();
   WS.go(startTab, { keepScroll: true });
   var wp = welcome();
-  WS.load().then(function () { schedule(); wp.then(function () { if (WS.views.hunt && WS.views.hunt.afterWelcome) WS.views.hunt.afterWelcome(); }); });
+  WS.load().then(function () { schedule(); wp.then(function () { if (WS.views.hunt && WS.views.hunt.afterWelcome) WS.views.hunt.afterWelcome(); if (WS.afterStart) WS.afterStart(); }); });
   requestAnimationFrame(placeInd);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeInd);
 })();
