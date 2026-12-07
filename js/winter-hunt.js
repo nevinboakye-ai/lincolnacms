@@ -1,0 +1,362 @@
+/* LACMS Winter Treasure Hunt (the Hunt tab of winter-social.html)
+   Start at a poster -> sign up -> the first scroll. At each stop, scanning the printed QR strip brings people back here with
+   ?cp=<that stop's secret>; they take a photo, and the next scroll opens. The sixth stop is where the gift card is hidden.
+   The clues and secrets only ever come from the database (ws_state / ws_hunt_* in migration 140), never from this file. */
+(function () {
+  'use strict';
+  var FX = window.WSFX, WS = window.WS;
+  if (!WS) return;
+  var esc = FX.esc;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var host = document.getElementById('view-hunt');
+  var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+  var COURSES = ['Medicine', 'Pharmacy', 'Nursing', 'Biomedical Science', 'Biology / Life Sciences', 'Psychology', 'Sport & Exercise Science', 'Paramedic Science', 'Other healthcare course', 'Another course'];
+  var YEARS = ['Foundation year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Postgraduate', 'Staff'];
+  var STOP_ICONS = ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🎁'];
+  var sig = '';
+
+  var SCROLL_ART = '<svg class="ws-scroll-art" viewBox="0 0 140 110" aria-hidden="true"><defs><linearGradient id="wsP" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f8ecd0"/><stop offset="1" stop-color="#e2c68d"/></linearGradient><linearGradient id="wsR" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9a6a35"/><stop offset="1" stop-color="#3a1f0b"/></linearGradient></defs>' +
+    '<rect x="26" y="18" width="88" height="74" rx="4" fill="url(#wsP)"/><g stroke="#b08a52" stroke-width="2" stroke-linecap="round" opacity=".7"><line x1="40" y1="38" x2="100" y2="38"/><line x1="40" y1="48" x2="92" y2="48"/><line x1="40" y1="58" x2="98" y2="58"/><line x1="40" y1="68" x2="80" y2="68"/></g>' +
+    '<rect x="16" y="8" width="108" height="14" rx="7" fill="url(#wsR)"/><rect x="16" y="88" width="108" height="14" rx="7" fill="url(#wsR)"/><circle cx="14" cy="15" r="6" fill="#e8c767"/><circle cx="126" cy="15" r="6" fill="#e8c767"/><circle cx="14" cy="95" r="6" fill="#e8c767"/><circle cx="126" cy="95" r="6" fill="#e8c767"/>' +
+    '<circle cx="98" cy="74" r="11" fill="#b3161e"/><text x="98" y="79" text-anchor="middle" font-size="12" font-family="Kaushan Script, cursive" fill="#ffd9d0">L</text></svg>';
+
+  function S() { return WS.S; }
+  function me() { return WS.S && WS.S.me; }
+  function hunt() { return (WS.S && WS.S.hunt) || {}; }
+  function liveNow() { var h = hunt(); return !!h.live; }
+
+  // ---------------------------------------------------------------------
+  function render(force) {
+    var out = html();
+    if (!force && out === sig) return;
+    sig = out;
+    host.innerHTML = out;
+    FX.reveal(host);
+    var fill = $('.ws-trail-fill', host);
+    if (fill) requestAnimationFrame(function () { fill.style.height = fill.getAttribute('data-h'); });
+    if (WS.ticker) WS.ticker();
+    var m = me();
+    if (m && m.audio && window.WSScroll) window.WSScroll.preload(m.audio);
+  }
+
+  function html() {
+    var m = me(), h = hunt(), s = WS.settings(), ph = WS.phase();
+    var out = '';
+    out += '<div class="ws-hunt-hero ws-rv"><span class="ws-kicker">Tuesday &middot; across campus</span><h1><small>The LACMS Winter</small>Treasure Hunt</h1>' + SCROLL_ART +
+      '<div class="ws-prize"><i>🎁</i>A &pound;25 gift card for the first to find it</div>';
+    if (!WS.ok) {
+      out += WS.countHtml(s.hunt_opens_at, 'The hunt begins in');
+    } else if (m) {
+      out += m.finished_at ? '<p class="ws-p" style="color:#fff">You finished the hunt' + (m.position ? ' in <b>' + ordinal(m.position) + '</b> place' : '') + '. 🎉</p>'
+        : '<p class="ws-p" style="color:#fff">Hunting as <b>' + esc(m.name) + '</b> &middot; stop ' + Math.min(6, m.stage + 1) + ' of 6 next</p>';
+    } else if (s.hunt_paused) {
+      out += '<p class="ws-p" style="color:#fff">The hunt is paused for a moment. Hold tight.</p>';
+    } else if (FX.now() < Date.parse(s.hunt_opens_at)) {
+      out += WS.countHtml(s.hunt_opens_at, 'The hunt begins in');
+    } else if (liveNow()) {
+      out += WS.countHtml(s.hunt_closes_at, 'The hunt closes in') + '<div style="margin-top:16px"><button type="button" class="ws-btn ws-btn--gold ws-btn--block ws-shine" data-join>Begin the treasure hunt</button>' +
+        '<button type="button" class="ws-linkbtn" style="margin-top:8px;color:#d7f7e4" data-resume>Already started on another phone?</button></div>';
+    } else {
+      out += '<p class="ws-p" style="color:#fff">The hunt has closed. Thank you to everyone who took part!</p>';
+    }
+    out += '</div>';
+    out += WS.setupNote();
+
+    if (h.claimed && !(m && m.position === 1)) {
+      out += '<div class="ws-claimed ws-rv" style="margin-top:14px"><i>🏆</i><div><b>The treasure has been found!</b><span>' + esc(h.claimed.name) + ' (' + esc(h.claimed.course) + ') reached the final stop first. ' + (m && !m.finished_at ? 'You can still finish the trail for glory.' : '') + '</span></div></div>';
+    }
+
+    if (m) out += myHuntHtml(m);
+    else out += howHtml(ph);
+
+    out += raceHtml();
+    out += '<p class="ws-foot">Stuck, or found something odd? Message us on Instagram or email <a href="mailto:acms@lincolnsu.com">acms@lincolnsu.com</a>.</p>';
+    return out;
+  }
+
+  function ordinal(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+  function howHtml(ph) {
+    var s = WS.settings();
+    return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Six stops. Six scrolls. <span class="ws-script">One prize.</span></h2></div></div>' +
+      '<ol class="ws-steps">' +
+      step('Find a hunt poster', 'They&rsquo;re up around campus on ' + esc(FX.weekday(s.hunt_opens_at)) + '. Scan the code to land here.', 0) +
+      step('Sign up in seconds', 'Your name, course, year and uni email. That&rsquo;s it.', 1) +
+      step('Open your scroll', 'Santa reads you a riddle. Work out where on campus it points.', 2) +
+      step('Scan the strip, snap a photo', 'Each stop has a strip with a QR code. Scan it, take a selfie (or a photo of the spot), and your next scroll unrolls.', 3) +
+      step('Find the gift card', 'The last scroll leads to the exact spot. First one there wins the &pound;25 gift card.', 4) +
+      '</ol>' +
+      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry per person, using your University of Lincoln email. Stops must be found in order. Leave every strip where you found it for the next hunter. Stuck for a few minutes? Santa will give you a hint.</p></div></div>' +
+      (ph === 'promo' ? '<div class="ws-card ws-rv"><div class="ws-help"><i>⏰</i><p><b>Starts ' + esc(FX.day(s.hunt_opens_at)) + ' at ' + esc(FX.time(s.hunt_opens_at)) + '.</b> Come back to this page then, or scan any hunt poster.</p></div></div>' : '') +
+      '</section>';
+  }
+  function step(t, d, i) { return '<li class="ws-rv" style="--d:' + i + '"><div><b>' + t + '</b><span>' + d + '</span></div></li>'; }
+
+  function myHuntHtml(m) {
+    var out = '';
+    var scrollNo = ROMAN[m.stage] || 'VII';
+    if (m.finished_at) {
+      out += '<section class="ws-sec ws-rv"><div class="ws-card" style="text-align:center;border-color:rgba(232,199,103,.55);background:radial-gradient(120% 120% at 50% 0%,rgba(232,199,103,.25),rgba(232,199,103,.04))">' +
+        '<div style="font-size:3.2rem">' + (m.position === 1 ? '🏆' : '🎖️') + '</div>' +
+        '<h2 class="ws-h2" style="margin-top:6px">' + (m.position === 1 ? 'You found the treasure!' : 'You completed the hunt!') + '</h2>' +
+        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of Santa&rsquo;s stops. Legendary. Come and tell us about it at the Winter Social.') + '</p>' +
+        '<p class="ws-small" style="margin-top:10px">Finished ' + esc(FX.day(m.finished_at)) + ' at ' + esc(FX.time(m.finished_at)) + ' &middot; time taken ' + esc(FX.dur(Date.parse(m.finished_at) - Date.parse(m.started_at))) + '</p>' +
+        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read Santa&rsquo;s last scroll</button></div></section>';
+    } else {
+      var first = String(m.clue || '').split('\n')[0] || '';
+      out += '<section class="ws-sec ws-rv"><div class="ws-clue-card"><span class="ws-kicker">Scroll ' + scrollNo + ' of VII &middot; your clue to stop ' + (m.stage + 1) + '</span>' +
+        '<h3>' + esc(m.clue_title || 'Your next clue') + '</h3><p>&ldquo;' + esc(first) + '&hellip;&rdquo;</p>' +
+        '<div class="ws-clue-actions"><button type="button" class="ws-btn ws-btn--red ws-btn--block" data-open-scroll>📜 Open the scroll</button></div>' + hintHtml(m) + '</div></section>';
+      out += '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📷</i><p><b>Found the spot?</b> Look for the strip with the LACMS QR code and scan it with your phone&rsquo;s camera. It brings you straight back here to check in.</p></div></div>';
+    }
+    // The trail
+    var pct = m.finished_at ? 100 : Math.round((m.stage / 6) * 100);
+    out += '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">Your trail</span><h2 class="ws-h2">' + m.stage + ' of 6 stops found</h2></div></div>' +
+      '<div class="ws-card ws-rv"><ol class="ws-trail"><li class="ws-trail-fill" aria-hidden="true" style="height:0" data-h="calc((100% - 52px) * ' + (pct / 100) + ')"></li>';
+    for (var i = 0; i <= 6; i++) {
+      var done = i <= m.stage, next = i === m.stage + 1;
+      var place = i === 0 ? 'The start' : (done ? (m.places_done[i - 1] || ('Stop ' + i)) : (i === 6 ? 'The treasure' : 'Stop ' + i));
+      var sub = i === 0 ? 'You began the hunt' : done ? 'Found' : next ? 'Where Santa&rsquo;s scroll points' : 'Still a mystery';
+      out += '<li class="ws-stop' + (done ? ' is-done' : next ? ' is-next' : ' is-locked') + (i === 6 ? ' is-prize' : '') + '"><span class="ws-stop-dot" aria-hidden="true">' + (done || i === 6 ? STOP_ICONS[i] : next ? '?' : '🔒') + '</span>' +
+        '<div><b>' + (done || i === 0 ? esc(String(place).split(':')[0]) : (next ? 'Your next stop' : (i === 6 ? 'The treasure' : 'Stop ' + i))) + '</b><small>' + sub + '</small></div></li>';
+    }
+    out += '</ol></div></section>';
+    if (m.flagged) out += '<div class="ws-card" style="border-color:rgba(239,90,95,.5)"><p class="ws-p">The committee has paused your entry. Please get in touch with us.</p></div>';
+    return out;
+  }
+
+  function hintHtml(m) {
+    if (!m.has_hint) return '';
+    if (m.hint) return '<div class="ws-hint"><b>Santa&rsquo;s hint:</b> ' + esc(m.hint) + '</div>';
+    if (m.hint_in > 0) {
+      var at = new Date(FX.now() + m.hint_in * 1000).toISOString();
+      if (!hintAt[m.stage]) hintAt[m.stage] = at;
+      return '<div class="ws-hint">Stuck? A hint unlocks in <b data-hint-count="' + esc(hintAt[m.stage]) + '">' + esc(FX.dur(m.hint_in * 1000)) + '</b>.</div>';
+    }
+    return '<button type="button" class="ws-btn ws-btn--ghost ws-btn--block" style="margin-top:10px;color:#5a1a14;border-color:rgba(139,26,32,.35);background:rgba(139,26,32,.06)" data-hint>💡 Ask Santa for a hint</button>';
+  }
+  var hintAt = {};
+
+  function raceHtml() {
+    var Sx = S(), race = Sx && Sx.race, h = hunt();
+    if (!Sx || !WS.settings().public_race || !race || !race.length) return '';
+    var rows = race.slice(0, 12).map(function (r, i) {
+      var pips = ''; for (var k = 1; k <= 6; k++) pips += '<i class="' + (k <= r.stage ? (k === 6 ? 'prize' : 'on') : '') + '"></i>';
+      var ini = String(r.n || '?').slice(0, 1).toUpperCase();
+      return '<div class="ws-runner' + (r.me ? ' is-me' : '') + '"><span class="rk">' + (r.pos ? (r.pos === 1 ? '🏆' : r.pos) : i + 1) + '</span><span class="av av-' + ((r.col || 0) % 8) + '">' + esc(ini) + '</span>' +
+        '<span class="nm"><b>' + esc(r.n) + (r.me ? ' (you)' : '') + '</b><small>' + esc(r.c) + ' &middot; ' + (r.pos ? 'finished' : 'stop ' + r.stage + ' &middot; ' + esc(FX.ago(r.at))) + '</small></span><span class="ws-pips" aria-label="' + r.stage + ' of 6 stops">' + pips + '</span></div>';
+    }).join('');
+    return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker"><span class="ws-live-pill" style="padding:3px 9px;font-size:.62rem;margin-right:6px">Live</span>The race</span><h2 class="ws-h2">' + (h.players || 0) + ' hunter' + (h.players === 1 ? '' : 's') + ' on the trail</h2>' +
+      (h.finished ? '<p class="ws-p">' + h.finished + ' finished so far</p>' : '') + '</div></div><div class="ws-race ws-rv">' + rows + '</div></section>';
+  }
+
+  // ---------------------------------------------------------------------
+  // Opening the scroll
+  function openScroll(opts) {
+    var m = me(); if (!m || !window.WSScroll) return;
+    opts = opts || {};
+    var isEnd = m.stage >= 6, winner = isEnd && m.position === 1;
+    var clue = m.clue || '';
+    if (isEnd && !winner) clue = 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nThe gift card was claimed by a speedier friend,\nbut nobody else had a story like you.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!';
+    window.WSScroll.open({
+      kicker: isEnd ? 'The end of the trail' : 'Scroll ' + (ROMAN[m.stage] || '') + ' of VII',
+      title: isEnd && !winner ? 'You Made It!' : (m.clue_title || 'Your clue'),
+      clue: clue.replace(/&rsquo;/g, '’'),
+      audio: isEnd && !winner ? null : m.audio,
+      sealTitle: opts.sealTitle || (isEnd ? 'Santa left you a note' : 'A scroll from Santa'),
+      sealText: opts.sealText || 'Tap the seal to open it',
+      autoOpen: !!opts.autoOpen,
+      closeLabel: isEnd ? 'Close' : 'Got it. Let&rsquo;s go!'.replace('&rsquo;', '’'),
+      onClose: function () { if (isEnd && opts.celebrate) { FX.confetti(); FX.chime('win'); } }
+    });
+  }
+
+  // ---------------------------------------------------------------------
+  // Joining / resuming
+  function joinSheet(after) {
+    var s = WS.settings();
+    var sh = FX.sheet('<span class="ws-kicker">The Winter Treasure Hunt</span><h2>Join the hunt</h2><p class="ws-p">So we can find you if you win. Your first name and course appear on the live race board.</p>' +
+      '<form class="ws-form" novalidate>' +
+      '<label class="ws-field"><span>Full name</span><input class="ws-input" name="name" autocomplete="name" maxlength="60" required placeholder="e.g. Ama Mensah"></label>' +
+      '<label class="ws-field"><span>Course</span><select class="ws-select" name="course" required><option value="">Choose your course</option>' + COURSES.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="ws-field"><span>Year group</span><select class="ws-select" name="year" required><option value="">Choose your year</option>' + YEARS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="ws-field"><span>University email</span><input class="ws-input" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required placeholder="12345678@students.lincoln.ac.uk"></label>' +
+      '<label class="ws-check"><input type="checkbox" name="ok" required><span>I agree to my first name, course and progress showing on the live race, and to the committee seeing my check-in photos and email to run the hunt. These are deleted after the prize is handed over.</span></label>' +
+      '<p class="ws-err" data-err></p><button type="submit" class="ws-btn ws-btn--gold ws-btn--block">Start hunting 🎄</button>' +
+      '<button type="button" class="ws-linkbtn" data-to-resume>Already started on another phone?</button></form>', { label: 'Join the treasure hunt' });
+    var f = $('form', sh.el), err = $('[data-err]', sh.el);
+    $('[data-to-resume]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { resumeSheet(after); }, 300); });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = f.name.value.trim(), course = f.course.value, year = f.year.value, email = f.email.value.trim().toLowerCase();
+      if (name.length < 2) { err.textContent = 'Add your name.'; f.name.focus(); return; }
+      if (!course) { err.textContent = 'Choose your course.'; return; }
+      if (!year) { err.textContent = 'Choose your year.'; return; }
+      if (!/^[a-z0-9._%+-]+@(students\.)?lincoln\.ac\.uk$/.test(email)) { err.textContent = 'Use your University of Lincoln email (it ends in @students.lincoln.ac.uk).'; f.email.focus(); return; }
+      if (!f.ok.checked) { err.textContent = 'Tick the box to agree, then you&rsquo;re in.'.replace('&rsquo;', '’'); return; }
+      var btn = $('button[type="submit"]', f); btn.classList.add('is-busy'); err.textContent = '';
+      var tok = FX.randKey(24);
+      FX.unlockAudio();
+      FX.rpc('ws_hunt_join', { p_name: name, p_course: course, p_year: year, p_email: email, p_token: tok }).then(function (r) {
+        btn.classList.remove('is-busy');
+        if (r.data && r.data.ok) {
+          saveToken(tok, r.data.me);
+          sh.close();
+          FX.buzz([12, 40, 12]); FX.chime('magic');
+          window.setTimeout(function () { if (after) after(); else openScroll({ sealTitle: 'Your first scroll', sealText: 'Tap the seal to begin the hunt' }); }, 420);
+          return;
+        }
+        var k = r.data && r.data.error;
+        err.textContent = ({
+          email: 'Use your University of Lincoln email (it ends in @students.lincoln.ac.uk).',
+          already_joined: 'That email has already joined. Tap “Already started on another phone?” below to carry on.',
+          closed: FX.now() < Date.parse(s.hunt_opens_at) ? 'The hunt opens ' + FX.day(s.hunt_opens_at) + ' at ' + FX.time(s.hunt_opens_at) + '.' : 'The hunt isn’t open right now.',
+          not_ready: 'Santa is still hiding the scrolls. Try again in a few minutes.',
+          name: 'Add your name.', course: 'Choose your course.', year: 'Choose your year.'
+        })[k] || (r.network ? 'No connection. Check your signal and try again.' : 'That didn’t work. Try again.');
+      });
+    });
+  }
+  function resumeSheet(after) {
+    var sh = FX.sheet('<span class="ws-kicker">Welcome back</span><h2>Carry on your hunt</h2><p class="ws-p">Using a different phone, or cleared your browser? Enter the email and first name you joined with.</p>' +
+      '<form class="ws-form" novalidate><label class="ws-field"><span>University email</span><input class="ws-input" name="email" type="email" inputmode="email" autocapitalize="off" autocomplete="email" required></label>' +
+      '<label class="ws-field"><span>First name</span><input class="ws-input" name="name" autocomplete="given-name" required></label>' +
+      '<p class="ws-err" data-err></p><button type="submit" class="ws-btn ws-btn--gold ws-btn--block">Carry on</button></form>', { label: 'Carry on your hunt' });
+    var f = $('form', sh.el), err = $('[data-err]', sh.el);
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = $('button[type="submit"]', f); btn.classList.add('is-busy'); err.textContent = '';
+      var tok = FX.randKey(24);
+      FX.rpc('ws_hunt_resume', { p_email: f.email.value.trim(), p_name: f.name.value.trim(), p_token: tok }).then(function (r) {
+        btn.classList.remove('is-busy');
+        if (r.data && r.data.ok) { saveToken(tok, r.data.me); sh.close(); FX.toast('Welcome back, ' + r.data.me.name + '!'); if (after) window.setTimeout(after, 400); return; }
+        err.textContent = r.network ? 'No connection. Try again.' : 'We couldn’t find a hunter with that email and first name.';
+      });
+    });
+  }
+  function saveToken(tok, m) {
+    WS.token = tok; FX.ls.set('ws-token', tok);
+    if (!WS.S) WS.S = { settings: WS.settings(), hunt: {}, games: [] };
+    WS.S.me = m;
+    render(true);
+    WS.renderView && (WS.sig.home = null, WS.renderView('home'));
+    WS.load();
+  }
+
+  // ---------------------------------------------------------------------
+  // Arriving at a stop (?cp=...)
+  function handleCheckpoint() {
+    var secret = (WS.params.cp || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!secret) return;
+    try { history.replaceState(null, '', location.pathname + '#hunt'); } catch (e) { /* ignore */ }
+    WS.params.cp = '';
+    FX.rpc('ws_hunt_scan', { p_token: WS.token || null, p_secret: secret }).then(function (r) {
+      var d = r.data;
+      if (!d) { FX.toast(r.network ? 'No connection. Scan the code again when you have signal.' : 'Something went wrong. Scan again.', true); return; }
+      if (!d.ok) {
+        if (d.error === 'no_player') {
+          var stop1 = d.stage === 1;
+          var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" aria-hidden="true">🗺️</div><h2>You found a hunt stop!</h2><p class="ws-p">' +
+            (stop1 ? 'But you haven&rsquo;t joined the hunt yet. Join now and this stop counts.' : 'This is stop ' + d.stage + ', but the hunt starts at the beginning. Join, then follow the first scroll.') + '</p>' +
+            '<div style="display:grid;gap:10px;margin-top:16px"><button type="button" class="ws-btn ws-btn--gold ws-btn--block" data-j>Join the hunt</button><button type="button" class="ws-btn ws-btn--ghost ws-btn--block" data-r>I&rsquo;ve already joined</button></div></div>', { label: 'Hunt stop' });
+          $('[data-j]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { joinSheet(stop1 ? function () { WS.params.cp = secret; handleCheckpoint(); } : null); }, 300); });
+          $('[data-r]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { resumeSheet(function () { WS.params.cp = secret; handleCheckpoint(); }); }, 300); });
+          return;
+        }
+        if (d.error === 'closed') { FX.toast('The hunt isn’t open right now.', true); return; }
+        FX.toast('That code isn’t part of the hunt.', true); return;
+      }
+      if (d.status === 'done') { FX.toast('You’ve already checked in at stop ' + d.stage + ' ✓'); return; }
+      if (d.status === 'ahead') {
+        FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" style="background:radial-gradient(circle at 40% 30%,#e0363d,#6e1015)" aria-hidden="true">🤫</div><h2>Not so fast!</h2><p class="ws-p">This is stop ' + d.stage + ', but you&rsquo;re still looking for stop ' + (d.mine + 1) + '. Santa says the stops must be found in order. Solve your current scroll first.</p>' +
+          '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:16px" data-close>Back to my clue</button></div>', { label: 'Wrong stop' });
+        FX.buzz([30, 50, 30]);
+        return;
+      }
+      arriveSheet(secret, d);
+    });
+  }
+
+  function arriveSheet(secret, d) {
+    var blob = null, isFinal = !!d.final, photoNeeded = d.photo_required !== false;
+    FX.chime('magic'); FX.buzz([15, 50, 15, 50, 30]);
+    var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge' + (isFinal ? ' is-final' : '') + '" aria-hidden="true">' + (isFinal ? '🎁' : STOP_ICONS[d.stage] || '⭐') + '</div>' +
+      '<span class="ws-kicker">Stop ' + d.stage + ' of 6</span><h2>' + (isFinal ? 'You found Santa&rsquo;s hiding place!' : 'You found it!') + '</h2>' +
+      '<p class="ws-p">' + (isFinal ? 'One last thing: snap a photo here to claim your finish. Then take the envelope, and leave the tag for the others.' : 'Prove you made it: take a selfie here, or a photo of the spot. Then your next scroll unrolls.') + '</p>' +
+      '<div class="ws-photo-pick" data-pick><label><input type="file" accept="image/*" capture="user" data-file><span>🤳</span>Take a selfie</label><label><input type="file" accept="image/*" capture="environment" data-file><span>📸</span>Photo of the spot</label></div>' +
+      '<div data-prev></div><div class="ws-progress" data-prog hidden><i></i></div><p class="ws-err" data-err></p>' +
+      '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-go disabled>' + (isFinal ? 'Claim my finish 🏆' : 'Unlock my next scroll 📜') + '</button>' +
+      (photoNeeded ? '' : '<button type="button" class="ws-linkbtn" data-skip>Skip the photo</button>') + '</div>', { label: 'You found stop ' + d.stage });
+    var go = $('[data-go]', sh.el), err = $('[data-err]', sh.el), prog = $('[data-prog]', sh.el);
+    $$('[data-file]', sh.el).forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var file = inp.files && inp.files[0]; if (!file) return;
+        err.textContent = '';
+        FX.shrinkPhoto(file, 1600).then(function (b) {
+          blob = b;
+          $('[data-pick]', sh.el).style.display = 'none';
+          $('[data-prev]', sh.el).innerHTML = '<div class="ws-photo-prev"><img alt="Your photo at stop ' + d.stage + '" src="' + URL.createObjectURL(b) + '"><span class="ws-polaroid-cap">Stop ' + d.stage + ' ✓</span><button type="button" class="ws-btn ws-btn--ghost ws-btn--sm ws-retake" data-retake>Retake</button></div>';
+          go.disabled = false; FX.chime('ok');
+        }, function () { err.textContent = 'That photo couldn’t be read. Try again.'; });
+      });
+    });
+    sh.el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-retake]')) { blob = null; go.disabled = true; $('[data-prev]', sh.el).innerHTML = ''; $('[data-pick]', sh.el).style.display = ''; }
+      if (e.target.closest('[data-skip]')) submit(true);
+    });
+    go.addEventListener('click', function () { submit(false); });
+    function submit(skip) {
+      if (!blob && !skip) { err.textContent = 'Take a photo first.'; return; }
+      go.classList.add('is-busy'); err.textContent = '';
+      FX.unlockAudio();
+      var up = skip ? Promise.resolve({ path: null }) : (prog.hidden = false, $('i', prog).style.width = '35%', FX.upload('winter-hunt', 'c', blob));
+      up.then(function (u) {
+        if (u.error) throw u.error;
+        $('i', prog).style.width = '80%';
+        return FX.rpc('ws_hunt_checkin', { p_token: WS.token, p_secret: secret, p_photo: u.path });
+      }).then(function (r) {
+        go.classList.remove('is-busy'); $('i', prog).style.width = '100%';
+        if (r && r.data && r.data.ok) {
+          WS.S.me = r.data.me;
+          sh.close();
+          render(true);
+          WS.load();
+          if (isFinal) {
+            window.setTimeout(function () { FX.confetti(); FX.chime('win'); FX.buzz([30, 60, 30, 60, 80]); }, 350);
+            window.setTimeout(function () { openScroll({ sealTitle: r.data.me.position === 1 ? 'The treasure is yours!' : 'You finished the hunt!', celebrate: true }); }, 1500);
+          } else {
+            window.setTimeout(function () { openScroll({ sealTitle: 'Scroll ' + (ROMAN[r.data.me.stage] || '') + ' unlocked', sealText: 'Tap the seal for your next clue' }); }, 380);
+          }
+          return;
+        }
+        var k = r && r.data && r.data.error;
+        err.textContent = ({ photo_needed: 'Add a photo first.', missing_photo: 'The photo didn’t arrive. Try again.', bad_photo: 'Try a different photo.', ahead: 'This isn’t your next stop.', closed: 'The hunt has closed.', no_player: 'We lost track of your hunt. Use “Already started on another phone?” on the Hunt page.' })[k] ||
+          (r && r.network ? 'No connection. Hold on to this screen and try again when you have signal.' : 'That didn’t go through. Try again.');
+      }).catch(function () { go.classList.remove('is-busy'); prog.hidden = true; err.textContent = 'The photo didn’t upload. Check your signal and try again.'; });
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  host.addEventListener('click', function (e) {
+    if (e.target.closest('[data-join]')) { FX.chime('tap'); joinSheet(); return; }
+    if (e.target.closest('[data-resume]')) { resumeSheet(); return; }
+    if (e.target.closest('[data-open-scroll]')) { FX.unlockAudio(); openScroll(); return; }
+    var hb = e.target.closest('[data-hint]');
+    if (hb) {
+      hb.classList.add('is-busy');
+      FX.rpc('ws_hunt_hint', { p_token: WS.token }).then(function (r) {
+        hb.classList.remove('is-busy');
+        if (r.data && r.data.ok) { WS.S.me = r.data.me; FX.chime('magic'); render(true); return; }
+        FX.toast(r.data && r.data.error === 'too_soon' ? 'Santa says: give it a little longer!' : 'Couldn’t get a hint right now.', true);
+      });
+    }
+  });
+
+  WS.views.hunt = {
+    render: render,
+    onEnter: function () { },
+    afterWelcome: handleCheckpoint
+  };
+  render();
+})();

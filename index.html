@@ -135,6 +135,28 @@
     </div>
   </section>
 
+  <section class="wsb-wrap" aria-label="LACMS Winter Social" data-ws-banner>
+    <div class="container">
+      <a class="wsb" href="winter-social.html">
+        <span class="wsb-ico" aria-hidden="true">🎄</span>
+        <span class="wsb-body"><strong>The LACMS Winter Social</strong><span>Wed 9 Dec, LMS0008, 6.30pm. Treasure hunt for a £25 gift card on Tuesday.</span></span>
+        <span class="wsb-go">Open the portal <span aria-hidden="true">&rarr;</span></span>
+      </a>
+    </div>
+    <style>
+      .wsb-wrap { padding: 18px 0 0; } .wsb-wrap[hidden] { display: none; }
+      .wsb { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 18px; text-decoration: none; color: #fff; background: radial-gradient(120% 140% at 0% 0%, #b02a30, #5b1013 70%); box-shadow: 0 16px 36px -18px rgba(91, 16, 19, .8); transition: transform .2s; }
+      .wsb:hover { transform: translateY(-2px); }
+      .wsb-ico { font-size: 1.9rem; }
+      .wsb-body { flex: 1; display: grid; gap: 2px; }
+      .wsb-body strong { font-size: 1.05rem; }
+      .wsb-body span { font-size: .9rem; opacity: .88; }
+      .wsb-go { flex: none; font-weight: 700; padding: 10px 16px; border-radius: 12px; background: linear-gradient(180deg, #f4d784, #d9ad37); color: #2a1405; }
+      @media (max-width: 560px) { .wsb { flex-wrap: wrap; } .wsb-go { width: 100%; text-align: center; } }
+    </style>
+    <script>(function () { if (Date.now() > Date.parse('2026-12-11T00:00:00Z')) { var b = document.querySelector('[data-ws-banner]'); if (b) b.hidden = true; } })();</script>
+  </section>
+
   <section class="wrp-wrap" data-wr-promo aria-label="LACMS Wrapped" hidden>
     <div class="container">
       <a class="wrp" href="wrapped.html">
