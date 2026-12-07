@@ -834,3 +834,7 @@
 .ws-ig-logo::after { content: ''; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -6.5px 0 0 -6.5px; border: 2.5px solid #fff; border-radius: 50%; }
 .ws-igbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .ws-igbtns .ws-btn { min-height: 44px; font-size: .86rem; padding: 0 10px; }
+
+/* Coming soon (before Wednesday) */
+.ws-qa--soon { opacity: .62; cursor: default; }
+.ws-soon-card { cursor: default; }
