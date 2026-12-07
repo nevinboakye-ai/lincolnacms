@@ -82,7 +82,7 @@
   // ---------------------------------------------------------------------
   // RACE
   function raceHtml() {
-    var P = D.players.filter(function (p) { return !p.flagged; });
+    var P = D.players.filter(function (p) { return !p.flagged && !p.test; });
     var fin = P.filter(function (p) { return p.finished_at; });
     var photos = 0, hints = 0;
     P.forEach(function (p) { photos += p.checkins.filter(function (c) { return c.photo; }).length; hints += (p.hints || []).length; });
@@ -133,7 +133,7 @@
       return '<div class="hq-player' + (p.flagged ? ' is-flagged' : '') + '"><div class="hq-player-top"><span class="ws-runner" style="padding:0;border:0;background:none;display:block"><span class="av av-' + (p.col % 8) + '" style="width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-weight:800">' + esc(p.name.charAt(0).toUpperCase()) + '</span></span>' +
         '<div><b>' + esc(p.name) + (p.position ? ' &middot; ' + (p.position === 1 ? '🏆 1st' : '#' + p.position) : '') + '</b><small>' + esc(p.course) + ', ' + esc(p.year) + ' &middot; <a href="mailto:' + esc(p.email) + '" style="color:var(--ws-gold)">' + esc(p.email) + '</a></small>' +
         '<small>Stop ' + p.stage + '/6 &middot; started ' + esc(FX.time(p.started_at)) + (p.finished_at ? ' &middot; finished ' + esc(FX.time(p.finished_at)) + ' (' + esc(FX.dur(Date.parse(p.finished_at) - Date.parse(p.started_at))) + ')' : ' &middot; last move ' + esc(FX.ago(p.stage_at))) + ((p.hints || []).length ? ' &middot; ' + p.hints.length + ' hint' + (p.hints.length > 1 ? 's' : '') : '') + '</small>' +
-        (p.note ? '<small style="color:#ffe7a3">Note: ' + esc(p.note) + '</small>' : '') + '</div><span class="ws-status' + (p.flagged ? ' is-closed' : p.finished_at ? ' is-revealed' : ' is-live') + '">' + (p.flagged ? 'Hidden' : p.finished_at ? 'Finished' : 'Hunting') + '</span></div>' +
+        (p.note ? '<small style="color:#ffe7a3">Note: ' + esc(p.note) + '</small>' : '') + '</div><span class="ws-status' + (p.test ? ' is-soon' : p.flagged ? ' is-closed' : p.finished_at ? ' is-revealed' : ' is-live') + '">' + (p.test ? '🧪 Test' : p.flagged ? 'Hidden' : p.finished_at ? 'Finished' : 'Hunting') + '</span></div>' +
         '<div class="hq-photos">' + cells + '</div>' +
         '<div class="hq-actions"><button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="' + (p.flagged ? 'unflag' : 'flag') + '" data-id="' + esc(p.id) + '">' + (p.flagged ? 'Show on the race again' : 'Hide from the race') + '</button>' +
         '<select class="ws-select" style="min-height:40px;width:auto;padding:8px 36px 8px 12px;font-size:14px" data-stage="' + esc(p.id) + '" aria-label="Move back to a stop"><option value="">Move back to&hellip;</option>' + [0, 1, 2, 3, 4, 5].filter(function (n) { return n < p.stage; }).map(function (n) { return '<option value="' + n + '">' + (n ? 'Stop ' + n : 'The start') + '</option>'; }).join('') + '</select>' +
@@ -242,7 +242,10 @@
   // QR & PRINT
   function qrHtml() {
     var base = new URL('go.html?c=', location.href).href;
-    return '<div class="ws-card"><span class="ws-kicker">Tracked QR codes</span><p class="ws-p">Every printed code goes through the QR studio, so each scan is counted. Open <a href="president-dashboard.html#qr" style="color:var(--ws-gold)">Dashboard &rarr; QR codes</a> to restyle, pause or download any of them.</p>' +
+    var testUrl = new URL('winter-social.html?test=1', location.href).href;
+    return '<div class="ws-card" style="border-color:rgba(232,199,103,.55)"><span class="ws-kicker">🧪 Test it yourself</span><h3 class="ws-h2" style="font-size:1.2rem">Run the real hunt on your phone, now</h3><p class="ws-p">Open this link on your phone while signed in. You become a test hunter: the real strips work for you at any time, you hear every scroll, and you can jump to any stop or preview each day of the portal. Test hunters never appear on the race and can&rsquo;t claim the gift card.</p>' +
+      '<a class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:12px" href="' + esc(testUrl) + '">Start a test run</a><p class="ws-small" style="margin-top:8px">No printer yet? Open the strips PDF on a laptop and scan the codes off the screen.</p></div>' +
+      '<div class="ws-card"><span class="ws-kicker">Tracked QR codes</span><p class="ws-p">Every printed code goes through the QR studio, so each scan is counted. Open <a href="president-dashboard.html#qr" style="color:var(--ws-gold)">Dashboard &rarr; QR codes</a> to restyle, pause or download any of them.</p>' +
       '<table class="hq-table" style="margin-top:10px"><thead><tr><th>Code</th><th>Scans</th><th>Last scan</th></tr></thead><tbody>' +
       (D.qr.length ? D.qr.map(function (q) { return '<tr><td><b>' + esc(q.name.replace(/^Winter (Social|hunt): /, '')) + '</b><br><span class="hq-code">' + esc(base + q.code) + '</span>' + (q.active ? '' : ' <small style="color:#ffb3b6">paused</small>') + '</td><td><b class="ws-pct" style="font-size:1.2rem">' + q.scans + '</b></td><td class="ws-small">' + (q.last ? esc(FX.ago(q.last)) : '–') + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="ws-small">No Winter Social codes yet: run migration 140 and the private secrets file.</td></tr>') +
       '</tbody></table></div>' +
@@ -319,7 +322,7 @@
     if (kind.indexOf('winners') === 0) {
       p = window.WSStory.winners({ games: D.games.map(function (g) { var n = g.nominees.filter(function (x) { return x.id === g.winner_nominee; })[0]; return Object.assign({}, g, { winner_label: n && n.label }); }) });
     } else {
-      p = window.WSStory.race({ players: D.players.map(function (x) { return Object.assign({}, x, { n: x.name, photoUrl: lastPhoto(x) }); }), stops: D.stages, showPlaces: showPlaces, photos: showPhotos, finalTitle: !D.hunt_live && D.players.some(function (x) { return x.finished_at; }) });
+      p = window.WSStory.race({ players: D.players.filter(function (x) { return !x.test; }).map(function (x) { return Object.assign({}, x, { n: x.name, photoUrl: lastPhoto(x) }); }), stops: D.stages, showPlaces: showPlaces, photos: showPhotos, finalTitle: !D.hunt_live && D.players.some(function (x) { return x.finished_at; }) });
     }
     p.then(function (blob) {
       btn.classList.remove('is-busy');

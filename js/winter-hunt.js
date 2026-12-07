@@ -353,6 +353,7 @@
     }
   });
 
+  WS.hunt = { saveToken: saveToken, openScroll: openScroll, render: render };
   WS.views.hunt = {
     render: render,
     onEnter: function () { },
