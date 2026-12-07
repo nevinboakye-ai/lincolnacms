@@ -1,5 +1,5 @@
 /* Winter Social: the clue scroll.
-   A wax seal to break, a parchment that unrolls, and Santa reading it aloud with each line lighting up as he reads.
+   A wax seal to break, a parchment that unrolls, and LACMS reading it aloud with each line lighting up as he reads.
    The recorded voice files are encrypted (the website's code is public); the key only arrives with the clue itself,
    once a hunter has reached that stop. If the recording can't play, the phone's own voice reads it instead.
    window.WSScroll.open({ kicker, title, clue, audio: { file, key }, sign, onClose }) */
@@ -88,12 +88,12 @@
           '<div class="ws-paper" tabindex="0">' +
             '<div class="ws-paper-head"><small>' + FX.esc(o.kicker || '') + '</small><h2>' + FX.esc(o.title || '') + '</h2>' + FLOUR + '</div>' +
             '<div class="ws-verse">' + verseHtml(o.clue) + '</div>' +
-            (o.sign === false ? '' : '<div class="ws-paper-sign">~ Santa</div>') +
+            (o.sign === false ? '' : '<div class="ws-paper-sign">~ LACMS</div>') +
           '</div>' +
           '<div class="rod rod--b" aria-hidden="true"></div>' +
         '</div>' +
         '<div class="ws-scroll-controls">' +
-          '<button type="button" class="ws-btn ws-btn--gold ws-btn--sm ws-santa-btn" data-play><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span data-play-label>Hear Santa</span></button>' +
+          '<button type="button" class="ws-btn ws-btn--gold ws-btn--sm ws-santa-btn" data-play><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span data-play-label>Listen</span></button>' +
           '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-x>' + FX.esc(o.closeLabel || 'Close scroll') + '</button>' +
         '</div>' +
       '</div>';
@@ -125,7 +125,7 @@
       lines.forEach(function (l, i) { window.setTimeout(function () { if (!closed) l.classList.add('is-in'); }, FX.reduced() ? 0 : 250 + i * 260); });
       window.setTimeout(function () { if (sign && !closed) sign.classList.add('is-in'); }, FX.reduced() ? 0 : 400 + lines.length * 260);
     }
-    function setPlaying(on) { playBtn.classList.toggle('is-playing', on); playLbl.textContent = on ? 'Pause' : (mode === 'none' ? 'Hear Santa' : 'Hear it again'); }
+    function setPlaying(on) { playBtn.classList.toggle('is-playing', on); playLbl.textContent = on ? 'Pause' : (mode === 'none' ? 'Listen' : 'Hear it again'); }
 
     function tick() {
       if (mode !== 'audio' || audio.paused) return;

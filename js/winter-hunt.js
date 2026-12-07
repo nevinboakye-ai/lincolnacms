@@ -83,10 +83,10 @@
       '<ol class="ws-steps">' +
       step('Scan a hunt poster', 'Posters go up around campus at ' + esc(FX.time(s.hunt_opens_at)) + ' on ' + esc(FX.weekday(s.hunt_opens_at)) + '.', 0) +
       step('Sign up', 'Follow <b>@lincolnacms</b> and like the Winter Social post to be eligible.', 1) +
-      step('Solve the riddle', 'Santa reads it out. Head to the spot and scan the strip there.', 2) +
+      step('Solve the riddle', 'LACMS reads it out. Head to the spot and scan the strip there.', 2) +
       step('First to the end wins', 'Six stops in order. The last one hides the &pound;25 gift card.', 3) +
       '</ol>' +
-      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry each, with your uni email. Leave every strip where you found it. Stuck? Santa sends a hint.</p></div></div>' +
+      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry each, with your uni email. Leave every strip where you found it. Stuck? LACMS sends a hint.</p></div></div>' +
       (ph === 'promo' ? '<div class="ws-card ws-rv"><div class="ws-help"><i>⏰</i><p><b>Starts ' + esc(FX.day(s.hunt_opens_at)) + ' at ' + esc(FX.time(s.hunt_opens_at)) + '.</b> Come back to this page then, or scan any hunt poster.</p></div></div>' : '') +
       '</section>';
   }
@@ -99,9 +99,9 @@
       out += '<section class="ws-sec ws-rv"><div class="ws-card" style="text-align:center;border-color:rgba(232,199,103,.55);background:radial-gradient(120% 120% at 50% 0%,rgba(232,199,103,.25),rgba(232,199,103,.04))">' +
         '<div style="font-size:3.2rem">' + (m.position === 1 ? '🏆' : '🎖️') + '</div>' +
         '<h2 class="ws-h2" style="margin-top:6px">' + (m.position === 1 ? 'You found the treasure!' : 'You completed the hunt!') + '</h2>' +
-        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of Santa&rsquo;s stops. Legendary. Come and tell us about it at the Winter Social.') + '</p>' +
+        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of the LACMS stops. Legendary. Come and tell us about it at the Winter Social.') + '</p>' +
         '<p class="ws-small" style="margin-top:10px">Finished ' + esc(FX.day(m.finished_at)) + ' at ' + esc(FX.time(m.finished_at)) + ' &middot; time taken ' + esc(FX.dur(Date.parse(m.finished_at) - Date.parse(m.started_at))) + '</p>' +
-        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read Santa&rsquo;s last scroll</button></div></section>';
+        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read the last LACMS scroll</button></div></section>';
     } else {
       var first = String(m.clue || '').split('\n')[0] || '';
       out += '<button type="button" class="ws-scanbtn ws-rv" style="margin:14px 0 0" data-scan><span class="ws-scanbtn-ico" aria-hidden="true"><i></i><i></i><i></i><i></i>📷</span><span><b>Found the spot? Scan the strip</b><small>Opens the camera right here. No need to leave the page.</small></span></button>';
@@ -116,7 +116,7 @@
     for (var i = 0; i <= 6; i++) {
       var done = i <= m.stage, next = i === m.stage + 1;
       var place = i === 0 ? 'The start' : (done ? (m.places_done[i - 1] || ('Stop ' + i)) : (i === 6 ? 'The treasure' : 'Stop ' + i));
-      var sub = i === 0 ? 'You began the hunt' : done ? 'Found' : next ? 'Where Santa&rsquo;s scroll points' : 'Still a mystery';
+      var sub = i === 0 ? 'You began the hunt' : done ? 'Found' : next ? 'Where the LACMS scroll points' : 'Still a mystery';
       out += '<li class="ws-stop' + (done ? ' is-done' : next ? ' is-next' : ' is-locked') + (i === 6 ? ' is-prize' : '') + '"><span class="ws-stop-dot" aria-hidden="true">' + (done || i === 6 ? STOP_ICONS[i] : next ? '?' : '🔒') + '</span>' +
         '<div><b>' + (done || i === 0 ? esc(String(place).split(':')[0]) : (next ? 'Your next stop' : (i === 6 ? 'The treasure' : 'Stop ' + i))) + '</b><small>' + sub + '</small></div></li>';
     }
@@ -127,13 +127,13 @@
 
   function hintHtml(m) {
     if (!m.has_hint) return '';
-    if (m.hint) return '<div class="ws-hint"><b>Santa&rsquo;s hint:</b> ' + esc(m.hint) + '</div>';
+    if (m.hint) return '<div class="ws-hint"><b>LACMS hint:</b> ' + esc(m.hint) + '</div>';
     if (m.hint_in > 0) {
       var at = new Date(FX.now() + m.hint_in * 1000).toISOString();
       if (!hintAt[m.stage]) hintAt[m.stage] = at;
       return '<div class="ws-hint">Stuck? A hint unlocks in <b data-hint-count="' + esc(hintAt[m.stage]) + '">' + esc(FX.dur(m.hint_in * 1000)) + '</b>.</div>';
     }
-    return '<button type="button" class="ws-btn ws-btn--ghost ws-btn--block" style="margin-top:10px;color:#5a1a14;border-color:rgba(139,26,32,.35);background:rgba(139,26,32,.06)" data-hint>💡 Ask Santa for a hint</button>';
+    return '<button type="button" class="ws-btn ws-btn--ghost ws-btn--block" style="margin-top:10px;color:#5a1a14;border-color:rgba(139,26,32,.35);background:rgba(139,26,32,.06)" data-hint>💡 Ask LACMS for a hint</button>';
   }
   var hintAt = {};
 
@@ -163,7 +163,7 @@
       title: isEnd && !winner ? 'You Made It!' : (m.clue_title || 'Your clue'),
       clue: clue.replace(/&rsquo;/g, '’'),
       audio: isEnd && !winner ? null : m.audio,
-      sealTitle: opts.sealTitle || (isEnd ? 'Santa left you a note' : 'A scroll from Santa'),
+      sealTitle: opts.sealTitle || (isEnd ? 'LACMS left you a note' : 'A scroll from LACMS'),
       sealText: opts.sealText || 'Tap the seal to open it',
       autoOpen: !!opts.autoOpen,
       closeLabel: isEnd ? 'Close' : 'Got it. Let&rsquo;s go!'.replace('&rsquo;', '’'),
@@ -219,7 +219,7 @@
           instagram: 'Add your Instagram username (the one you follow us with).',
           already_joined: 'That email has already joined. Tap “Already started on another phone?” below to carry on.',
           closed: FX.now() < Date.parse(s.hunt_opens_at) ? 'The hunt opens ' + FX.day(s.hunt_opens_at) + ' at ' + FX.time(s.hunt_opens_at) + '.' : 'The hunt isn’t open right now.',
-          not_ready: 'Santa is still hiding the scrolls. Try again in a few minutes.',
+          not_ready: 'LACMS is still hiding the scrolls. Try again in a few minutes.',
           name: 'Add your name.', course: 'Choose your course.', year: 'Choose your year.'
         })[k] || (r.network ? 'No connection. Check your signal and try again.' : 'That didn’t work. Try again.');
       });
@@ -276,7 +276,7 @@
       }
       if (d.status === 'done') { FX.toast('You’ve already checked in at stop ' + d.stage + ' ✓'); return; }
       if (d.status === 'ahead') {
-        FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" style="background:radial-gradient(circle at 40% 30%,#e0363d,#6e1015)" aria-hidden="true">🤫</div><h2>Not so fast!</h2><p class="ws-p">This is stop ' + d.stage + ', but you&rsquo;re still looking for stop ' + (d.mine + 1) + '. Santa says the stops must be found in order. Solve your current scroll first.</p>' +
+        FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" style="background:radial-gradient(circle at 40% 30%,#e0363d,#6e1015)" aria-hidden="true">🤫</div><h2>Not so fast!</h2><p class="ws-p">This is stop ' + d.stage + ', but you&rsquo;re still looking for stop ' + (d.mine + 1) + '. LACMS says the stops must be found in order. Solve your current scroll first.</p>' +
           '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:16px" data-close>Back to my clue</button></div>', { label: 'Wrong stop' });
         FX.buzz([30, 50, 30]);
         return;
@@ -289,7 +289,7 @@
     var blob = null, isFinal = !!d.final, photoNeeded = d.photo_required !== false;
     FX.chime('magic'); FX.buzz([15, 50, 15, 50, 30]);
     var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge' + (isFinal ? ' is-final' : '') + '" aria-hidden="true">' + (isFinal ? '🎁' : STOP_ICONS[d.stage] || '⭐') + '</div>' +
-      '<span class="ws-kicker">Stop ' + d.stage + ' of 6</span><h2>' + (isFinal ? 'You found Santa&rsquo;s hiding place!' : 'You found it!') + '</h2>' +
+      '<span class="ws-kicker">Stop ' + d.stage + ' of 6</span><h2>' + (isFinal ? 'You found the LACMS hiding place!' : 'You found it!') + '</h2>' +
       '<p class="ws-p">' + (isFinal ? 'One last thing: snap a photo here to claim your finish. Then take the envelope, and leave the tag for the others.' : 'Prove you made it: take a selfie here, or a photo of the spot. Then your next scroll unrolls.') + '</p>' +
       '<div class="ws-photo-pick" data-pick><label><input type="file" accept="image/*" capture="user" data-file><span>🤳</span>Take a selfie</label><label><input type="file" accept="image/*" capture="environment" data-file><span>📸</span>Photo of the spot</label></div>' +
       '<div data-prev></div><div class="ws-progress" data-prog hidden><i></i></div><p class="ws-err" data-err></p>' +
@@ -355,7 +355,7 @@
       FX.rpc('ws_hunt_hint', { p_token: WS.token }).then(function (r) {
         hb.classList.remove('is-busy');
         if (r.data && r.data.ok) { WS.S.me = r.data.me; FX.chime('magic'); render(true); return; }
-        FX.toast(r.data && r.data.error === 'too_soon' ? 'Santa says: give it a little longer!' : 'Couldn’t get a hint right now.', true);
+        FX.toast(r.data && r.data.error === 'too_soon' ? 'LACMS says: give it a little longer!' : 'Couldn’t get a hint right now.', true);
       });
     }
   });

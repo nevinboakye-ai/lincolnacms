@@ -9,7 +9,7 @@
 --                    announcement banner, whether the public race board shows, and an optional phase override
 --   ws_stages        the hunt: stage 0 is the clue people get when they sign up; stages 1 to 6 are the six places
 --                    with a printed QR strip. Each stage has a secret that only its printed QR code carries, the
---                    clue that leads to the NEXT place, a hint, and the key for the encrypted Santa voice file.
+--                    clue that leads to the NEXT place, a hint, and the key for the encrypted voice file.
 --                    THE CLUES AND SECRETS ARE NOT IN THIS FILE: this repository is public, so they are loaded by a
 --                    separate private file (winter-hunt-secrets.sql) that the committee runs once in the SQL Editor.
 --   ws_players       one row per hunter (name, course, year, university email). Their progress is "stage".
