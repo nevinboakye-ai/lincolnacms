@@ -12492,17 +12492,17 @@ html.fb-embed main { padding-top: var(--space-3); }
   .news-post.is-folded .feed-item-meta { font-size: 0.72rem; margin: 0; }
 }
 
-/* Homepage: LACMS Wrapped as a slim one-line band */
-.wrp-wrap--slim .wrp { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 16px; padding: 14px 20px; border-radius: var(--radius-md); }
-.wrp-wrap--slim .wrp-bars { width: 40px; }
-.wrp-wrap--slim .wrp-text, .wrp-wrap--slim .wrp-chips { display: none; }
-.wrp-wrap--slim .wrp-body { gap: 4px; }
-.wrp-wrap--slim .wrp-title { font-size: clamp(1.15rem, 2.6vw, 1.45rem); }
-.wrp-wrap--slim .wrp-badge { padding: 2px 10px; font-size: 0.68rem; }
-.wrp-wrap--slim .wrp-go { padding: 10px 18px; font-size: 0.88rem; }
-@media (max-width: 720px) {
-  .wrp-wrap--slim .wrp { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; }
-  .wrp-wrap--slim .wrp-bars { width: 32px; }
-  .wrp-wrap--slim .wrp-title span { display: none; }
-  .wrp-wrap--slim .wrp-go { padding: 9px 14px; font-size: 0.82rem; text-align: center; }
+/* Homepage: LACMS Wrapped band, same size as the Winter Social banner above it */
+.wrp-wrap--slim { padding-block: 14px 0; }
+.wrp-wrap--slim .wrp { grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; padding: 16px 20px; border-radius: 18px; }
+.wrp-wrap--slim .wrp-bars { width: 34px; }
+.wrp-wrap--slim .wrp-text, .wrp-wrap--slim .wrp-chips, .wrp-wrap--slim .wrp-badge, .wrp-wrap--slim .wrp-title span { display: none; }
+.wrp-wrap--slim .wrp-body { gap: 2px; }
+.wrp-wrap--slim .wrp-title { font-family: inherit; font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.wrp-wrap--slim .wrp-short { display: block; font-size: .9rem; opacity: .88; }
+.wrp-wrap--slim .wrp-go { padding: 10px 16px; border-radius: 12px; font-size: .95rem; }
+.wrp-short { display: none; }
+@media (max-width: 560px) {
+  .wrp-wrap--slim .wrp { grid-template-columns: auto minmax(0, 1fr); }
+  .wrp-wrap--slim .wrp-go { grid-column: 1 / -1; text-align: center; }
 }
