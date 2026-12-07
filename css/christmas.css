@@ -1,5 +1,5 @@
 /* =========================================================
-   LACMS festive theme (Christmas)
+   LACMS festive (winter holidays) theme
 
    Everything here is scoped to html.xmas, which js/christmas.js adds
    or removes. The president turns it on or off from the dashboard
@@ -28,10 +28,10 @@ html.xmas {
 }
 
 html.xmas:not([data-theme="light"]) {
-  --color-bg: #1c0507;
-  --color-bg-alt: #24070a;
-  --color-surface: #2d0a0e;
-  --color-surface-raised: #381015;
+  --color-bg: #140405;
+  --color-bg-alt: #1b0507;
+  --color-surface: #250a0c;
+  --color-surface-raised: #301013;
   --color-border: rgba(255, 228, 204, 0.13);
   --color-border-strong: rgba(255, 228, 204, 0.27);
 
@@ -45,8 +45,8 @@ html.xmas:not([data-theme="light"]) {
 
   --accent-red: #ff8f93;
 
-  --header-bg: rgba(31, 6, 9, 0.8);
-  --header-bg-scrolled: rgba(31, 6, 9, 0.93);
+  --header-bg: rgba(20, 4, 5, 0.82);
+  --header-bg-scrolled: rgba(20, 4, 5, 0.94);
   color-scheme: dark;
 }
 
@@ -74,9 +74,9 @@ html.xmas body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(70% 45% at 50% -8%, rgba(193, 39, 45, 0.42), transparent 70%),
-    radial-gradient(45% 35% at 100% 40%, rgba(212, 166, 43, 0.08), transparent 70%),
-    radial-gradient(50% 40% at 0% 75%, rgba(30, 122, 70, 0.1), transparent 70%);
+    radial-gradient(70% 45% at 50% -8%, rgba(193, 39, 45, 0.36), transparent 70%),
+    radial-gradient(45% 35% at 100% 45%, rgba(30, 122, 70, 0.12), transparent 70%),
+    radial-gradient(50% 40% at 0% 75%, rgba(30, 122, 70, 0.14), transparent 70%);
 }
 html.xmas[data-theme="light"] body::before {
   background:
@@ -92,35 +92,7 @@ html.xmas:not([data-theme="light"]) .section--muted {
     var(--color-bg-alt);
 }
 
-/* ---------- Photo scrims: oxblood rather than black ---------- */
-html.xmas .hero-scrim {
-  background: linear-gradient(100deg,
-    rgba(28, 5, 7, 0.95) 0%,
-    rgba(40, 7, 10, 0.82) 36%,
-    rgba(60, 10, 14, 0.3) 70%,
-    rgba(60, 10, 14, 0.08) 100%);
-}
-html.xmas .programme-card-scrim {
-  background: linear-gradient(100deg,
-    rgba(28, 5, 7, 0.95) 0%,
-    rgba(40, 7, 10, 0.84) 40%,
-    rgba(60, 10, 14, 0.34) 72%,
-    rgba(60, 10, 14, 0.08) 100%);
-}
-@media (max-width: 760px) {
-  html.xmas .hero-scrim {
-    background: linear-gradient(180deg,
-      rgba(40, 7, 10, 0.32) 0%,
-      rgba(34, 6, 9, 0.6) 45%,
-      rgba(28, 5, 7, 0.97) 100%);
-  }
-  html.xmas .programme-card--photo .programme-card-scrim {
-    background: linear-gradient(180deg,
-      rgba(40, 7, 10, 0.25) 0%,
-      rgba(34, 6, 9, 0.62) 45%,
-      rgba(28, 5, 7, 0.97) 100%);
-  }
-}
+/* Photo scrims (home hero, programme cards) are left as they were: the photos look best untinted. */
 
 /* ---------- Header: fairy lights + a hat on the crest ---------- */
 html.xmas .site-header { position: relative; }
@@ -172,18 +144,18 @@ html.xmas .site-header .brand { position: relative; }
   width: 38px;
   height: 34px;
   pointer-events: none;
-  transform: rotate(-24deg);
-  transform-origin: 70% 90%;
+  transform: rotate(-18deg);
+  transform-origin: 50% 90%;
   animation: xmas-hat-wobble 7s ease-in-out infinite;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
   z-index: 1;
 }
 .xmas-hat svg { width: 100%; height: 100%; display: block; }
 @keyframes xmas-hat-wobble {
-  0%, 82%, 100% { transform: rotate(-24deg); }
-  86% { transform: rotate(-16deg); }
-  90% { transform: rotate(-28deg); }
-  94% { transform: rotate(-21deg); }
+  0%, 82%, 100% { transform: rotate(-18deg); }
+  86% { transform: rotate(-10deg); }
+  90% { transform: rotate(-22deg); }
+  94% { transform: rotate(-15deg); }
 }
 .site-topbar.is-scrolled .xmas-hat { width: 32px; height: 29px; left: -8px; top: -12px; }
 @media (max-width: 640px) { .xmas-hat { width: 34px; height: 30px; left: -8px; top: -13px; } }
@@ -297,7 +269,7 @@ html.xmas .page-hero { position: relative; }
 .xmas-bauble--1 { left: 18%; height: 62px; --s: 30px; --c1: #e6474d; --c2: #8b1a20; animation-delay: -1.2s; }
 .xmas-bauble--2 { left: 46%; height: 104px; --s: 40px; --c1: #f4d27a; --c2: #9b7215; animation-duration: 6.2s; }
 .xmas-bauble--3 { left: 74%; height: 46px; --s: 24px; --c1: #4cc584; --c2: #145c33; animation-delay: -2.6s; animation-duration: 4.4s; }
-.xmas-bauble--4 { left: 94%; height: 82px; --s: 20px; --c1: #fff6e4; --c2: #c9b79a; animation-delay: -0.4s; animation-duration: 5.6s; }
+.xmas-bauble--4 { left: 94%; height: 82px; --s: 20px; --c1: #4a4a4a; --c2: #0b0b0b; animation-delay: -0.4s; animation-duration: 5.6s; }
 @keyframes xmas-swing { 0%, 100% { transform: rotate(4deg); } 50% { transform: rotate(-4deg); } }
 html.xmas .page-hero > .container, html.xmas .page-hero > :not(.xmas-baubles) { position: relative; z-index: 1; }
 @media (max-width: 760px) {
@@ -455,7 +427,7 @@ html.xmas .intro-particle.p3 { background: radial-gradient(circle, rgba(232, 199
 }
 html.xmas[data-theme="light"] .xmas-intro-greeting { color: #a1171d; }
 
-/* ---------- The gold membership card, Christmas edition ---------- */
+/* ---------- The gold membership card, festive edition ---------- */
 html.xmas .member-card-face {
   border: 2px solid rgba(240, 212, 136, 0.6);
   background:

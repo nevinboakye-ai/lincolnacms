@@ -80,7 +80,7 @@
       }
       saved = v;
       render();
-      savedEl.textContent = isOn(v) ? 'Saved. The Christmas look is on for everyone.' : 'Saved. The website is back to its normal look.';
+      savedEl.textContent = isOn(v) ? 'Saved. The festive look is on for everyone.' : 'Saved. The website is back to its normal look.';
       savedEl.hidden = false;
       if (window.lacmsFestive) window.lacmsFestive.apply(v);
     });
