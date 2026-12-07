@@ -82,7 +82,7 @@
     return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Six stops. Six scrolls. <span class="ws-script">One prize.</span></h2></div></div>' +
       '<ol class="ws-steps">' +
       step('Find a hunt poster', 'They&rsquo;re up around campus on ' + esc(FX.weekday(s.hunt_opens_at)) + '. Scan the code to land here.', 0) +
-      step('Sign up in seconds', 'Your name, course, year and uni email. That&rsquo;s it.', 1) +
+      step('Sign up in seconds', 'Your name, course, year and uni email. Follow <b>@lincolnacms</b> and like the Winter Social post to be eligible.', 1) +
       step('Open your scroll', 'Santa reads you a riddle. Work out where on campus it points.', 2) +
       step('Scan the strip, snap a photo', 'Each stop has a strip with a QR code. Scan it, take a selfie (or a photo of the spot), and your next scroll unrolls.', 3) +
       step('Find the gift card', 'The last scroll leads to the exact spot. First one there wins the &pound;25 gift card.', 4) +
@@ -105,10 +105,10 @@
         '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read Santa&rsquo;s last scroll</button></div></section>';
     } else {
       var first = String(m.clue || '').split('\n')[0] || '';
+      out += '<button type="button" class="ws-scanbtn ws-rv" style="margin:14px 0 0" data-scan><span class="ws-scanbtn-ico" aria-hidden="true"><i></i><i></i><i></i><i></i>📷</span><span><b>Found the spot? Scan the strip</b><small>Opens the camera right here. No need to leave the page.</small></span></button>';
       out += '<section class="ws-sec ws-rv"><div class="ws-clue-card"><span class="ws-kicker">Scroll ' + scrollNo + ' of VII &middot; your clue to stop ' + (m.stage + 1) + '</span>' +
         '<h3>' + esc(m.clue_title || 'Your next clue') + '</h3><p>&ldquo;' + esc(first) + '&hellip;&rdquo;</p>' +
         '<div class="ws-clue-actions"><button type="button" class="ws-btn ws-btn--red ws-btn--block" data-open-scroll>📜 Open the scroll</button></div>' + hintHtml(m) + '</div></section>';
-      out += '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📷</i><p><b>Found the spot?</b> Look for the strip with the LACMS QR code and scan it with your phone&rsquo;s camera. It brings you straight back here to check in.</p></div></div>';
     }
     // The trail
     var pct = m.finished_at ? 100 : Math.round((m.stage / 6) * 100);
@@ -182,6 +182,10 @@
       '<label class="ws-field"><span>Course</span><select class="ws-select" name="course" required><option value="">Choose your course</option>' + COURSES.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
       '<label class="ws-field"><span>Year group</span><select class="ws-select" name="year" required><option value="">Choose your year</option>' + YEARS.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
       '<label class="ws-field"><span>University email</span><input class="ws-input" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required placeholder="12345678@students.lincoln.ac.uk"></label>' +
+      '<div class="ws-igbox"><div class="ws-igbox-head"><span class="ws-ig-logo" aria-hidden="true"></span><div><b>To be eligible</b><small>Follow us and like the Winter Social post. We check the winner&rsquo;s account before handing over the prize.</small></div></div>' +
+      '<div class="ws-igbtns"><a class="ws-btn ws-btn--ghost ws-btn--sm" href="https://www.instagram.com/lincolnacms/" target="_blank" rel="noopener">1. Follow @lincolnacms</a><a class="ws-btn ws-btn--ghost ws-btn--sm" href="' + esc(s.ig_post_url || 'https://www.instagram.com/lincolnacms/') + '" target="_blank" rel="noopener">2. Like the post ❤️</a></div>' +
+      '<label class="ws-field" style="margin-top:12px"><span>Your Instagram username</span><input class="ws-input" name="ig" autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="60" required placeholder="@yourname"></label>' +
+      '<label class="ws-check" style="margin-top:10px"><input type="checkbox" name="igok" required><span>I follow @lincolnacms and I&rsquo;ve liked the Winter Social post.</span></label></div>' +
       '<label class="ws-check"><input type="checkbox" name="ok" required><span>I agree to my first name, course and progress showing on the live race, and to the committee seeing my check-in photos and email to run the hunt. These are deleted after the prize is handed over.</span></label>' +
       '<p class="ws-err" data-err></p><button type="submit" class="ws-btn ws-btn--gold ws-btn--block">Start hunting 🎄</button>' +
       '<button type="button" class="ws-linkbtn" data-to-resume>Already started on another phone?</button></form>', { label: 'Join the treasure hunt' });
@@ -194,11 +198,14 @@
       if (!course) { err.textContent = 'Choose your course.'; return; }
       if (!year) { err.textContent = 'Choose your year.'; return; }
       if (!/^[a-z0-9._%+-]+@(students\.)?lincoln\.ac\.uk$/.test(email)) { err.textContent = 'Use your University of Lincoln email (it ends in @students.lincoln.ac.uk).'; f.email.focus(); return; }
+      var ig = f.ig.value.trim().toLowerCase().replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '');
+      if (!/^[a-z0-9._]{1,30}$/.test(ig)) { err.textContent = 'Add your Instagram username (the one you follow us with).'; f.ig.focus(); return; }
+      if (!f.igok.checked) { err.textContent = 'Follow @lincolnacms and like the Winter Social post, then tick the box.'; return; }
       if (!f.ok.checked) { err.textContent = 'Tick the box to agree, then you&rsquo;re in.'.replace('&rsquo;', '’'); return; }
       var btn = $('button[type="submit"]', f); btn.classList.add('is-busy'); err.textContent = '';
       var tok = FX.randKey(24);
       FX.unlockAudio();
-      FX.rpc('ws_hunt_join', { p_name: name, p_course: course, p_year: year, p_email: email, p_token: tok }).then(function (r) {
+      FX.rpc('ws_hunt_join', { p_name: name, p_course: course, p_year: year, p_email: email, p_token: tok, p_instagram: ig }).then(function (r) {
         btn.classList.remove('is-busy');
         if (r.data && r.data.ok) {
           saveToken(tok, r.data.me);
@@ -210,6 +217,7 @@
         var k = r.data && r.data.error;
         err.textContent = ({
           email: 'Use your University of Lincoln email (it ends in @students.lincoln.ac.uk).',
+          instagram: 'Add your Instagram username (the one you follow us with).',
           already_joined: 'That email has already joined. Tap “Already started on another phone?” below to carry on.',
           closed: FX.now() < Date.parse(s.hunt_opens_at) ? 'The hunt opens ' + FX.day(s.hunt_opens_at) + ' at ' + FX.time(s.hunt_opens_at) + '.' : 'The hunt isn’t open right now.',
           not_ready: 'Santa is still hiding the scrolls. Try again in a few minutes.',
@@ -353,7 +361,7 @@
     }
   });
 
-  WS.hunt = { saveToken: saveToken, openScroll: openScroll, render: render };
+  WS.hunt = { saveToken: saveToken, openScroll: openScroll, render: render, checkpoint: function (secret) { WS.params.cp = secret; handleCheckpoint(); } };
   WS.views.hunt = {
     render: render,
     onEnter: function () { },

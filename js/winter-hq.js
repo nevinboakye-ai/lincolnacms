@@ -88,7 +88,7 @@
     P.forEach(function (p) { photos += p.checkins.filter(function (c) { return c.photo; }).length; hints += (p.hints || []).length; });
     var winner = P.filter(function (p) { return p.position === 1; })[0];
     var h = '<div class="hq-stats"><div class="hq-stat"><b>' + P.length + '</b><small>hunters</small></div><div class="hq-stat"><b>' + fin.length + '</b><small>finished</small></div><div class="hq-stat"><b>' + photos + '</b><small>check-in photos</small></div><div class="hq-stat"><b>' + hints + '</b><small>hints used</small></div></div>';
-    if (winner) h += '<div class="ws-claimed" style="margin-top:12px"><i>🏆</i><div><b>' + esc(winner.name) + ' found the gift card</b><span>' + esc(winner.course) + ', ' + esc(winner.year) + ' &middot; ' + esc(FX.time(winner.finished_at)) + ' &middot; <a href="mailto:' + esc(winner.email) + '">' + esc(winner.email) + '</a></span></div></div>';
+    if (winner) h += '<div class="ws-claimed" style="margin-top:12px"><i>🏆</i><div><b>' + esc(winner.name) + ' found the gift card</b><span>' + esc(winner.course) + ', ' + esc(winner.year) + ' &middot; ' + esc(FX.time(winner.finished_at)) + ' &middot; <a href="mailto:' + esc(winner.email) + '">' + esc(winner.email) + '</a>' + (winner.instagram ? '<br>' + (winner.ig_verified ? '✓ Instagram checked (@' + esc(winner.instagram) + ')' : '⚠️ Before handing over the prize, check <a href="https://www.instagram.com/' + esc(winner.instagram) + '/" target="_blank" rel="noopener">@' + esc(winner.instagram) + '</a> follows us and liked the post, then tap &ldquo;Follows &amp; liked&rdquo; in Hunters.') : '') + '</span></div></div>';
     h += '<div class="hq-track"><div class="hq-track-head"><h2>The race</h2><span class="ws-live-pill">' + esc(FX.time(new Date(FX.now()).toISOString())) + '</span></div><div class="hq-lanes">';
     for (var i = 6; i >= 0; i--) {
       var st = D.stages[i] || {}, here = P.filter(function (p) { return p.stage === i; });
@@ -132,11 +132,13 @@
       }
       return '<div class="hq-player' + (p.flagged ? ' is-flagged' : '') + '"><div class="hq-player-top"><span class="ws-runner" style="padding:0;border:0;background:none;display:block"><span class="av av-' + (p.col % 8) + '" style="width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-weight:800">' + esc(p.name.charAt(0).toUpperCase()) + '</span></span>' +
         '<div><b>' + esc(p.name) + (p.position ? ' &middot; ' + (p.position === 1 ? '🏆 1st' : '#' + p.position) : '') + '</b><small>' + esc(p.course) + ', ' + esc(p.year) + ' &middot; <a href="mailto:' + esc(p.email) + '" style="color:var(--ws-gold)">' + esc(p.email) + '</a></small>' +
+        (p.instagram ? '<small>Instagram: <a href="https://www.instagram.com/' + esc(p.instagram) + '/" target="_blank" rel="noopener" style="color:var(--ws-gold)">@' + esc(p.instagram) + '</a> ' + (p.ig_verified ? '<b style="color:#b9f2cf">✓ checked</b>' : '<span style="color:#ffe7a3">not checked yet</span>') + '</small>' : '') +
         '<small>Stop ' + p.stage + '/6 &middot; started ' + esc(FX.time(p.started_at)) + (p.finished_at ? ' &middot; finished ' + esc(FX.time(p.finished_at)) + ' (' + esc(FX.dur(Date.parse(p.finished_at) - Date.parse(p.started_at))) + ')' : ' &middot; last move ' + esc(FX.ago(p.stage_at))) + ((p.hints || []).length ? ' &middot; ' + p.hints.length + ' hint' + (p.hints.length > 1 ? 's' : '') : '') + '</small>' +
         (p.note ? '<small style="color:#ffe7a3">Note: ' + esc(p.note) + '</small>' : '') + '</div><span class="ws-status' + (p.test ? ' is-soon' : p.flagged ? ' is-closed' : p.finished_at ? ' is-revealed' : ' is-live') + '">' + (p.test ? '🧪 Test' : p.flagged ? 'Hidden' : p.finished_at ? 'Finished' : 'Hunting') + '</span></div>' +
         '<div class="hq-photos">' + cells + '</div>' +
         '<div class="hq-actions"><button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="' + (p.flagged ? 'unflag' : 'flag') + '" data-id="' + esc(p.id) + '">' + (p.flagged ? 'Show on the race again' : 'Hide from the race') + '</button>' +
         '<select class="ws-select" style="min-height:40px;width:auto;padding:8px 36px 8px 12px;font-size:14px" data-stage="' + esc(p.id) + '" aria-label="Move back to a stop"><option value="">Move back to&hellip;</option>' + [0, 1, 2, 3, 4, 5].filter(function (n) { return n < p.stage; }).map(function (n) { return '<option value="' + n + '">' + (n ? 'Stop ' + n : 'The start') + '</option>'; }).join('') + '</select>' +
+        (p.instagram ? '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="' + (p.ig_verified ? 'unverify' : 'verify') + '" data-id="' + esc(p.id) + '">' + (p.ig_verified ? 'Undo Instagram check' : '✓ Follows &amp; liked') + '</button>' : '') +
         '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="note" data-id="' + esc(p.id) + '">Note</button>' +
         '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" style="color:#ffb3b6" data-act="delete" data-id="' + esc(p.id) + '">Delete</button></div></div>';
     }).join('');
@@ -223,6 +225,7 @@
     h += '<div class="ws-card"><span class="ws-kicker">Times (UK time)</span><div class="ws-form"><div class="hq-row hq-row--2">' + dt('hunt_opens_at', 'Hunt opens') + dt('hunt_closes_at', 'Hunt closes') + '</div><div class="hq-row hq-row--2">' + dt('event_starts_at', 'Social starts') + dt('event_ends_at', 'Social ends') + '</div>' + dt('feedback_opens_at', 'Feedback opens') +
       '<button type="button" class="ws-btn ws-btn--gold ws-btn--sm" data-save-times>Save times</button></div></div>';
     h += '<div class="ws-card"><span class="ws-kicker">The hunt</span><div class="ws-form">' + sw('hunt_paused', '<b>Pause the hunt</b> (nobody can join or check in)', s.hunt_paused) + sw('public_race', '<b>Show the live race</b> on the portal (first names and courses only)', s.public_race) + sw('photo_required', '<b>Photo required</b> at every stop', s.photo_required) +
+      '<label class="ws-field"><span>Link to the Winter Social Instagram post (hunters must like it)</span><input class="ws-input" type="url" data-igpost value="' + esc(s.ig_post_url || '') + '" placeholder="https://www.instagram.com/p/..."></label>' +
       '<label class="ws-field"><span>Minutes before a hint unlocks</span><input class="ws-input" type="number" min="0" max="60" data-hintwait value="' + s.hint_wait_minutes + '" style="max-width:140px"></label></div></div>';
     h += '<div class="ws-card"><span class="ws-kicker">The clues</span>' + (missing ? '<p class="ws-p" style="color:#ffb3b6"><b>' + missing + ' clue' + (missing > 1 ? 's are' : ' is') + ' missing.</b> Run the private <code>winter-hunt-secrets.sql</code> in the Supabase SQL Editor (it isn&rsquo;t in GitHub, so the clues stay secret).</p>' : '<p class="ws-p">All seven scrolls are loaded. Editing a clue switches that scroll from the recorded Santa voice to the phone&rsquo;s own voice.</p>') +
       D.stages.map(function (x) {
@@ -291,6 +294,7 @@
     if (t.matches('[data-opt]')) { if (t.getAttribute('data-opt') === 'places') showPlaces = t.checked; else showPhotos = t.checked; return; }
     if (t.matches('[data-sw]')) { var p = {}; p[t.getAttribute('data-sw')] = t.checked; call('ws_admin_save_settings', { p: p }, 'Saved.'); return; }
     if (t.matches('[data-phase]')) { call('ws_admin_save_settings', { p: { phase: t.value } }, 'Saved. The portal switches within a few seconds.'); return; }
+    if (t.matches('[data-igpost]')) { var u = t.value.trim(); if (u && !/^https:\/\/(www\.)?instagram\.com\//i.test(u)) { msg('Paste the full Instagram post link (it starts with https://www.instagram.com/).', true); return; } call('ws_admin_save_settings', { p: { ig_post_url: u } }, 'Saved. The “Like the post” button now opens it.'); return; }
     if (t.matches('[data-hintwait]')) { call('ws_admin_save_settings', { p: { hint_wait: Math.max(0, Math.min(60, parseInt(t.value, 10) || 0)) } }, 'Saved.'); return; }
     if (t.matches('[data-stage]') && t.value !== '') { if (window.confirm('Move this hunter back? Their later check-ins are removed.')) call('ws_admin_player', { p_id: t.getAttribute('data-stage'), p_action: 'stage', p_value: t.value }, 'Moved.'); else t.value = ''; }
   });
@@ -313,7 +317,7 @@
   function playerAct(act, id) {
     if (act === 'delete') { if (!window.confirm('Delete this hunter and their photos?')) return; FX.rpc('ws_admin_player', { p_id: id, p_action: 'delete' }).then(function (r) { var files = (r.data && r.data.files) || []; if (files.length) supabaseClient.storage.from('winter-hunt').remove(files); lastSig = ''; load(); msg('Deleted.'); }); return; }
     if (act === 'note') { var p = D.players.filter(function (x) { return x.id === id; })[0]; var v = window.prompt('Note for the committee', (p && p.note) || ''); if (v != null) call('ws_admin_player', { p_id: id, p_action: 'note', p_value: v }, 'Note saved.'); return; }
-    call('ws_admin_player', { p_id: id, p_action: act }, act === 'flag' ? 'Hidden from the race.' : 'Back on the race.');
+    call('ws_admin_player', { p_id: id, p_action: act }, { flag: 'Hidden from the race.', unflag: 'Back on the race.', verify: 'Marked as following and liked ✓', unverify: 'Instagram check undone.' }[act]);
   }
   function story(kind, btn) {
     if (!window.WSStory) return;
