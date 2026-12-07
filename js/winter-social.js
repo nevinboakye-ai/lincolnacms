@@ -285,7 +285,7 @@
       '<div style="margin-top:22px"><a class="ws-btn ws-btn--ghost ws-btn--block" href="#give" data-go="give">' + ICON.heart + 'Meet our two charities</a></div></section>';
 
     // LACMS Wrapped
-    h += '<section class="ws-sec ws-rv">' + wrappedMini() + '</section>';
+    h += '<section class="ws-sec ws-rv">' + wrappedCard() + '</section>';
 
     h += '<p class="ws-foot">Lincoln African Caribbean Medical Society &middot; <a href="index.html">lincolnacms.uk</a><br>Questions? <a href="mailto:acms@lincolnsu.com">acms@lincolnsu.com</a></p>';
     return h;
@@ -346,12 +346,6 @@
       (compact ? '' : '<div class="ws-wrapped-chips">' + chips + '</div>') +
       '<span class="ws-btn ws-btn--light ws-btn--sm" style="margin-top:' + (compact ? '14px' : '0') + '">' + (open ? 'Have your say' : 'Open Wrapped') + ICON.arrow + '</span>' +
       (c && c.ballots ? '<p class="ws-small" style="margin-top:10px;color:rgba(255,255,255,.7)">' + c.ballots + ' people have voted so far</p>' : '') + '</a>';
-  }
-  // A one-line Wrapped card for the home page
-  function wrappedMini() {
-    var soon = WS.wedSoon(), c = wrapped && wrapped.campaign, open = !c || c.open;
-    var sub = soon ? 'Coming soon: voting opens Wednesday 9th' : open ? 'Vote for the semester&rsquo;s best' : (c && c.show_results ? 'The results are out' : 'Voting has closed');
-    return (soon ? '<div' : '<a href="wrapped.html"') + ' class="ws-wrapped-mini' + (soon ? ' is-soon' : '') + '"><span class="wi" aria-hidden="true">📊</span><span class="wt"><b>LACMS Wrapped</b><small>' + sub + '</small></span>' + (soon ? '<span class="wb">Soon</span></div>' : '<span class="wa" aria-hidden="true">' + ICON.arrow + '</span></a>');
   }
   WS.wrappedCard = wrappedCard;
 
