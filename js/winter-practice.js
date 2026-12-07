@@ -7,7 +7,7 @@
   var WS = window.WS, FX = window.WSFX;
   if (!WS || !FX) return;
   var AUDIO = { file: 'Media/winter-social/voice/practice.bin', key: 'pfj0hOnnbiO87TEhsVAE9lHvhDl0nPDFhxrH9CwEeLE' };
-  var CLUE = 'Where the queue’s always long and the coffee’s on tap,\ngrab a seat by the window, but don’t take a nap.\nLook under the table, right next to the plug:\nthe strip’s taped down there. Scan it quick, and don’t tug!';
+  var CLUE = 'Where the coffee\u2019s gone cold and the flashcards pile high,\nand there\u2019s an OSCE tomorrow (don\u2019t ask us why),\nfind the skeleton grinning like he\u2019s seen the mark scheme:\nthe strip\u2019s by his feet. Yes, he\u2019s living the dream.';
 
   function step(n) { return '<span class="ws-kicker">Practice round &middot; step ' + n + ' of 3</span>'; }
 
@@ -33,7 +33,7 @@
   function findSheet() {
     var sh = FX.sheet('<div class="ws-arrive">' + step(2) +
       '<h2>Head to the spot</h2>' +
-      '<p class="ws-p">That riddle points to a café table by the window. At every real stop you’ll find a strip like this one, taped where the riddle says:</p>' +
+      '<p class="ws-p">That riddle points to the skeleton in the Medical School (just practice: there’s no strip there tomorrow). At every real stop you’ll find a strip like this one, taped where the riddle says:</p>' +
       '<div class="ws-demo-strip ws-demo-strip--card" aria-hidden="true"><div class="l"><small>The LACMS Winter</small><b>Treasure Hunt</b><span>Stop 1 of 6</span></div><div class="q"><i></i></div></div>' +
       '<p class="ws-p">You scan it right here on this page. No need to leave the site.</p>' +
       '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-demo-scan>Try a practice scan 📷</button></div>', { label: 'Practice round, step 2' });

@@ -19,7 +19,7 @@
   }
   // Fetch + decrypt one recording -> { url, lines: [[start, end], ...], dur }
   // Bump VOICE_V whenever the recordings are re-made, so phones don't keep playing a cached old file.
-  var VOICE_V = '5';
+  var VOICE_V = '6';
   function loadVoice(audio) {
     if (!audio || !audio.file || !audio.key || !window.crypto || !crypto.subtle) return Promise.reject(new Error('no voice'));
     var ck = audio.file + '#' + audio.key;
