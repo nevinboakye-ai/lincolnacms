@@ -14,7 +14,7 @@
 --                    separate private file (winter-hunt-secrets.sql) that the committee runs once in the SQL Editor.
 --   ws_players       one row per hunter (name, course, year, university email). Their progress is "stage".
 --   ws_checkins      every arrival at a place, with the photo they took there (private bucket "winter-hunt")
---   ws_games         the games on the night (musical chairs, karaoke, charades, sip & paint, FIFA, best festive fit)
+--   ws_games         the games on the night (musical chairs, karaoke, charades, sip & paint, FIFA)
 --   ws_nominees      who can be voted for in each game. Paintings can be entered by attendees with a photo
 --                    (public bucket "winter-paint", shown only once the committee approves them)
 --   ws_votes         one vote per phone per game (the phone's random key is stored scrambled)
@@ -40,7 +40,7 @@ create extension if not exists pgcrypto with schema extensions;
 -- 1. Tables
 create table if not exists public.ws_settings (
   id int primary key default 1 check (id = 1),
-  hunt_opens_at timestamptz not null default '2026-12-08 09:00:00 Europe/London',
+  hunt_opens_at timestamptz not null default '2026-12-08 12:00:00 Europe/London',
   hunt_closes_at timestamptz not null default '2026-12-08 21:00:00 Europe/London',
   hunt_paused boolean not null default false,
   event_starts_at timestamptz not null default '2026-12-09 18:30:00 Europe/London',
@@ -127,8 +127,7 @@ insert into public.ws_games (key, title, emoji, blurb, kind, attendee_entries, s
   ('karaoke', 'Karaoke', '🎤', 'Vote for the voice (or the confidence) that stole the night.', 'vote', false, 2),
   ('charades', 'Charades', '🎭', 'No words, all drama. The winning team is crowned here.', 'judged', false, 3),
   ('sip_paint', 'Sip & Paint', '🎨', 'Best painting of the night. Enter yours with a photo, then vote.', 'vote', true, 4),
-  ('fifa', 'FIFA Tournament', '🎮', 'Bragging rights on the line. One champion, zero excuses.', 'judged', false, 5),
-  ('festive_fit', 'Best Festive Fit', '🧣', 'Christmas jumpers, sparkle, full Santa: who dressed the part?', 'vote', false, 6)
+  ('fifa', 'FIFA Tournament', '🎮', 'Bragging rights on the line. One champion, zero excuses.', 'judged', false, 5)
 on conflict (key) do nothing;
 
 create table if not exists public.ws_nominees (
