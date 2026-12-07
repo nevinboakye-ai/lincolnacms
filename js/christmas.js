@@ -1,10 +1,10 @@
-// LACMS festive theme (Christmas).
+// LACMS festive (winter holidays) theme. No Christmas wording anywhere on the site, by request.
 //
 // Loaded in <head> on every page (straight after the light/dark script) so
 // the festive colours are in place before first paint. It adds html.xmas,
 // which switches on everything in css/christmas.css, then once the page has
 // loaded it adds the decorations: snowfall, fairy lights under the header, a
-// hat on the crest, baubles on page headers, a countdown chip, a snowy footer
+// bobble hat on the crest, baubles on page headers, a countdown chip, a snowy footer
 // and the Christmas edition of the membership card.
 //
 // THE ON/OFF SWITCH: the president sets it on the dashboard (Festive theme).
@@ -122,8 +122,7 @@
   }
 
   var ICON_FLAKE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3 10.2l3.4.8-1 3.3M21 13.8l-3.4-.8 1-3.3M3.6 14.6 6.4 13l-.9-3.3M20.4 9.4 17.6 11l.9 3.3"/><path class="xmas-slash" d="M3 3l18 18" stroke-width="2.2"/></svg>';
-  var ICON_TREE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 15 7h-1.6l3.3 4.6h-1.9L18.8 17H5.2l4-5.4H7.3L10.6 7H9z" fill="#49c07a"/><rect x="10.8" y="17" width="2.4" height="3.6" rx=".6" fill="#c08a4a"/><circle cx="12" cy="2.6" r="1.5" fill="#f0d488"/><circle cx="10" cy="10.3" r=".9" fill="#ff7a80"/><circle cx="14.2" cy="13.6" r=".9" fill="#f0d488"/><circle cx="9.4" cy="15.2" r=".9" fill="#fff4dc"/></svg>';
-  var HAT = '<svg viewBox="0 0 64 56" aria-hidden="true"><path d="M8 44 C10 26 22 8 40 6 C50 5 56 12 58 22 C54 18 50 17 46 20 C42 30 42 38 44 44 Z" fill="#c1272d"/><path d="M8 44 C10 26 22 8 40 6 C33 12 27 24 24 44 Z" fill="#e2474d" opacity=".55"/><rect x="4" y="40" width="44" height="12" rx="6" fill="#fbf3e6"/><circle cx="57" cy="26" r="6.5" fill="#fbf3e6"/></svg>';
+  var HAT = '<svg viewBox="0 0 64 56" aria-hidden="true"><path d="M10 40 C10 20 20 10 32 10 C44 10 54 20 54 40 Z" fill="#c1272d"/><path d="M18 18 C24 13 40 13 46 18 L50 26 C40 21 24 21 14 26 Z" fill="#1e7a46"/><path d="M12 31 C24 26 40 26 52 31 L53 36 C40 31 24 31 11 36 Z" fill="#111"/><rect x="6" y="38" width="52" height="12" rx="6" fill="#1e7a46"/><path d="M10 41h44M10 44h44M10 47h44" stroke="#14532f" stroke-width="1"/><circle cx="32" cy="8" r="7" fill="#fbf3e6"/></svg>';
   var BOW = '<svg viewBox="0 0 60 42" aria-hidden="true"><defs><linearGradient id="xmasGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c4"/><stop offset=".45" stop-color="#f0d488"/><stop offset="1" stop-color="#9b7215"/></linearGradient></defs><path d="M30 22 C18 4 2 6 4 16 C6 26 20 26 30 22Z" fill="url(#xmasGold)"/><path d="M30 22 C42 4 58 6 56 16 C54 26 40 26 30 22Z" fill="url(#xmasGold)"/><path d="M28 22 L20 41 L26 38 L29 42 L31 23Z" fill="#c9a03c"/><path d="M32 22 L40 41 L34 38 L31 42 L29 23Z" fill="#e2b84a"/><ellipse cx="30" cy="21" rx="6" ry="5.5" fill="#f6dc95" stroke="#9b7215" stroke-width="1"/></svg>';
 
   function decorateHeader() {
@@ -183,19 +182,10 @@
     }
   }
 
-  function countdownText() {
-    var now = new Date();
-    var y = now.getFullYear();
-    var m = now.getMonth(), d = now.getDate();
-    if (m === 11 && d === 24) return 'One more sleep until <strong>Christmas</strong>';
-    if (m === 11 && d === 25) return '<strong>Merry Christmas</strong> from all of us at LACMS';
-    if (m === 11 && d > 25 && d < 31) return '<strong>Season&rsquo;s greetings</strong> from LACMS';
-    if ((m === 11 && d === 31) || (m === 0 && d <= 6)) return '<strong>Happy New Year</strong> from LACMS';
-    var xmas = new Date(y, 11, 25);
-    var today = new Date(y, m, d);
-    var days = Math.round((xmas - today) / 86400000);
-    if (days < 0 || days > 60) return '<strong>Season&rsquo;s greetings</strong> from LACMS';
-    return days + ' sleeps until <strong>Christmas</strong>';
+  function chipText() {
+    var d = new Date(), m = d.getMonth();
+    if ((m === 11 && d.getDate() === 31) || m === 0) return '<strong>Happy New Year</strong> from LACMS';
+    return '<strong>Happy holidays</strong> from LACMS';
   }
 
   function decorateChips() {
@@ -213,7 +203,7 @@
     }
     spots.forEach(function (s) {
       if (s[0].querySelector('.xmas-chip')) return;
-      var chip = el('p', 'xmas-chip', '<span class="xmas-chip-icon">' + ICON_TREE + '</span><span>' + countdownText() + '</span>');
+      var chip = el('p', 'xmas-chip', '<span class="xmas-chip-icon">' + ICON_FLAKE.replace('<path class="xmas-slash" d="M3 3l18 18" stroke-width="2.2"/>', '') + '</span><span>' + chipText() + '</span>');
       s[0].insertBefore(chip, s[1] || null);
     });
   }
@@ -235,7 +225,7 @@
       '<div class="xmas-trees" aria-hidden="true">' + trees +
         '<i class="xmas-star" style="left:21%;top:30%"></i><i class="xmas-star" style="left:78%;top:18%;animation-delay:-1.4s"></i><i class="xmas-star" style="left:62%;top:46%;animation-delay:-2.2s"></i>' +
       '</div>' +
-      '<p class="xmas-footer-greeting">Merry Christmas from LACMS<small>and a happy new year</small></p>');
+      '<p class="xmas-footer-greeting">Happy holidays from LACMS<small>and a happy new year</small></p>');
     footer.insertBefore(scene, footer.firstChild);
     if (!reduceMotion) scene.querySelector('.xmas-footer-greeting').appendChild(snowToggle('xmas-snow-pill', true));
   }
@@ -243,7 +233,7 @@
   function decorateIntro() {
     var splash = document.querySelector('.intro-splash .intro-content');
     if (!splash || splash.querySelector('.xmas-intro-greeting')) return;
-    var g = el('span', 'xmas-intro-greeting', 'Merry Christmas');
+    var g = el('span', 'xmas-intro-greeting', 'Happy holidays');
     splash.appendChild(g);
   }
 
@@ -270,7 +260,7 @@
     for (var j = 0; j < backs.length; j++) {
       if (backs[j].querySelector('.member-card-back-festive')) continue;
       var name = backs[j].querySelector('.member-card-back-name');
-      var greet = el('span', 'member-card-back-festive', 'Merry Christmas');
+      var greet = el('span', 'member-card-back-festive', 'Happy holidays');
       backs[j].insertBefore(greet, name ? name.nextSibling : null);
     }
   }
