@@ -48,6 +48,14 @@
     return 'after';
   };
   WS.settings = st;
+  // Wednesday's games and LACMS Wrapped stay "coming soon" until the day of the social.
+  WS.wedSoon = function () {
+    var ph = WS.phase();
+    if (ph === 'live' || ph === 'after') return false;
+    if (WS.preview && WS.preview()) return ph === 'promo' || ph === 'hunt';
+    return FX.ymd(FX.now()) < FX.ymd(ms(st().event_starts_at));
+  };
+  var SOON_WRAPPED = '<div class="ws-wrapped ws-soon-card"><div class="ws-wrapped-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><span class="wk">Coming soon</span><h3>LACMS Wrapped</h3><p>The semester&rsquo;s best moments, songs and Member of the Semester. Voting opens on Wednesday 9th.</p></div>';
   WS.feedbackOpen = function () { var s = st(); return s.phase === 'after' || FX.now() >= ms(s.feedback_opens_at); };
 
   // ---------------------------------------------------------------------
@@ -279,12 +287,6 @@
     // LACMS Wrapped
     h += '<section class="ws-sec ws-rv">' + wrappedCard() + '</section>';
 
-    // The posts
-    h += '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">As seen on Instagram</span><h2 class="ws-h2">The announcement</h2></div></div>' +
-      '<div class="ws-car" aria-label="The Winter Social announcement posts">' +
-      [1, 2, 3].map(function (i) { return '<img src="Media/winter-social/slide-' + i + '.webp" alt="Winter Social announcement, slide ' + i + ' of 3" loading="lazy" decoding="async" width="1080" height="1354">'; }).join('') +
-      '</div></section>';
-
     h += '<p class="ws-foot">Lincoln African Caribbean Medical Society &middot; <a href="index.html">lincolnacms.uk</a><br>Questions? <a href="mailto:acms@lincolnsu.com">acms@lincolnsu.com</a></p>';
     return h;
   }
@@ -318,10 +320,10 @@
     var hunt = me ? (me.finished_at ? 'You finished the hunt' : 'Stop ' + Math.min(6, me.stage + 1) + ' of 6 next') : (ph === 'promo' ? 'Starts ' + FX.weekday(st().hunt_opens_at) + ' ' + FX.time(st().hunt_opens_at) : '£25 gift card up for grabs');
     var votes = S && S.games ? S.games.filter(function (g) { return g.status === 'live'; }).length : 0;
     var wins = S && S.games ? S.games.filter(function (g) { return g.status === 'revealed'; }).length : 0;
-    return '<a class="ws-qa ws-qa--green ws-rv" style="--d:0" href="#hunt" data-go="hunt"><span class="qi">🗺️</span><span><b>Treasure Hunt</b><small>' + esc(hunt) + '</small></span></a>' +
-      '<a class="ws-qa ws-qa--gold ws-rv" style="--d:1" href="#games" data-go="games"><span class="qi">🏆</span><span><b>Games &amp; Winners</b><small>' + (votes ? votes + ' vote' + (votes > 1 ? 's' : '') + ' open now' : wins ? wins + ' winner' + (wins > 1 ? 's' : '') + ' crowned' : 'Vote on the night') + '</small></span></a>' +
+    return '<a class="ws-qa ws-qa--green ws-rv" style="--d:0" href="#hunt" data-go="hunt"><span class="qi">🗺️</span><span><b>Tuesday 8th: Treasure Hunt</b><small>' + esc(hunt) + '</small></span></a>' +
+      '<a class="ws-qa ws-qa--gold ws-rv" style="--d:1" href="#games" data-go="games"><span class="qi">🎉</span><span><b>Wednesday 9th: Winter Social</b><small>' + (WS.wedSoon() ? 'Coming soon' : votes ? votes + ' vote' + (votes > 1 ? 's' : '') + ' open now' : wins ? wins + ' winner' + (wins > 1 ? 's' : '') + ' crowned' : 'Vote on the night') + '</small></span></a>' +
       '<a class="ws-qa ws-qa--red ws-rv" style="--d:2" href="#give" data-go="give"><span class="qi">❤️</span><span><b>Give</b><small>Sickle Cell Society &amp; Lincoln Foodbank</small></span></a>' +
-      '<a class="ws-qa ws-qa--ink ws-rv" style="--d:3" href="wrapped.html"><span class="qi">📊</span><span><b>LACMS Wrapped</b><small>Vote for the semester&rsquo;s best</small></span></a>' +
+      (WS.wedSoon() ? '<div class="ws-qa ws-qa--ink ws-qa--soon ws-rv" style="--d:3"><span class="qi">📊</span><span><b>LACMS Wrapped</b><small>Coming soon</small></span></div>' : '<a class="ws-qa ws-qa--ink ws-rv" style="--d:3" href="wrapped.html"><span class="qi">📊</span><span><b>LACMS Wrapped</b><small>Vote for the semester&rsquo;s best</small></span></a>') +
       '<a class="ws-qa ws-qa--wide ws-rv" style="--d:4;background:linear-gradient(150deg,rgba(255,245,230,.1),rgba(255,245,230,.04))" href="#say" data-go="say"><span class="qi">💬</span><span><b>Your say</b><small>' + (WS.feedbackOpen() ? 'Feedback is open. It takes a minute.' : 'Feedback opens on the night') + '</small></span></a>';
   }
   function exCard(emoji, title, text, i) {
@@ -332,6 +334,7 @@
   var wrapped = null;
   if (FX.ready()) FX.rpc('wrapped_get', {}).then(function (r) { if (r.data && r.data.ok) { wrapped = r.data; WS.sig = {}; renderAll(); } });
   function wrappedCard(compact) {
+    if (WS.wedSoon()) return SOON_WRAPPED;
     var c = wrapped && wrapped.campaign, cats = (wrapped && wrapped.categories) || [];
     var open = !c || c.open;
     var chips = cats.slice(0, 6).map(function (k) { return '<span>' + (k.emoji ? esc(k.emoji) + ' ' : '') + esc(k.title) + '</span>'; }).join('');
@@ -366,6 +369,14 @@
   var openGames = {};
   function gamesHtml() {
     var S = WS.S, ph = WS.phase();
+    if (WS.wedSoon()) {
+      return '<div class="ws-hunt-hero ws-rv" style="background:var(--ws-noise),radial-gradient(130% 100% at 50% 0%,#b8861c 0%,#6d4a06 50%,#2a1a04 100%)">' +
+        '<span class="ws-kicker" style="color:#fff3d0">Wednesday 9th</span><h1><small>The LACMS</small>Winter Social</h1>' +
+        '<p class="ws-p" style="color:rgba(255,255,255,.85);max-width:34ch;margin:8px auto 0">LMS0008, 6.30 to 9.30pm.</p></div>' +
+        '<div class="ws-card ws-done ws-rv" style="margin-top:14px"><div class="big">🎁</div><h2>Coming soon</h2><p class="ws-p">Games, voting and the winners all open here on Wednesday. Until then, good luck in the treasure hunt!</p>' +
+        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-ics>' + ICON.cal + 'Add the social to my calendar</button></div>' +
+        '<section class="ws-sec ws-rv">' + SOON_WRAPPED + '</section>';
+    }
     var h = '<div class="ws-hunt-hero ws-rv" style="background:var(--ws-noise),radial-gradient(130% 100% at 50% 0%,#b8861c 0%,#6d4a06 50%,#2a1a04 100%)">' +
       '<span class="ws-kicker" style="color:#fff3d0">' + (ph === 'live' ? 'Live from LMS0008' : ph === 'after' ? 'The results are in' : 'On Wednesday night') + '</span>' +
       '<h1><small>The Winter Social</small>Games &amp; Winners</h1>' +
