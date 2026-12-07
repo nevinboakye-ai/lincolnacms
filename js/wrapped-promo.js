@@ -27,6 +27,7 @@
     each('[data-wr-sub]', function (el) { if (d.subtitle) el.textContent = d.subtitle; });
     if (!live) {
       each('[data-wr-text]', function (el) { el.textContent = 'The votes are in. See what the LACMS community picked for Member of the Semester, favourite event, song of the semester and more.'; });
+      each('[data-wr-short]', function (el) { el.textContent = 'The votes are in. See what the community picked.'; });
       each('[data-wr-card-text]', function (el) { el.textContent = 'The votes are in. See what the community picked for the semester.'; });
       each('[data-wr-go]', function (el) { el.innerHTML = 'See results &rarr;'; });
       each('[data-wr-go2]', function (el) { el.innerHTML = 'See the results <span aria-hidden="true">&rarr;</span>'; });
