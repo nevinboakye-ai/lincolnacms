@@ -2314,3 +2314,22 @@ Dashboard → **Email** is now a full email system. Anyone with the Email tile (
 **How it works:** `email_campaigns` (one row per email) and `email_recipients` (one per person: status, Resend id, delivered/opened/clicked/bounced, ticket code, check-in). `send-campaign` sends on the server in batches of 50 (singly, about 8 a second, when there is a calendar attachment), so closing the page doesn't stop it; very long lists carry on in the next call. It never sends the same email twice (claimed rows plus Resend idempotency keys). Up to 2,000 people per email.
 
 **Privacy:** the "We email you" row, the Emails section and the retention table in the privacy notice now cover opens and clicks, tickets and check-ins, meeting invitations and unsubscribes. Its version number was *not* changed.
+
+## 191. Event photo albums (migration 146)
+
+Every event on the Events page can now have its own photo album. The main Gallery stays as it is, and photos added to an event also join the Gallery slideshow unless you untick that.
+
+**Set up (once):** Supabase → SQL Editor → New query, paste `db/migrations/146-event-photo-albums.sql`, Run. It creates the `event_photos` table, the public `event-photos` storage bucket and their permissions. Safe to run again. Until it has been run, the Events page and Gallery simply work as before.
+
+**Who can add photos:** anyone with the **Events** or the **Gallery** section in Hub Access (president and Executive Committee by default).
+
+**Adding photos:** on the Events page, signed in, every event has an **Add photos** button (it says **Manage photos** once there are some; it's also in the calendar's event pop-up). That opens the event's album (`event-album.html?event=<slug>`). Drop photos onto the box (or anywhere on the page), or click it to choose, as many as you like. Each photo is resized in your browser (up to 2560px, plus a small 800px version for cards), has its location and camera data removed, and uploads three at a time with a progress list. Failed ones can be retried. Tick or untick **Also show them in the main Gallery** before uploading. iPhone HEIC photos upload from Safari; on other browsers, share them as JPEG first.
+
+**Edit album:** select photos to **Hide**, **Show**, **Delete**, **Add to Gallery** or **Remove from Gallery**. The star makes a photo the **cover** (shown first on the event card). Drag photos, or use the arrows, to change the order (saved automatically). Open a photo to write a caption.
+
+**What visitors see:**
+- **Events page:** an event with photos shows a preview on its card. It changes photo every 3 seconds (cover first, then the album order, up to 6 photos), pauses while hovered or off screen, and opens the album when clicked.
+- **Album page:** all the photos in a grid that keeps each photo's shape, a full-screen viewer (arrows, swipe, keyboard, a 3-second slideshow, download, share a link to a single photo), and links to other event albums.
+- **Gallery:** a new **Event albums** section, and album photos in the slideshow.
+
+Hiding or deleting an event hides its album too. Deleting an event removes its album entries; the files stay in the `event-photos` bucket under the event's id folder and can be deleted there.

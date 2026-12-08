@@ -10,6 +10,7 @@
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261202-2">
 <link rel="stylesheet" href="css/christmas.css?v=20261207-3">
+<link rel="stylesheet" href="css/event-albums.css?v=20261208-1">
 </head>
 <body>
 
@@ -111,6 +112,17 @@
           </button>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="section ea-more" data-ea-gallery-albums hidden>
+    <div class="container">
+      <div class="section-head">
+        <span class="eyebrow">Browse by event</span>
+        <h2>Event albums</h2>
+        <p>Every photo from a single event, in one place.</p>
+      </div>
+      <div class="ea-more-grid" data-ea-gallery-albums-grid></div>
     </div>
   </section>
 
@@ -225,6 +237,7 @@
 <script src="js/notifications.js?v=20260824-215"></script>
 <script src="js/guidance.js?v=20261202-2"></script>
 <script src="js/chat.js?v=20260824-183"></script>
+<script src="js/event-albums.js?v=20261208-1"></script>
 
 <script>
   (function () {
@@ -326,24 +339,41 @@
       return;
     }
 
-    supabaseClient
+    // Photos added to an event's album (migration 146) join the slideshow too,
+    // unless the committee untick "in the main Gallery" on them. If that
+    // migration hasn't been run yet, the gallery works exactly as before.
+    var galleryReq = supabaseClient
       .from('gallery_photos')
       .select('storage_path, is_static_asset')
       .eq('is_active', true)
       .order('display_order', { ascending: true })
+      .order('created_at', { ascending: false });
+    var eventReq = supabaseClient
+      .from('event_photos')
+      .select('storage_path')
+      .eq('is_active', true)
+      .eq('in_main_gallery', true)
       .order('created_at', { ascending: false })
-      .then(function (result) {
-        if (result.error || !result.data) {
-          showEmptyState();
-          return;
-        }
-        var urls = result.data.map(function (row) {
+      .limit(1000);
+
+    Promise.all([galleryReq, eventReq]).then(function (results) {
+        var result = results[0], eventResult = results[1];
+        var urls = (result.error || !result.data ? [] : result.data).map(function (row) {
           return row.is_static_asset
             ? encodeURI(row.storage_path)
             : supabaseClient.storage.from('gallery-photos').getPublicUrl(row.storage_path).data.publicUrl;
         });
+        if (!eventResult.error && eventResult.data) {
+          eventResult.data.forEach(function (row) {
+            urls.push(supabaseClient.storage.from('event-photos').getPublicUrl(row.storage_path).data.publicUrl);
+          });
+        }
+        if (!urls.length) {
+          showEmptyState();
+          return;
+        }
         init(urls);
-      });
+      }, function () { showEmptyState(); });
   })();
 </script>
 <script src="js/privacy.js?v=20261202-2"></script>

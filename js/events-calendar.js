@@ -501,6 +501,14 @@
     return String(text || '').split(/\n{2,}/).filter(function (p) { return p.trim(); }).map(function (p) { return '<p>' + esc(p.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('');
   }
 
+  // "See the photos" when the event has an album (js/event-albums.js, migration 146).
+  function albumButton(ev) {
+    var A = window.LACMSAlbums;
+    var p = A && A.previews && A.previews[ev.slug];
+    if (!p || !p.count) return '';
+    return '<a class="btn btn-outline" href="' + esc(A.albumUrl(ev.slug)) + '">' + esc(p.count === 1 ? 'See the photo' : 'See all ' + p.count + ' photos') + '</a>';
+  }
+
   function openDetail(slug) {
     var ev = events.filter(function (x) { return x.slug === slug; })[0];
     if (!ev) return;
@@ -521,13 +529,15 @@
         (canRegister ? '<button type="button" class="btn btn-primary" data-ev-register>' + esc(rowBtn.textContent.trim() || 'Register') + '</button>' : '') +
         (!signedIn ? '<a class="btn btn-outline" href="join.html">RSVP</a>' : '') +
         (linkUrl && ev.linkLabel ? '<a class="btn btn-outline" href="' + esc(linkUrl) + '">' + esc(ev.linkLabel) + '</a>' : '') +
+        albumButton(ev) +
       '</div>' +
       (ev.start ? '<div class="ev-addcal"><span>Add to calendar</span>' +
         '<a class="btn btn-outline ev-btn" href="' + esc(googleUrl(ev)) + '" target="_blank" rel="noopener">Google</a>' +
         '<button type="button" class="btn btn-outline ev-btn" data-ev-ics>Apple / Outlook (.ics)</button></div>' : '') +
       (canEdit ? '<div class="ev-admin-actions"><button type="button" class="btn btn-outline ev-btn" data-ev-edit>' + icon('edit') + 'Edit</button>' +
         '<button type="button" class="btn btn-outline ev-btn" data-ev-toggle>' + icon('eyeoff') + (ev.active ? 'Hide from the website' : 'Show on the website') + '</button>' +
-        '<button type="button" class="btn btn-outline ev-btn ev-danger" data-ev-delete>' + icon('trash') + 'Delete</button></div>' : ''));
+        '<button type="button" class="btn btn-outline ev-btn ev-danger" data-ev-delete>' + icon('trash') + 'Delete</button>' +
+        (window.LACMSAlbums ? '<a class="btn btn-outline ev-btn" href="' + esc(window.LACMSAlbums.albumUrl(ev.slug)) + '#add">' + icon('plus') + 'Add photos</a>' : '') + '</div>' : ''));
     var d = dlg.el;
     var reg = d.querySelector('[data-ev-register]');
     if (reg) reg.addEventListener('click', function () {
