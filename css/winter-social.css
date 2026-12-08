@@ -853,3 +853,80 @@
 .ws-demo-loop li i { display: block; font-style: normal; font-size: 1.4rem; margin-bottom: 4px; }
 .ws-demo-loop li:not(:last-child)::after { content: '\2192'; position: absolute; right: -8px; top: 50%; transform: translateY(-50%); font-size: .8rem; opacity: .5; }
 
+
+/* ---------------------------------------------------------------------------
+   Treasure hunt: the campus treasure map, the quest trail, the loot (envelopes and partner strips) */
+.ws-map { position: relative; margin: 16px auto 0; max-width: 520px; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.45)); }
+.ws-map--hero { transform: rotate(-2.2deg); animation: ws-map-in .9s var(--ws-spring) both .15s; }
+.ws-map--trail { margin: 0 0 14px; transform: rotate(0.8deg); }
+.ws-map-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ws-map-tape { position: absolute; z-index: 2; left: 50%; top: -10px; width: 92px; height: 26px; margin-left: -46px; transform: rotate(3deg); background: rgba(255, 246, 214, 0.55); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.ws-map-cap { margin: 14px auto 0; max-width: 340px; font-family: var(--ws-fell); font-style: italic; font-size: 1.12rem; line-height: 1.35; color: #fff; }
+.ws-map-cap span { display: block; margin-top: 2px; font-size: 0.92rem; color: #c8f5d8; }
+.ws-map-pulse { animation: ws-map-pulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.ws-map-you { animation: ws-bob 2.4s ease-in-out infinite; }
+.ws-map-walked { transition: stroke-dashoffset 1.6s var(--ws-ease) .3s; }
+@keyframes ws-map-in { from { opacity: 0; transform: rotate(-9deg) scale(.9); } to { opacity: 1; transform: rotate(-2.2deg) scale(1); } }
+@keyframes ws-map-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+
+/* Parchment card with a hand-drawn quest trail */
+.ws-parch { position: relative; padding: 20px 16px 18px 14px; border-radius: 6px; color: var(--ws-ink); background: var(--ws-noise), radial-gradient(120% 90% at 50% 40%, #f6e8c6 0%, #ecd6a4 70%, #d7b578 100%); box-shadow: 0 22px 40px -22px rgba(0, 0, 0, 0.85), inset 0 0 40px rgba(120, 72, 20, 0.25); transform: rotate(-0.6deg); }
+.ws-parch::before, .ws-parch::after { content: ''; position: absolute; left: 50%; width: 80px; height: 22px; margin-left: -40px; background: rgba(255, 246, 214, 0.6); box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12); }
+.ws-parch::before { top: -9px; transform: rotate(-3deg); }
+.ws-parch::after { bottom: -9px; transform: rotate(2deg); }
+.ws-quest { position: relative; margin: 0; padding: 0; list-style: none; display: grid; gap: 18px; }
+.ws-quest::before { content: ''; position: absolute; left: 27px; top: 30px; bottom: 34px; border-left: 4px dotted #b3202b; }
+.ws-quest li { position: relative; display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: start; }
+.ws-quest-n { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #fff7e2; border: 3px solid #5a3415; font-size: 1.6rem; box-shadow: 0 4px 0 rgba(90, 52, 21, 0.25); }
+.ws-quest li:nth-child(even) .ws-quest-n { transform: rotate(6deg); }
+.ws-quest-n i { position: absolute; right: -6px; top: -6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #b3202b; color: #fff4d6; font: 700 0.8rem/1 var(--ws-serif); font-style: normal; border: 2px solid #fff4d6; }
+.ws-quest b { display: block; font-family: var(--ws-fell); font-size: 1.22rem; line-height: 1.15; color: #3a1f0b; }
+.ws-quest div > span { display: block; margin-top: 3px; font-size: 0.88rem; line-height: 1.45; color: #5a3d22; }
+.ws-quest em { display: inline-block; margin-top: 6px; font-family: var(--ws-script); font-style: normal; font-size: 1rem; color: #b3202b; transform: rotate(-2deg); }
+.ws-quest-end { align-items: center !important; }
+.ws-quest-x { position: relative; z-index: 1; display: grid; place-items: center; width: 58px; height: 58px; font: 700 3.1rem/1 var(--ws-serif); color: #b3202b; text-shadow: 0 2px 0 #fff4d6; }
+.ws-quest-end b { font-family: var(--ws-script); font-size: 1.9rem; color: #1e7a46; }
+.ws-quest-end div > span { margin-top: -2px; font-family: var(--ws-fell); font-style: italic; font-size: 1rem; }
+
+/* The loot */
+.ws-loot { display: grid; gap: 12px; }
+.ws-loot-main, .ws-envelope { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; padding: 16px; border-radius: 20px; }
+.ws-loot-main { background: radial-gradient(120% 140% at 0% 0%, rgba(232, 199, 103, 0.32), rgba(232, 199, 103, 0.05)); border: 1px solid rgba(232, 199, 103, 0.5); }
+.ws-loot-ico { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: linear-gradient(180deg, #f4d784, #d9ad37); font-size: 2rem; box-shadow: 0 10px 20px -10px rgba(232, 199, 103, 0.8); }
+.ws-loot b, .ws-envelope b { display: block; color: #fff; font-family: var(--ws-serif); font-size: 1.05rem; line-height: 1.2; }
+.ws-loot-main > div > span, .ws-envelope > div:last-child > span { display: block; margin-top: 4px; font-size: 0.87rem; line-height: 1.45; color: var(--ws-muted); }
+.ws-envelope strong { color: #fff; }
+.ws-envelope em { display: inline-block; margin-top: 8px; padding: 4px 10px; border-radius: 999px; background: rgba(73, 192, 122, 0.16); color: #c8f5d8; font-style: normal; font-size: 0.8rem; font-weight: 600; }
+.ws-envelope { background: radial-gradient(120% 140% at 0% 0%, rgba(30, 122, 70, 0.5), rgba(30, 122, 70, 0.12)); border: 1px solid rgba(73, 192, 122, 0.45); }
+.ws-envelope-art { position: relative; width: 64px; height: 64px; }
+.ws-env-back, .ws-env-front, .ws-env-slip, .ws-env-seal { position: absolute; }
+.ws-env-back { left: 2px; right: 2px; bottom: 6px; height: 38px; border-radius: 4px; background: #9b1820; }
+.ws-env-slip { left: 12px; right: 12px; bottom: 16px; height: 40px; border-radius: 3px; background: linear-gradient(180deg, #1e7a46 0 9px, #fbf4e4 9px); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25); animation: ws-env-peek 3.2s var(--ws-ease) infinite; }
+.ws-env-front { left: 2px; right: 2px; bottom: 6px; height: 30px; border-radius: 0 0 4px 4px; background: linear-gradient(160deg, #e0363d, #b3161e); clip-path: polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%); }
+.ws-env-seal { left: 50%; bottom: 14px; width: 18px; height: 18px; margin-left: -9px; display: grid; place-items: center; border-radius: 50%; background: var(--ws-gold); color: #6d1015; font: 400 0.7rem/1 var(--ws-script); }
+@keyframes ws-env-peek { 0%, 100% { transform: translateY(6px); } 45%, 70% { transform: translateY(-6px); } }
+
+/* Partner strips (a mini version of the printed A5 strips in the envelopes) */
+.ws-swipe { margin-left: 4px; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ws-faint); }
+.ws-strips { display: flex; gap: 14px; margin: 0 -18px; padding: 10px 18px 18px; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ws-strips::-webkit-scrollbar { display: none; }
+.ws-strip { flex: 0 0 210px; scroll-snap-align: start; overflow: hidden; border-radius: 6px; color: var(--ws-ink); background: #fbf4e4; box-shadow: 0 14px 24px -14px rgba(0, 0, 0, 0.8); transform: rotate(var(--r, 0deg)); }
+.ws-strip-band { padding: 6px 10px; background: #1e7a46; color: #fff4d6; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; }
+.ws-strip-body { position: relative; }
+.ws-strip-body img { display: block; width: 100%; height: 110px; object-fit: cover; }
+.ws-strip-body > div { position: absolute; left: 8px; bottom: -14px; padding: 6px 10px 5px; border-radius: 4px; background: #b3202b; color: #fff4d6; transform: rotate(-3deg); box-shadow: 0 6px 12px -6px rgba(0, 0, 0, 0.6); }
+.ws-strip-pct { display: inline; font-family: var(--ws-serif); font-size: 1.5rem; font-weight: 800; line-height: 1; }
+.ws-strip-what { display: inline; margin-left: 4px; font-size: 0.78rem; font-weight: 700; }
+.ws-strip-foot { padding: 22px 12px 12px; border-top: 2px dashed rgba(90, 52, 21, 0.25); margin-top: 0; }
+.ws-strip-foot b { display: block; font-family: var(--ws-fell); font-size: 1.08rem; line-height: 1.15; color: #3a1f0b; }
+.ws-strip-foot small { display: block; margin-top: 3px; font-size: 0.75rem; line-height: 1.35; color: #6b4a2b; }
+
+/* Envelope reminder on the "you found it" sheet */
+.ws-env-note { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; margin: 14px 0 4px; padding: 12px; border-radius: 14px; text-align: left; background: rgba(30, 122, 70, 0.14); border: 1px dashed rgba(30, 122, 70, 0.6); }
+.ws-env-note > span { font-size: 1.7rem; text-align: center; }
+.ws-env-note p { margin: 0; font-size: 0.88rem; line-height: 1.4; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-map--hero, .ws-map-pulse, .ws-map-you, .ws-env-slip { animation: none; }
+  .ws-map-walked { transition: none; }
+}
