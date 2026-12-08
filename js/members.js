@@ -2539,6 +2539,9 @@
           dbEventList.querySelectorAll('[data-hide-when-signed-in]').forEach(function (el) { el.style.display = 'none'; });
         });
 
+        // Lets other scripts (event photo albums, js/event-albums.js) decorate the new rows.
+        document.dispatchEvent(new CustomEvent('lacms:events-list-rendered'));
+
         var hashTarget = window.location.hash && document.getElementById(window.location.hash.slice(1));
         if (hashTarget) hashTarget.scrollIntoView();
       });
