@@ -54,6 +54,7 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
       '<filter id="' + id + 'r" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="22"/></filter>' +
       '<radialGradient id="' + id + 'b" cx="50%" cy="50%" r="62%"><stop offset="55%" stop-color="#f4e4bf"/><stop offset="85%" stop-color="#e2c48a"/><stop offset="100%" stop-color="#9c6b34"/></radialGradient>' +
       '<pattern id="' + id + 'h" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="8" stroke="#6aa3a8" stroke-width="1.2" opacity=".55"/></pattern>' +
+      '<linearGradient id="' + id + 'f" gradientUnits="userSpaceOnUse" x1="110" y1="0" x2="360" y2="0"><stop offset="0" stop-color="#b3202b" stop-opacity="0"/><stop offset="1" stop-color="#b3202b"/></linearGradient>' +
       '<clipPath id="' + id + 'c"><rect x="40" y="70" width="970" height="670" rx="10"/></clipPath>' +
       '</defs>' +
       '<g filter="url(#' + id + 'r)"><rect x="40" y="70" width="970" height="670" fill="url(#' + id + 'b)"/></g>' +
@@ -67,17 +68,17 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
       swan(640, 216, 1.5) + swan(676, 232, 1.2) + lab(640, 190, 'here be swans', 22, -24, '#2f6b70') +
       lab(300, 120, 'Student Village', 24, 0) + lab(830, 640, 'the Witham', 22, -62, '#2f6b70');
     // the trail
-    out += '<path d="' + TRAIL + '" fill="none" stroke="#b3202b" stroke-width="5" stroke-dasharray="2 13" stroke-linecap="round" opacity="' + (mine ? '.45' : '1') + '"/>';
+    out += '<path d="' + TRAIL + '" fill="none" stroke="url(#' + id + 'f)" stroke-width="5" stroke-dasharray="2 13" stroke-linecap="round" opacity="' + (mine ? '.45' : '1') + '"/>';
     if (mine) {
       var done = P[stage].l;
-      out += '<path class="ws-map-walked" d="' + TRAIL + '" fill="none" stroke="#b3202b" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + total.toFixed(1) + '" stroke-dashoffset="' + total.toFixed(1) + '" data-to="' + (total - done).toFixed(1) + '"/>';
+      out += '<path class="ws-map-walked" d="' + TRAIL + '" fill="none" stroke="url(#' + id + 'f)" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + total.toFixed(1) + '" stroke-dashoffset="' + total.toFixed(1) + '" data-to="' + (total - done).toFixed(1) + '"/>';
       for (var i = 0; i <= 6; i++) {
         var p = P[i], g = '<g transform="translate(' + p.x + ',' + p.y + ')">';
         if (i === 6) {
           if (o.finished) g += '<circle r="38" fill="#1e7a46" stroke="#fff4d6" stroke-width="5"/><text y="14" text-anchor="middle" font-size="40">🎁</text>';
           else g += '<g class="' + (stage === 5 ? 'ws-map-pulse' : '') + '"><path d="M-26 -26 L26 26 M26 -26 L-26 26" stroke="#b3202b" stroke-width="13" stroke-linecap="round"/><path d="M-26 -26 L26 26 M26 -26 L-26 26" stroke="#e0363d" stroke-width="6" stroke-linecap="round"/></g>';
         } else if (i === 0) {
-          g += '<circle r="13" fill="#b3202b" stroke="#fff4d6" stroke-width="3"/>';
+          // no start marker: everyone starts from the link or a poster, not a place on the map
         } else if (i <= stage) {
           g += '<circle r="22" fill="#1e7a46" stroke="#fff4d6" stroke-width="4"/><path d="M-9 1 l6 6 l12 -13" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
         } else if (i === stage + 1) {
@@ -88,15 +89,14 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
         out += g + '</g>';
       }
       // "you are here" pin, at the last stop found
-      if (!o.finished) {
+      if (!o.finished && stage > 0) {
         var y = P[stage];
         out += '<g transform="translate(' + y.x + ',' + (y.y - 18) + ')"><g class="ws-map-you"><path d="M0 0 C -6 -10 -20 -18 -20 -32 A 20 20 0 1 1 20 -32 C 20 -18 6 -10 0 0Z" fill="#b3202b" stroke="#fff4d6" stroke-width="3"/><circle cy="-32" r="8" fill="#fff4d6"/>' +
           lab(0, -62, 'you', 30, 0, '#b3202b', "'Kaushan Script', cursive") + '</g></g>';
       }
       out += lab(520, 712, '(the dots aren&#8217;t the real spots. follow your scrolls!)', 28, 0, '#7a4a1f');
     } else {
-      out += lab(175, 575, 'START: scan a poster', 26, -6, '#b3202b', "'Kaushan Script', cursive") + lab(900, 250, '(it&#8217;s not in the pool. probably)', 21, -18, '#2f6b70') +
-        '<g transform="translate(120,520)"><circle r="12" fill="#b3202b"/></g>' +
+      out += lab(900, 250, '(it&#8217;s not in the pool. probably)', 21, -18, '#2f6b70') +
         '<g transform="translate(790,360)"><g class="ws-map-pulse"><circle r="40" fill="#b3202b" stroke="#fff4d6" stroke-width="5"/><text y="17" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="52" fill="#fff4d6">?</text></g></g>';
     }
     // compass
