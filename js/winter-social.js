@@ -712,7 +712,10 @@
   if (TABS.indexOf(startTab) === -1) startTab = 'home';
   renderAll();
   WS.go(startTab, { keepScroll: true });
-  var wp = welcome();
+  // After the welcome, the Instagram check (winter-igcheck.js) before anything hunt-related happens
+  // (waits for the page's later scripts, which is where WS.igCheck comes from)
+  var domReady = new Promise(function (r) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', r); else r(); });
+  var wp = welcome().then(function () { return domReady; }).then(function () { return WS.igCheck ? WS.igCheck() : null; });
   WS.load().then(function () { schedule(); wp.then(function () { if (WS.views.hunt && WS.views.hunt.afterWelcome) WS.views.hunt.afterWelcome(); if (WS.afterStart) WS.afterStart(); }); });
   requestAnimationFrame(placeInd);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeInd);
