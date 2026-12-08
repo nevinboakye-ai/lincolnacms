@@ -45,7 +45,7 @@
     var m = me(); if (!m) return;
     var pv = FX.ss.get('ws-preview') || '';
     var sh = FX.sheet('<span class="ws-kicker">Committee test mode</span><h2>Test tools</h2>' +
-      '<p class="ws-p">You&rsquo;re a test hunter, so the real QR strips work for you right now. Scan them in order (from the printed strips, or from the strips PDF on a laptop screen). Nobody else sees you on the race.</p>' +
+      '<p class="ws-p">You&rsquo;re a test hunter, so the real QR strips work for you right now. Scan them in any order (from the printed strips, or from the strips PDF on a laptop screen). Nobody else sees you on the race.</p>' +
       '<h3 class="ws-testh">See the portal as it looks on&hellip;</h3><div class="ws-chips">' +
       PREVIEWS.map(function (x) { return '<button type="button" class="ws-chip" data-pv="' + x[0] + '" aria-pressed="' + (pv === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<p class="ws-small" style="margin-top:6px">Only changes your phone. To try voting, open a game&rsquo;s voting in HQ &rarr; Games, then close it again.</p>' +
@@ -102,7 +102,7 @@
       var meta = (sess.user && sess.user.user_metadata) || {};
       var guess = meta.full_name || meta.name || '';
       var sh = FX.sheet('<span class="ws-kicker">Committee test mode</span><h2>Start a test run</h2>' +
-        '<p class="ws-p">Try the whole hunt now: scan the real strips in order, take the photos, hear every scroll. Test runs never show on the race and can&rsquo;t claim the gift card.</p>' +
+        '<p class="ws-p">Try the whole hunt now: scan the real strips in any order, take the photos, hear every scroll. Test runs never show on the race and can&rsquo;t claim the gift card.</p>' +
         '<form class="ws-form"><label class="ws-field"><span>Your name</span><input class="ws-input" name="name" maxlength="60" value="' + esc(guess) + '" placeholder="e.g. Nevin"></label>' +
         '<p class="ws-err" data-err></p><button type="submit" class="ws-btn ws-btn--gold ws-btn--block">Start my test run 🧪</button></form>', { label: 'Start a test run' });
       var f = $('form', sh.el), err = $('[data-err]', sh.el);

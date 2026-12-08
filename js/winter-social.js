@@ -64,6 +64,7 @@
   // The database already holds this back (migration 144); this is a second line, and covers the time before 144 is run.
   WS.announced = function () { return !!st().announce_winner; };
   WS.tidyMe = function (m) {
+    if (m && m.finished_at && m.beaten == null && m.position) m.beaten = m.position > 1; // before migration 145
     if (m && !WS.announced() && m.position !== 1) m.position = null;
     return m;
   };
@@ -74,7 +75,7 @@
       if (!r.me) { r.stage = Math.min(r.stage, 5); r.pos = null; } else if (r.pos !== 1) r.pos = null;
     });
     if (d.race) d.race = d.race.map(function (r, i) { return [r, i]; }).sort(function (a, b) { return (b[0].stage - a[0].stage) || (a[1] - b[1]); }).map(function (x) { return x[0]; });
-    if (d.me && d.me.position !== 1) d.me.position = null;
+    if (d.me) WS.tidyMe(d.me);
     return d;
   }
 
@@ -337,7 +338,7 @@
   }
   function quickHtml(ph) {
     var S = WS.S, me = S && S.me;
-    var hunt = me ? (me.finished_at ? 'You finished the hunt' : 'Stop ' + Math.min(6, me.stage + 1) + ' of 6 next') : (ph === 'promo' ? 'Starts ' + FX.weekday(st().hunt_opens_at) + ' ' + FX.time(st().hunt_opens_at) : '£25 gift card up for grabs');
+    var hunt = me ? (me.finished_at ? 'All six checked off' : me.stage + ' of 6 stops checked off') : (ph === 'promo' ? 'Starts ' + FX.weekday(st().hunt_opens_at) + ' ' + FX.time(st().hunt_opens_at) : '£25 gift card up for grabs');
     var votes = S && S.games ? S.games.filter(function (g) { return g.status === 'live'; }).length : 0;
     var wins = S && S.games ? S.games.filter(function (g) { return g.status === 'revealed'; }).length : 0;
     return '<a class="ws-qa ws-qa--green ws-rv" style="--d:0" href="#hunt" data-go="hunt"><span class="qi">🗺️</span><span><b>Tuesday 8th: Treasure Hunt</b><small>' + esc(hunt) + '</small></span></a>' +

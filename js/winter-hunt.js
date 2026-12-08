@@ -1,6 +1,7 @@
 /* LACMS Winter Treasure Hunt (the Hunt tab of winter-social.html)
    Start at a poster -> sign up -> the first scroll. At each stop, scanning the printed QR strip brings people back here with
-   ?cp=<that stop's secret>; they take a photo, and the next scroll opens. The sixth stop is where the gift card is hidden.
+   ?cp=<that stop's secret>; they take a photo, and the scroll for their next unchecked stop opens. It's a checklist (migration 145):
+   start anywhere, any order. Once all six are checked off, the final scroll says where the gift card is hidden.
    The clues and secrets only ever come from the database (ws_state / ws_hunt_* in migration 140), never from this file. */
 (function () {
   'use strict';
@@ -13,7 +14,9 @@
   var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
   var COURSES = ['Medicine', 'Pharmacy', 'Nursing', 'Biomedical Science', 'Biology / Life Sciences', 'Psychology', 'Sport & Exercise Science', 'Paramedic Science', 'Other healthcare course', 'Another course'];
   var YEARS = ['Foundation year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Postgraduate', 'Staff'];
-  var STOP_ICONS = ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🎁'];
+  var STOP_ICONS = ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🩺'];
+  var RING = [6, 1, 2, 3, 4, 5]; // the order the scrolls go round (Medical School first), as in ws__ring()
+  function foundOf(m) { if (m && m.found && m.found.length) return m.found; var a = []; for (var i = 1; i <= ((m && m.stage) || 0); i++) a.push(i); return a; }
   var sig = '';
   // What's inside the envelopes: one LACMS partner discount strip each (from the Gold member perks list).
   var PARTNERS = [
@@ -62,7 +65,7 @@
       out += WS.countHtml(s.hunt_opens_at, 'The hunt begins in');
     } else if (m) {
       out += m.finished_at ? '<p class="ws-p" style="color:#fff">You finished the hunt' + (m.position ? ' in <b>' + ordinal(m.position) + '</b> place' : '') + '. 🎉</p>'
-        : '<p class="ws-p" style="color:#fff">Hunting as <b>' + esc(m.name) + '</b> &middot; stop ' + Math.min(6, m.stage + 1) + ' of 6 next</p>';
+        : '<p class="ws-p" style="color:#fff">Hunting as <b>' + esc(m.name) + '</b> &middot; ' + m.stage + ' of 6 stops checked off</p>';
     } else if (s.hunt_paused) {
       out += '<p class="ws-p" style="color:#fff">The hunt is paused for a moment. Hold tight.</p>';
     } else if (FX.now() < Date.parse(s.hunt_opens_at)) {
@@ -96,10 +99,10 @@
     var s = WS.settings();
     var when = esc(FX.time(s.hunt_opens_at)) + ' on ' + esc(FX.weekday(s.hunt_opens_at));
     var tips = [
-      { i: '📱', t: 'Tap &ldquo;Begin&rdquo; or scan a poster', d: 'From ' + when + '. Pop in your name and uni email and you&rsquo;re in.', x: 'easy part ✓' },
+      { i: '📱', t: 'Tap &ldquo;Begin&rdquo;, or scan any strip', d: 'From ' + when + '. Pop in your name and uni email and you&rsquo;re in. Found a strip first? Start there, it counts.', x: 'easy part ✓' },
       { i: '📜', t: 'Read your scroll', d: 'It&rsquo;s a riddle about a spot on campus. LACMS reads it out too.', x: 'think, think…' },
-      { i: '🔍', t: 'Find the spot. Scan the strip.', d: 'There&rsquo;s a LACMS strip hiding there. Scan it, snap a selfie, and the next scroll opens.', x: 'grab an envelope! 📩' },
-      { i: '🏆', t: 'Six stops. First to the end wins.', d: 'The last scroll leads to the &pound;25 gift card. Whoever gets there first keeps it.', x: 'run. (safely)' }
+      { i: '✅', t: 'Find it. Scan it. Tick it off.', d: 'Scan the LACMS strip, snap a selfie, and that stop is checked off. Your next scroll opens straight away.', x: 'grab an envelope! 📩' },
+      { i: '🏆', t: 'Check off all 6. Then race.', d: 'Any order you like. Tick off all six and the final scroll tells you where the &pound;25 gift card is hidden. First one there keeps it.', x: 'run. (safely)' }
     ];
     return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Easier than your exams. <span class="ws-script">Promise.</span></h2></div></div>' +
       '<div class="ws-parch ws-rv"><ol class="ws-quest">' +
@@ -125,7 +128,7 @@
     }).join('');
     return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">The loot</span><h2 class="ws-h2">Everyone who hunts <span class="ws-script">wins something</span></h2></div></div>' +
       '<div class="ws-loot ws-rv">' +
-      '<div class="ws-loot-main"><span class="ws-loot-ico" aria-hidden="true">🎁</span><div><b>The treasure: a &pound;25 gift card</b><span>Hidden at the sixth and final stop. First hunter there keeps it.</span></div></div>' +
+      '<div class="ws-loot-main"><span class="ws-loot-ico" aria-hidden="true">🎁</span><div><b>The treasure: a &pound;25 gift card</b><span>Check off all six stops and the final scroll shows where it&rsquo;s hidden. First hunter there keeps it.</span></div></div>' +
       '<div class="ws-envelope"><div class="ws-envelope-art" aria-hidden="true"><span class="ws-env-back"></span><span class="ws-env-slip"></span><span class="ws-env-front"></span><span class="ws-env-seal">L</span></div>' +
       '<div><b>Psst&hellip; an envelope at every stop 📩</b><span>Inside: a discount strip from one of our Lincoln business partners. These are usually for LACMS Gold members only. <strong>Today, they&rsquo;re for anyone who finds a stop.</strong></span>' +
       (m ? '<em>' + (got ? 'You&rsquo;ve passed ' + got + ' stop' + (got === 1 ? '' : 's') + '. Did you grab your envelope' + (got === 1 ? '' : 's') + '?' : 'Your first envelope is waiting at stop 1.') + '</em>' : '') + '</div></div>' +
@@ -141,30 +144,36 @@
     var scrollNo = ROMAN[m.stage] || 'VII';
     if (m.finished_at) {
       out += '<section class="ws-sec ws-rv"><div class="ws-card" style="text-align:center;border-color:rgba(232,199,103,.55);background:radial-gradient(120% 120% at 50% 0%,rgba(232,199,103,.25),rgba(232,199,103,.04))">' +
-        '<div style="font-size:3.2rem">' + (m.position === 1 ? '🏆' : '🎖️') + '</div>' +
-        '<h2 class="ws-h2" style="margin-top:6px">' + (m.position === 1 ? 'You found the treasure!' : 'You completed the hunt!') + '</h2>' +
-        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : (m.position ? 'You finished in ' + ordinal(m.position) + ' place, and found every one of the LACMS stops.' : 'You found every one of the LACMS stops. We&rsquo;ll announce who found the treasure soon, so keep an eye on our Instagram.') + ' Legendary. Enjoy your partner envelopes, and come tell us about it at the Winter Social.') + '</p>' +
+        '<div style="font-size:3.2rem">' + (m.beaten ? '🎖️' : '🏆') + '</div>' +
+        '<h2 class="ws-h2" style="margin-top:6px">' + (m.beaten ? 'All six checked off!' : 'All six checked off. Go, go, go!') + '</h2>' +
+        '<p class="ws-p">' + (m.beaten
+          ? '<b>Someone has already won the gift card</b>, so the treasure&rsquo;s gone this time. But you found every LACMS stop, which is legendary. Enjoy your partner envelopes, and come tell us about it at the Winter Social.'
+          : 'You&rsquo;re the first to tick off every stop! Open the final scroll: it tells you where the &pound;25 gift card is hidden. Grab it, then show this screen to the committee. Merry Christmas!') + '</p>' +
         '<p class="ws-small" style="margin-top:10px">Finished ' + esc(FX.day(m.finished_at)) + ' at ' + esc(FX.time(m.finished_at)) + ' &middot; time taken ' + esc(FX.dur(Date.parse(m.finished_at) - Date.parse(m.started_at))) + '</p>' +
-        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read the last LACMS scroll</button></div></section>';
+        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>' + (m.beaten ? 'Read your note from LACMS' : '📜 Open the final scroll') + '</button></div></section>';
     } else {
       var first = String(m.clue || '').split('\n')[0] || '';
       out += '<button type="button" class="ws-scanbtn ws-rv" style="margin:14px 0 0" data-scan><span class="ws-scanbtn-ico" aria-hidden="true"><i></i><i></i><i></i><i></i>📷</span><span><b>Found the spot? Scan the strip</b><small>Opens the camera right here. No need to leave the page.</small></span></button>';
-      out += '<section class="ws-sec ws-rv"><div class="ws-clue-card"><span class="ws-kicker">Scroll ' + scrollNo + ' of VII &middot; your clue to stop ' + (m.stage + 1) + '</span>' +
+      out += '<section class="ws-sec ws-rv"><div class="ws-clue-card"><span class="ws-kicker">Scroll ' + scrollNo + ' of VII &middot; your next stop to check off</span>' +
         '<h3>' + esc(m.clue_title || 'Your next clue') + '</h3><p>&ldquo;' + esc(first) + '&hellip;&rdquo;</p>' +
         '<div class="ws-clue-actions"><button type="button" class="ws-btn ws-btn--red ws-btn--block" data-open-scroll>📜 Open the scroll</button></div>' + hintHtml(m) + '</div></section>';
     }
-    // The trail
-    var pct = m.finished_at ? 100 : Math.round((m.stage / 6) * 100);
-    out += '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">Your trail</span><h2 class="ws-h2">' + m.stage + ' of 6 stops found</h2></div></div>' +
-      (window.WSMap ? '<div class="ws-map ws-map--trail ws-rv">' + window.WSMap.svg({ stage: m.stage, finished: !!m.finished_at }) + '</div>' : '') +
-      '<div class="ws-card ws-rv"><ol class="ws-trail"><li class="ws-trail-fill" aria-hidden="true" style="height:0" data-h="calc((100% - 52px) * ' + (pct / 100) + ')"></li>';
-    for (var i = 0; i <= 6; i++) {
-      var done = i <= m.stage, next = i === m.stage + 1;
-      var place = i === 0 ? 'The start' : (done ? (m.places_done[i - 1] || ('Stop ' + i)) : (i === 6 ? 'The treasure' : 'Stop ' + i));
-      var sub = i === 0 ? 'You began the hunt' : done ? 'Found' : next ? 'Where the LACMS scroll points' : 'Still a mystery';
-      out += '<li class="ws-stop' + (done ? ' is-done' : next ? ' is-next' : ' is-locked') + (i === 6 ? ' is-prize' : '') + '"><span class="ws-stop-dot" aria-hidden="true">' + (done || i === 6 ? STOP_ICONS[i] : next ? '?' : '🔒') + '</span>' +
-        '<div><b>' + (done || i === 0 ? esc(String(place).split(':')[0]) : (next ? 'Your next stop' : (i === 6 ? 'The treasure' : 'Stop ' + i))) + '</b><small>' + sub + '</small></div></li>';
-    }
+    // The checklist: what they've ticked off (in the order they found them), the stop their scroll points to, the rest, then the treasure
+    var found = foundOf(m), places = m.places_done || [];
+    var pct = m.finished_at ? 100 : Math.round((found.length / 6) * 100);
+    var rest = RING.filter(function (k) { return found.indexOf(k) === -1 && k !== m.target; });
+    var rows = '';
+    found.forEach(function (k, n) {
+      rows += '<li class="ws-stop is-done"><span class="ws-stop-dot" aria-hidden="true">' + STOP_ICONS[k] + '</span><div><b>' + esc(String(places[n] || 'Stop ' + k).split(':')[0]) + '</b><small>✓ Checked off</small></div></li>';
+    });
+    if (!m.finished_at && m.target) rows += '<li class="ws-stop is-next"><span class="ws-stop-dot" aria-hidden="true">?</span><div><b>Your next stop</b><small>Where your LACMS scroll points</small></div></li>';
+    rest.forEach(function () { rows += '<li class="ws-stop is-locked"><span class="ws-stop-dot" aria-hidden="true">🔒</span><div><b>A mystery stop</b><small>Its scroll opens later</small></div></li>'; });
+    rows += '<li class="ws-stop is-prize' + (m.finished_at ? (m.beaten ? ' is-done' : ' is-next') : ' is-locked') + '"><span class="ws-stop-dot" aria-hidden="true">🎁</span><div><b>The treasure</b><small>' +
+      (m.finished_at ? (m.beaten ? 'Already claimed by another hunter' : 'Your final scroll shows where it is') : 'Unlocks when all six are checked off') + '</small></div></li>';
+    out += '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">Your checklist</span><h2 class="ws-h2">' + found.length + ' of 6 checked off</h2>' +
+      '<p class="ws-p">Any order you like. Scan any strip you find and it counts.</p></div></div>' +
+      (window.WSMap ? '<div class="ws-map ws-map--trail ws-rv">' + window.WSMap.svg({ stage: found.length, finished: !!m.finished_at }) + '</div>' : '') +
+      '<div class="ws-card ws-rv"><ol class="ws-trail"><li class="ws-trail-fill" aria-hidden="true" style="height:0" data-h="calc((100% - 52px) * ' + (pct / 100) + ')"></li>' + rows;
     out += '</ol></div></section>';
     if (m.flagged) out += '<div class="ws-card" style="border-color:rgba(239,90,95,.5)"><p class="ws-p">The committee has paused your entry. Please get in touch with us.</p></div>';
     return out;
@@ -189,7 +198,7 @@
       var pips = ''; for (var k = 1; k <= 6; k++) pips += '<i class="' + (k <= r.stage ? (k === 6 ? 'prize' : 'on') : '') + '"></i>';
       var ini = String(r.n || '?').slice(0, 1).toUpperCase();
       return '<div class="ws-runner' + (r.me ? ' is-me' : '') + '"><span class="rk">' + (r.pos ? (r.pos === 1 ? '🏆' : r.pos) : i + 1) + '</span><span class="av av-' + ((r.col || 0) % 8) + '">' + esc(ini) + '</span>' +
-        '<span class="nm"><b>' + esc(r.n) + (r.me ? ' (you)' : '') + '</b><small>' + esc(r.c) + ' &middot; ' + (r.pos ? 'finished' : 'stop ' + r.stage + ' &middot; ' + esc(FX.ago(r.at))) + '</small></span><span class="ws-pips" aria-label="' + r.stage + ' of 6 stops">' + pips + '</span></div>';
+        '<span class="nm"><b>' + esc(r.n) + (r.me ? ' (you)' : '') + '</b><small>' + esc(r.c) + ' &middot; ' + (r.pos ? 'finished' : r.stage + '/6 checked off &middot; ' + esc(FX.ago(r.at))) + '</small></span><span class="ws-pips" aria-label="' + r.stage + ' of 6 stops">' + pips + '</span></div>';
     }).join('');
     return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker"><span class="ws-live-pill" style="padding:3px 9px;font-size:.62rem;margin-right:6px">Live</span>The race</span><h2 class="ws-h2">' + (h.players || 0) + ' hunter' + (h.players === 1 ? '' : 's') + ' on the trail</h2>' +
       (h.finished ? '<p class="ws-p">' + h.finished + ' finished so far</p>' : '') + '</div></div><div class="ws-race ws-rv">' + rows + '</div></section>';
@@ -200,20 +209,18 @@
   function openScroll(opts) {
     var m = me(); if (!m || !window.WSScroll) return;
     opts = opts || {};
-    var isEnd = m.stage >= 6, winner = isEnd && m.position === 1;
+    var isEnd = !!m.finished_at, beaten = isEnd && !!m.beaten;
     var clue = m.clue || '';
-    if (isEnd && !winner) clue = WS.announced()
-      ? 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nThe gift card was claimed by a speedier friend,\nbut nobody else had a story like you.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!'
-      : 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nWho reached the treasure first? We&rsquo;re keeping it hush,\nwe&rsquo;ll reveal it soon, so there&rsquo;s no need to rush.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!';
+    if (beaten) clue = 'Ho ho ho! You made it, my persistent elf!\nSix stops checked off, and you saw it through.\nBut someone got there first and the gift card&rsquo;s been won,\nso the treasure&rsquo;s gone, but look what you&rsquo;ve done!\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!';
     window.WSScroll.open({
-      kicker: isEnd ? 'The end of the trail' : 'Scroll ' + (ROMAN[m.stage] || '') + ' of VII',
-      title: isEnd && !winner ? 'You Made It!' : (m.clue_title || 'Your clue'),
+      kicker: beaten ? 'All six checked off' : isEnd ? 'Scroll VII of VII &middot; the final scroll'.replace('&middot;', '·') : 'Scroll ' + (ROMAN[m.stage] || '') + ' of VII',
+      title: beaten ? 'Someone Beat You To It!' : (m.clue_title || 'Your clue'),
       clue: clue.replace(/&rsquo;/g, '’'),
-      audio: isEnd && !winner ? null : m.audio,
+      audio: beaten ? null : m.audio,
       sealTitle: opts.sealTitle || (isEnd ? 'LACMS left you a note' : 'A scroll from LACMS'),
       sealText: opts.sealText || 'Tap the seal to open it',
       autoOpen: !!opts.autoOpen,
-      closeLabel: isEnd ? 'Close' : 'Got it. Let&rsquo;s go!'.replace('&rsquo;', '’'),
+      closeLabel: beaten ? 'Close' : 'Got it. Let&rsquo;s go!'.replace('&rsquo;', '’'),
       onClose: function () { if (isEnd && opts.celebrate) { FX.confetti(); FX.chime('win'); } }
     });
   }
@@ -310,18 +317,17 @@
       if (!d) { FX.toast(r.network ? 'No connection. Scan the code again when you have signal.' : 'Something went wrong. Scan again.', true); return; }
       if (!d.ok) {
         if (d.error === 'no_player') {
-          var stop1 = d.stage === 1;
           var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" aria-hidden="true">🗺️</div><h2>You found a hunt stop!</h2><p class="ws-p">' +
-            (stop1 ? 'But you haven&rsquo;t joined the hunt yet. Join now and this stop counts.' : 'This is stop ' + d.stage + ', but the hunt starts at the beginning. Join, then follow the first scroll.') + '</p>' +
+            'You haven&rsquo;t joined the hunt yet. Join now and this stop is the first one you check off.' + '</p>' +
             '<div style="display:grid;gap:10px;margin-top:16px"><button type="button" class="ws-btn ws-btn--gold ws-btn--block" data-j>Join the hunt</button><button type="button" class="ws-btn ws-btn--ghost ws-btn--block" data-r>I&rsquo;ve already joined</button></div></div>', { label: 'Hunt stop' });
-          $('[data-j]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { joinSheet(stop1 ? function () { WS.params.cp = secret; handleCheckpoint(); } : null); }, 300); });
+          $('[data-j]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { joinSheet(function () { WS.params.cp = secret; handleCheckpoint(); }); }, 300); });
           $('[data-r]', sh.el).addEventListener('click', function () { sh.close(); window.setTimeout(function () { resumeSheet(function () { WS.params.cp = secret; handleCheckpoint(); }); }, 300); });
           return;
         }
         if (d.error === 'closed') { FX.toast('The hunt isn’t open right now.', true); return; }
         FX.toast('That code isn’t part of the hunt.', true); return;
       }
-      if (d.status === 'done') { FX.toast('You’ve already checked in at stop ' + d.stage + ' ✓'); return; }
+      if (d.status === 'done') { FX.toast('You’ve already checked off this stop ✓ Follow your scroll to the next one.'); return; }
       if (d.status === 'ahead') {
         FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" style="background:radial-gradient(circle at 40% 30%,#e0363d,#6e1015)" aria-hidden="true">🤫</div><h2>Not so fast!</h2><p class="ws-p">This is stop ' + d.stage + ', but you&rsquo;re still looking for stop ' + (d.mine + 1) + '. LACMS says the stops must be found in order. Solve your current scroll first.</p>' +
           '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:16px" data-close>Back to my clue</button></div>', { label: 'Wrong stop' });
@@ -335,13 +341,13 @@
   function arriveSheet(secret, d) {
     var blob = null, isFinal = !!d.final, photoNeeded = d.photo_required !== false;
     FX.chime('magic'); FX.buzz([15, 50, 15, 50, 30]);
-    var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge' + (isFinal ? ' is-final' : '') + '" aria-hidden="true">' + (isFinal ? '🎁' : STOP_ICONS[d.stage] || '⭐') + '</div>' +
-      '<span class="ws-kicker">Stop ' + d.stage + ' of 6</span><h2>' + (isFinal ? 'You found the LACMS hiding place!' : 'You found it!') + '</h2>' +
-      '<p class="ws-p">' + (isFinal ? 'One last thing: snap a photo here to claim your finish. Then take the envelope, and leave the tag for the others.' : 'Prove you made it: take a selfie here, or a photo of the spot. Then your next scroll unrolls.') + '</p>' +
+    var sh = FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge' + (isFinal ? ' is-final' : '') + '" aria-hidden="true">' + (isFinal ? '🏆' : STOP_ICONS[d.stage] || '⭐') + '</div>' +
+      '<span class="ws-kicker">' + (d.count ? 'Stop ' + d.count + ' of 6 checked off' : 'You found a stop') + '</span><h2>' + (isFinal ? 'That&rsquo;s all six!' : 'You found it!') + '</h2>' +
+      '<p class="ws-p">' + (isFinal ? 'Snap a photo here to tick off your last stop, and the final scroll unrolls: it says where the gift card is hidden.' : 'Prove you made it: take a selfie here, or a photo of the spot. Then it&rsquo;s ticked off and your next scroll unrolls.') + '</p>' +
       '<div class="ws-photo-pick" data-pick><label><input type="file" accept="image/*" capture="user" data-file><span>🤳</span>Take a selfie</label><label><input type="file" accept="image/*" capture="environment" data-file><span>📸</span>Photo of the spot</label></div>' +
-      (isFinal ? '' : '<div class="ws-env-note"><span aria-hidden="true">📩</span><p><b>Grab an envelope while you&rsquo;re here.</b> There&rsquo;s a partner discount inside. One each, please!</p></div>') +
+      ('<div class="ws-env-note"><span aria-hidden="true">📩</span><p><b>Grab an envelope while you&rsquo;re here.</b> There&rsquo;s a partner discount inside. One each, please!</p></div>') +
       '<div data-prev></div><div class="ws-progress" data-prog hidden><i></i></div><p class="ws-err" data-err></p>' +
-      '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-go disabled>' + (isFinal ? 'Claim my finish 🏆' : 'Unlock my next scroll 📜') + '</button>' +
+      '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-go disabled>' + (isFinal ? 'Unlock the final scroll 🏆' : 'Tick it off &amp; unlock my next scroll 📜') + '</button>' +
       (photoNeeded ? '' : '<button type="button" class="ws-linkbtn" data-skip>Skip the photo</button>') + '</div>', { label: 'You found stop ' + d.stage });
     var go = $('[data-go]', sh.el), err = $('[data-err]', sh.el), prog = $('[data-prog]', sh.el);
     $$('[data-file]', sh.el).forEach(function (inp) {
@@ -379,7 +385,7 @@
           WS.load();
           if (isFinal) {
             window.setTimeout(function () { FX.confetti(); FX.chime('win'); FX.buzz([30, 60, 30, 60, 80]); }, 350);
-            window.setTimeout(function () { openScroll({ sealTitle: r.data.me.position === 1 ? 'The treasure is yours!' : 'You finished the hunt!', celebrate: true }); }, 1500);
+            window.setTimeout(function () { openScroll({ sealTitle: WS.S.me.beaten ? 'You checked off all six!' : 'The final scroll!', sealText: WS.S.me.beaten ? 'Tap the seal for your note' : 'Tap the seal: it says where the gift card is', celebrate: true }); }, 1500);
           } else {
             window.setTimeout(function () { openScroll({ sealTitle: 'Scroll ' + (ROMAN[r.data.me.stage] || '') + ' unlocked', sealText: 'Tap the seal for your next clue' }); }, 380);
           }

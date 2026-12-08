@@ -93,8 +93,8 @@
     h += '<div class="hq-track"><div class="hq-track-head"><h2>The race</h2><span class="ws-live-pill">' + esc(FX.time(new Date(FX.now()).toISOString())) + '</span></div><div class="hq-lanes">';
     for (var i = 6; i >= 0; i--) {
       var st = D.stages[i] || {}, here = P.filter(function (p) { return p.stage === i; });
-      var name = i === 0 ? 'Started' : String(st.place || 'Stop ' + i).split(':')[0];
-      h += '<div class="hq-lane' + (i === 6 ? ' is-prize' : '') + '"><div class="hq-lane-l"><b><i>' + ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🎁'][i] + '</i>' + (i ? 'Stop ' + i : 'Start') + '</b><small>' + esc(name) + '</small></div><div class="hq-lane-runners">' +
+      var name = i === 0 ? 'Just joined' : i === 6 ? 'All six: on the final scroll' : 'checked off';
+      h += '<div class="hq-lane' + (i === 6 ? ' is-prize' : '') + '"><div class="hq-lane-l"><b><i>' + ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🎁'][i] + '</i>' + (i ? i + ' of 6' : 'Start') + '</b><small>' + esc(name) + '</small></div><div class="hq-lane-runners">' +
         (here.length ? here.map(function (p) {
           var ph = lastPhoto(p), fresh = newIds[p.id] && Date.now() - newIds[p.id] < 20000;
           return '<button type="button" class="hq-token av-' + (p.col % 8) + (fresh ? ' is-new' : '') + '" data-player="' + esc(p.id) + '" title="' + esc(p.name) + '" aria-label="' + esc(p.name) + '">' + esc(p.name.charAt(0).toUpperCase()) + (ph ? '<img src="' + esc(ph) + '" alt="" loading="lazy">' : '') + '</button>';
@@ -113,7 +113,7 @@
       (feed.slice(0, 25).map(function (x) {
         var u = photoUrl(x.c.photo);
         return '<div class="hq-feed-row">' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy"></a>' : '<span class="ph">📍</span>') +
-          '<div><b>' + esc(x.p.name) + '</b> reached stop ' + x.c.stage + (x.c.stage === 6 ? ' 🎁' : '') + '<small>' + esc(x.p.course) + ' &middot; ' + esc(FX.ago(x.c.at)) + (x.c.status === 'rejected' ? ' &middot; photo rejected' : '') + '</small></div><span class="ws-small">' + esc(FX.time(x.c.at)) + '</span></div>';
+          '<div><b>' + esc(x.p.name) + '</b> checked off ' + esc(String((D.stages[x.c.stage] || {}).place || 'stop ' + x.c.stage).split(':')[0]) + '<small>' + esc(x.p.course) + ' &middot; ' + esc(FX.ago(x.c.at)) + (x.c.status === 'rejected' ? ' &middot; photo rejected' : '') + '</small></div><span class="ws-small">' + esc(FX.time(x.c.at)) + '</span></div>';
       }).join('') || '<div class="ws-empty">No check-ins yet.</div>') + '</div></section>';
     return h;
   }
@@ -134,11 +134,11 @@
       return '<div class="hq-player' + (p.flagged ? ' is-flagged' : '') + '"><div class="hq-player-top"><span class="ws-runner" style="padding:0;border:0;background:none;display:block"><span class="av av-' + (p.col % 8) + '" style="width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-weight:800">' + esc(p.name.charAt(0).toUpperCase()) + '</span></span>' +
         '<div><b>' + esc(p.name) + (p.position ? ' &middot; ' + (p.position === 1 ? '🏆 1st' : '#' + p.position) : '') + '</b><small>' + esc(p.course) + ', ' + esc(p.year) + ' &middot; <a href="mailto:' + esc(p.email) + '" style="color:var(--ws-gold)">' + esc(p.email) + '</a></small>' +
         (p.instagram ? '<small>Instagram: <a href="https://www.instagram.com/' + esc(p.instagram) + '/" target="_blank" rel="noopener" style="color:var(--ws-gold)">@' + esc(p.instagram) + '</a> ' + (p.ig_verified ? '<b style="color:#b9f2cf">✓ checked</b>' : '<span style="color:#ffe7a3">not checked yet</span>') + '</small>' : '') +
-        '<small>Stop ' + p.stage + '/6 &middot; started ' + esc(FX.time(p.started_at)) + (p.finished_at ? ' &middot; finished ' + esc(FX.time(p.finished_at)) + ' (' + esc(FX.dur(Date.parse(p.finished_at) - Date.parse(p.started_at))) + ')' : ' &middot; last move ' + esc(FX.ago(p.stage_at))) + ((p.hints || []).length ? ' &middot; ' + p.hints.length + ' hint' + (p.hints.length > 1 ? 's' : '') : '') + '</small>' +
+        '<small>' + p.stage + '/6 checked off &middot; started ' + esc(FX.time(p.started_at)) + (p.finished_at ? ' &middot; finished ' + esc(FX.time(p.finished_at)) + ' (' + esc(FX.dur(Date.parse(p.finished_at) - Date.parse(p.started_at))) + ')' : ' &middot; last move ' + esc(FX.ago(p.stage_at))) + ((p.hints || []).length ? ' &middot; ' + p.hints.length + ' hint' + (p.hints.length > 1 ? 's' : '') : '') + '</small>' +
         (p.note ? '<small style="color:#ffe7a3">Note: ' + esc(p.note) + '</small>' : '') + '</div><span class="ws-status' + (p.test ? ' is-soon' : p.flagged ? ' is-closed' : p.finished_at ? ' is-revealed' : ' is-live') + '">' + (p.test ? '🧪 Test' : p.flagged ? 'Hidden' : p.finished_at ? 'Finished' : 'Hunting') + '</span></div>' +
         '<div class="hq-photos">' + cells + '</div>' +
         '<div class="hq-actions"><button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="' + (p.flagged ? 'unflag' : 'flag') + '" data-id="' + esc(p.id) + '">' + (p.flagged ? 'Show on the race again' : 'Hide from the race') + '</button>' +
-        '<select class="ws-select" style="min-height:40px;width:auto;padding:8px 36px 8px 12px;font-size:14px" data-stage="' + esc(p.id) + '" aria-label="Move back to a stop"><option value="">Move back to&hellip;</option>' + [0, 1, 2, 3, 4, 5].filter(function (n) { return n < p.stage; }).map(function (n) { return '<option value="' + n + '">' + (n ? 'Stop ' + n : 'The start') + '</option>'; }).join('') + '</select>' +
+        '<select class="ws-select" style="min-height:40px;width:auto;padding:8px 36px 8px 12px;font-size:14px" data-stage="' + esc(p.id) + '" aria-label="Move back to a stop"><option value="">Move back to&hellip;</option>' + [0, 1, 2, 3, 4, 5].filter(function (n) { return n < p.stage; }).map(function (n) { return '<option value="' + n + '">' + (n ? n + ' checked off' : 'The start') + '</option>'; }).join('') + '</select>' +
         (p.instagram ? '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="' + (p.ig_verified ? 'unverify' : 'verify') + '" data-id="' + esc(p.id) + '">' + (p.ig_verified ? 'Undo Instagram check' : '✓ Follows &amp; liked') + '</button>' : '') +
         '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" data-act="note" data-id="' + esc(p.id) + '">Note</button>' +
         '<button type="button" class="ws-btn ws-btn--ghost ws-btn--sm" style="color:#ffb3b6" data-act="delete" data-id="' + esc(p.id) + '">Delete</button></div></div>';
@@ -233,7 +233,7 @@
         return '<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">' + (x.stage === 0 ? 'Scroll I (given at sign-up)' : 'Stop ' + x.stage + ': ' + esc(String(x.place).split(':')[0])) + ' &middot; <small class="ws-small">' + x.reached + ' reached' + (x.has_audio ? ' · 🎙️ voice' : '') + (x.stage && !x.has_secret ? ' · ⚠️ no QR secret' : '') + '</small></summary>' +
           '<form class="ws-form" data-stage-form="' + x.stage + '"><label class="ws-field"><span>Place (committee only)</span><input class="ws-input" name="place" value="' + esc(x.place) + '" maxlength="80"></label>' +
           '<label class="ws-field"><span>Scroll title</span><input class="ws-input" name="clue_title" value="' + esc(x.clue_title || '') + '" maxlength="80"></label>' +
-          '<label class="ws-field"><span>' + (x.stage === 6 ? 'Victory scroll' : 'Clue to the next stop') + '</span><textarea class="ws-textarea" name="clue" rows="10" maxlength="2000" style="font-family:var(--ws-fell);font-size:17px">' + esc(x.clue || '') + '</textarea></label>' +
+          '<label class="ws-field"><span>' + (x.stage === 6 ? 'Final scroll (after all six: where the gift card is)' : 'Scroll that leads to ' + esc(String(((D.stages[x.stage + 1] || {}).place) || 'stop ' + (x.stage + 1)).split(':')[0])) + '</span><textarea class="ws-textarea" name="clue" rows="10" maxlength="2000" style="font-family:var(--ws-fell);font-size:17px">' + esc(x.clue || '') + '</textarea></label>' +
           (x.stage < 6 ? '<label class="ws-field"><span>Hint</span><textarea class="ws-textarea" name="hint" maxlength="400">' + esc(x.hint || '') + '</textarea></label>' : '') +
           '<button type="submit" class="ws-btn ws-btn--ghost ws-btn--sm">Save this scroll</button></form></details>';
       }).join('') + '</div>';
