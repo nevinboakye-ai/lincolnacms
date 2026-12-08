@@ -279,7 +279,7 @@
         '<img class="ea-card-img" alt="" decoding="async">' +
         '<span class="ea-card-shade" aria-hidden="true"></span>' +
       '</span>' +
-      '<span class="ea-card-badge">' + ICON.camera + '<span>' + esc(label) + '</span></span>' +
+      '<span class="ea-card-badge">' + ICON.camera + '<span>' + count + '<span class="ea-badge-word">' + (count === 1 ? ' photo' : ' photos') + '</span></span></span>' +
       dots +
       '<span class="ea-card-cta" aria-hidden="true">View album ' + ICON.arrow + '</span>' +
     '</a>';
@@ -295,17 +295,24 @@
     cards.forEach(function (r) { r.destroy(); });
     cards = [];
     var i = 0;
+    // Every row shares the album layout as soon as one event has photos (or the
+    // committee is signed in, who get an "Add photos" tile on every event), so
+    // the whole list stays aligned.
+    var any = manager || Object.keys(previews).some(function (k) { var p = previews[k]; return p && p.count && p.photos.length && list.querySelector('#' + CSS.escape(k)); });
+    list.classList.toggle('ea-list', any);
     list.querySelectorAll('.event-row').forEach(function (row) {
       var slug = row.id;
       if (!slug) return;
       // Clean up anything from a previous pass (the list re-renders after edits).
       row.querySelectorAll('[data-ea-card], [data-ea-add]').forEach(function (n) { n.remove(); });
-      row.classList.remove('ea-has-album');
+      row.classList.remove('ea-has-album', 'ea-has-media');
       var summary = previews[slug];
       var content = row.children[1];
-      if (summary && summary.count && summary.photos.length && content) {
+      if (!content) return;
+      var hasPhotos = !!(summary && summary.count && summary.photos.length);
+      if (hasPhotos) {
         content.insertAdjacentHTML('afterend', cardHtml(slug, eventName(row), summary));
-        row.classList.add('ea-has-album');
+        row.classList.add('ea-has-album', 'ea-has-media');
         var card = row.querySelector('[data-ea-card]');
         var urls = summary.photos.slice(0, 6).map(function (p) { return publicUrl(p.thumb); });
         // the row opens/closes its details when clicked; the album link shouldn't do that
@@ -314,19 +321,26 @@
         i++;
       }
       if (manager) {
-        var actions = row.querySelector('.event-row-actions');
-        if (actions) {
-          var add = document.createElement('a');
-          add.className = 'btn btn-outline ea-add-btn';
-          add.href = window.LACMSAlbums.albumUrl(slug) + '#add';
-          add.setAttribute('data-ea-add', '');
-          add.innerHTML = (summary ? ICON.camera : ICON.plus) + '<span>' + (summary ? 'Manage photos' : 'Add photos') + '</span>';
-          add.addEventListener('click', function (e) { e.stopPropagation(); });
-          actions.insertBefore(add, actions.firstChild);
+        // Committee: a "Manage" pill on the photo, or an "Add photos" tile where the photo would go.
+        var add = document.createElement('a');
+        add.href = window.LACMSAlbums.albumUrl(slug) + '#add';
+        add.setAttribute('data-ea-add', '');
+        if (hasPhotos) {
+          add.className = 'ea-manage-pill';
+          add.setAttribute('aria-label', 'Manage the photos for ' + eventName(row));
+          add.innerHTML = ICON.camera + '<span>Manage</span>';
+        } else {
+          add.className = 'ea-add-tile';
+          add.setAttribute('aria-label', 'Add photos to ' + eventName(row));
+          add.innerHTML = '<span class="ea-add-tile-icon">' + ICON.plus + '</span><span>Add photos</span>';
+          row.classList.add('ea-has-media');
         }
+        add.addEventListener('click', function (e) { e.stopPropagation(); });
+        content.insertAdjacentElement('afterend', add);
       }
     });
   }
+
 
   function load() {
     return Promise.resolve(supabaseClient.rpc('get_event_album_previews', { p_per_event: 6 })).then(function (res) {

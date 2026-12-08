@@ -3,17 +3,69 @@
    Gallery. Colours come from the site's theme variables, so light and dark
    mode both work; the full-screen viewer is always dark. */
 
-/* ---------- Events page: the preview on each card ---------- */
-.event-row.ea-has-album { grid-template-columns: 140px minmax(0, 1fr) 232px auto; }
-@media (max-width: 1080px) {
-  .event-row.ea-has-album { grid-template-columns: 130px minmax(0, 1fr) 200px; }
-  .event-row.ea-has-album > .event-row-actions { grid-column: 1 / -1; justify-content: flex-end; }
+/* ---------- Events page: the preview on each card ----------
+   Once any event has photos, the list gets .ea-list and every row (with or
+   without photos) shares the same columns, so titles, text and buttons line up
+   down the whole page:
+     1200px and up  [photo + date 200px] [text] [buttons 360px]
+     701-1199px     [photo + date 176px] [text, buttons underneath]
+     phones         [photo + date 96px]  [text, buttons underneath]
+   The photo sits above the date in the first column; rows without photos just
+   have the date there. Children are placed by line numbers rather than DOM
+   order, so the row markup (and the scripts that read it) stay the same. */
+.ea-list .event-row {
+  /* A fixed buttons column, so the text column is the same width on every row. */
+  grid-template-columns: 200px minmax(0, 1fr) 360px;
+  /* Row 2 soaks up any extra height, so the date always sits right under the photo. */
+  grid-template-rows: auto 1fr;
+  grid-template-areas: none;
+  column-gap: var(--space-4);
+  row-gap: 12px;
+  align-items: center;
 }
-/* Phones: the site's compact event card (date on the left), with the album under the text. */
+.ea-list .event-row > .ea-card,
+.ea-list .event-row > .ea-add-tile { grid-column: 1; grid-row: 1; align-self: start; }
+.ea-list .event-row > .ea-manage-pill { grid-column: 1; grid-row: 1; align-self: start; justify-self: end; margin: 8px 8px 0 0; z-index: 3; }
+.ea-list .event-row > .event-row-date { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+.ea-list .event-row.ea-has-media > .event-row-date { grid-row: 2; align-self: start; }
+.ea-list .event-row > div:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; align-self: center; min-width: 0; }
+.ea-list .event-row > .event-row-actions { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-content: flex-end; margin-top: 0; }
+.ea-list .event-row > .reveal-panel { grid-column: 1 / -1; grid-row: 3; }
+
+/* Past events are faded on the Events page; keep the photos at full strength. */
+.ea-list .event-row--past { opacity: 1; }
+.ea-list .event-row--past > :not(.ea-card):not(.ea-manage-pill):not(.reveal-panel) { opacity: 0.62; transition: opacity var(--dur-base) var(--ease-standard); }
+.ea-list .event-row--past:hover > *, .ea-list .event-row--past.is-expanded > *, .ea-list .event-row--past:focus-within > * { opacity: 1; }
+
+@media (max-width: 1199px) {
+  .ea-list .event-row { grid-template-columns: 176px minmax(0, 1fr); grid-template-rows: auto 1fr auto; row-gap: 10px; align-items: start; }
+  .ea-list .event-row > .event-row-date { grid-row: 1 / span 3; align-self: start; }
+  .ea-list .event-row.ea-has-media > .event-row-date { grid-row: 2 / span 2; }
+  .ea-list .event-row > div:nth-child(2) { grid-row: 1 / span 2; align-self: start; }
+  .ea-list .event-row > .event-row-actions { grid-column: 2; grid-row: 3; justify-content: flex-start; align-self: start; }
+}
+
+/* Phones: [photo + date | text] on top, the buttons along the bottom at full width. */
 @media (max-width: 700px) {
-  .event-row.ea-has-album { grid-template-columns: 84px minmax(0, 1fr); grid-template-areas: "date main" "date album" "date actions"; }
-  .event-row.ea-has-album > .ea-card { grid-area: album; margin: 4px 0 6px; }
-  .event-row.ea-has-album > .event-row-actions { grid-area: actions; grid-column: auto; justify-content: flex-start; }
+  .ea-list .event-row { grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 12px; row-gap: 8px; }
+  .ea-list .event-row > .event-row-date { grid-row: 1 / span 2; }
+  .ea-list .event-row.ea-has-media > .event-row-date { grid-row: 2; align-self: start; }
+  .ea-list .event-row > div:nth-child(2) { grid-row: 1 / span 2; }
+  .ea-list .event-row > .event-row-actions { grid-column: 1 / -1; grid-row: 3; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--color-border); }
+  .ea-list .event-row > .event-row-actions:empty { display: none; }
+  .ea-list .event-row > .reveal-panel { grid-row: 4; }
+  .ea-list .event-row > .ea-card,
+  .ea-list .event-row > .ea-add-tile { aspect-ratio: 1 / 1; border-radius: 10px; }
+  .ea-list .event-row > .ea-add-tile { font-size: 0.72rem; gap: 4px; }
+  .ea-list .event-row > .ea-manage-pill { margin: 4px 4px 0 0; padding: 3px 6px; }
+  .ea-list .event-row > .ea-manage-pill span { display: none; }
+  .ea-list .event-row > .ea-card .ea-card-dots,
+  .ea-list .event-row > .ea-card .ea-card-cta { display: none; }
+  .ea-list .event-row > .ea-card .ea-card-badge { left: 5px; bottom: 5px; padding: 2px 7px 2px 6px; font-size: 0.7rem; gap: 4px; }
+  .ea-list .event-row > .ea-card .ea-card-badge .ea-badge-word { display: none; }
+  .ea-list .event-row > .event-row-actions .chevron-toggle-btn { margin-left: auto; width: 36px; height: 36px; }
+  .ea-list .event-row > .event-row-actions { gap: 6px; }
+  .ea-list .event-row > .event-row-actions .btn { padding: 6px 10px; font-size: 0.8rem; }
 }
 
 .ea-card {
@@ -30,7 +82,6 @@
   box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.7);
   transition: transform var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard);
 }
-@media (max-width: 700px) { .ea-card { aspect-ratio: 16 / 10; } }
 .ea-card:hover, .ea-card:focus-visible {
   transform: translateY(-2px);
   border-color: var(--color-gold);
@@ -81,7 +132,31 @@
 .ea-card:hover .ea-card-cta, .ea-card:focus-visible .ea-card-cta { opacity: 1; transform: translate(-50%, -50%); }
 @media (hover: none) { .ea-card-cta { display: none; } }
 
-.ea-add-btn { padding: 0.6rem 1rem; min-height: 40px; font-size: 0.85rem; }
+.ea-add-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  aspect-ratio: 4 / 3;
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 0.85rem; font-weight: 600;
+  text-decoration: none;
+  transition: border-color var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard);
+}
+.ea-add-tile:hover, .ea-add-tile:focus-visible { border-color: var(--color-gold); color: var(--color-gold-light); background: rgba(var(--gold-rgb), 0.08); }
+.ea-add-tile:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.ea-add-tile-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(var(--gold-rgb), 0.14); color: var(--color-gold-light); font-size: 1.1rem; }
+.event-row--flagship .ea-add-tile { border-color: var(--on-deep-border-hover); color: var(--on-deep); }
+.ea-manage-pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(10, 10, 12, 0.72);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  color: #fff; font-size: 0.75rem; font-weight: 700; text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.ea-manage-pill:hover, .ea-manage-pill:focus-visible { background: var(--color-gold-fill); color: var(--color-on-gold); border-color: transparent; }
+.ea-manage-pill:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ea-card-img.is-on { animation: none; }
@@ -331,3 +406,4 @@ html.ea-lock, html.ea-lock body { overflow: hidden; }
 .ea-queue-head [hidden] { display: none; }
 body.ea-has-selbar .ea-toast { bottom: 96px; }
 @media (max-width: 700px) { body.ea-has-selbar .ea-toast { bottom: 150px; } }
+.event-row--flagship > .event-row-actions { border-top-color: var(--on-deep-border, rgba(255, 255, 255, 0.18)) !important; }
