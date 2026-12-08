@@ -16,7 +16,7 @@
   var DEFAULTS = {
     hunt_opens_at: '2026-12-08T12:00:00Z', hunt_closes_at: '2026-12-08T21:00:00Z', hunt_paused: false,
     event_starts_at: '2026-12-09T18:30:00Z', event_ends_at: '2026-12-09T21:30:00Z', feedback_opens_at: '2026-12-09T20:30:00Z',
-    phase: null, announcement: null, public_race: true, photo_required: true, hint_wait: 4
+    phase: null, announcement: null, public_race: true, photo_required: true, hint_wait: 4, announce_winner: false
   };
 
   var params = {};
@@ -59,6 +59,26 @@
   WS.feedbackOpen = function () { var s = st(); return s.phase === 'after' || FX.now() >= ms(s.feedback_opens_at); };
 
   // ---------------------------------------------------------------------
+  // Announcing the winner (HQ -> The hunt -> "Announce the winner"). Off by default.
+  // While it's off, nothing on the portal says the treasure has been found or who found it.
+  // The database already holds this back (migration 144); this is a second line, and covers the time before 144 is run.
+  WS.announced = function () { return !!st().announce_winner; };
+  WS.tidyMe = function (m) {
+    if (m && !WS.announced() && m.position !== 1) m.position = null;
+    return m;
+  };
+  function tidy(d) {
+    if (!d || (d.settings && d.settings.announce_winner)) return d;
+    if (d.hunt) { d.hunt.claimed = null; d.hunt.finished = null; }
+    if (d.race) d.race.forEach(function (r) {
+      if (!r.me) { r.stage = Math.min(r.stage, 5); r.pos = null; } else if (r.pos !== 1) r.pos = null;
+    });
+    if (d.race) d.race = d.race.map(function (r, i) { return [r, i]; }).sort(function (a, b) { return (b[0].stage - a[0].stage) || (a[1] - b[1]); }).map(function (x) { return x[0]; });
+    if (d.me && d.me.position !== 1) d.me.position = null;
+    return d;
+  }
+
+  // ---------------------------------------------------------------------
   // Loading
   var loading = false, failCount = 0;
   WS.load = function () {
@@ -75,7 +95,7 @@
       failCount = 0; WS.setupMissing = false;
       FX.syncClock(r.data.now);
       var first = !WS.ok;
-      WS.S = r.data; WS.ok = true; WS.loaded = true;
+      WS.S = tidy(r.data); WS.ok = true; WS.loaded = true;
       if (WS.token && !r.data.me) { /* the key no longer matches (e.g. tidied up) */ }
       checkReveals(first);
       renderAll();
