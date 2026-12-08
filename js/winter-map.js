@@ -1,6 +1,6 @@
 /* LACMS Winter Treasure Hunt: the hand-drawn campus treasure map (Brayford Pool campus, from OpenStreetMap).
    Used by winter-hunt.js for the hero map and the "your trail" map.
-   The red trail and its dots are decorative on purpose. They never mark the real stops, which only live in the database. */
+   The stop markers are decorative on purpose. They never mark the real stops, which only live in the database. */
 (function () {
   'use strict';
   var MAP = {W:1000,H:739,
@@ -49,7 +49,7 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
     var mine = typeof o.stage === 'number', id = o.id || (mine ? 'wsmt' : 'wsmh'), P = points();
     var stage = mine ? Math.max(0, Math.min(6, o.stage)) : -1;
     var out = '<svg class="ws-map-svg" viewBox="30 60 990 690" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="' +
-      (mine ? 'Your treasure map: ' + stage + ' of 6 stops found' : 'A hand-drawn treasure map of the Brayford Pool campus, with a dotted trail and a question mark: the prize is hidden somewhere on campus') + '">' +
+      (mine ? 'Your treasure map: ' + stage + ' of 6 stops found' : 'A hand-drawn treasure map of the Brayford Pool campus, with a question mark: the prize is hidden somewhere on campus') + '">' +
       '<defs>' +
       '<filter id="' + id + 'r" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="22"/></filter>' +
       '<radialGradient id="' + id + 'b" cx="50%" cy="50%" r="62%"><stop offset="55%" stop-color="#f4e4bf"/><stop offset="85%" stop-color="#e2c48a"/><stop offset="100%" stop-color="#9c6b34"/></radialGradient>' +
@@ -67,18 +67,15 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
       lab(745, 300, 'Brayford Pool', 34, -28, '#2f6b70', "'Kaushan Script', cursive") +
       swan(640, 216, 1.5) + swan(676, 232, 1.2) + lab(640, 190, 'here be swans', 22, -24, '#2f6b70') +
       lab(300, 120, 'Student Village', 24, 0) + lab(830, 640, 'the Witham', 22, -62, '#2f6b70');
-    // the trail
-    out += '<path d="' + TRAIL + '" fill="none" stroke="url(#' + id + 'f)" stroke-width="5" stroke-dasharray="2 13" stroke-linecap="round" opacity="' + (mine ? '.45' : '1') + '"/>';
+    // no dotted trail line, just the start, the stops and the X
     if (mine) {
-      var done = P[stage].l;
-      out += '<path class="ws-map-walked" d="' + TRAIL + '" fill="none" stroke="url(#' + id + 'f)" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + total.toFixed(1) + '" stroke-dashoffset="' + total.toFixed(1) + '" data-to="' + (total - done).toFixed(1) + '"/>';
       for (var i = 0; i <= 6; i++) {
         var p = P[i], g = '<g transform="translate(' + p.x + ',' + p.y + ')">';
         if (i === 6) {
           if (o.finished) g += '<circle r="38" fill="#1e7a46" stroke="#fff4d6" stroke-width="5"/><text y="14" text-anchor="middle" font-size="40">🎁</text>';
           else g += '<g class="' + (stage === 5 ? 'ws-map-pulse' : '') + '"><path d="M-26 -26 L26 26 M26 -26 L-26 26" stroke="#b3202b" stroke-width="13" stroke-linecap="round"/><path d="M-26 -26 L26 26 M26 -26 L-26 26" stroke="#e0363d" stroke-width="6" stroke-linecap="round"/></g>';
         } else if (i === 0) {
-          // no start marker: everyone starts from the link or a poster, not a place on the map
+          g += '<circle r="13" fill="#b3202b" stroke="#fff4d6" stroke-width="3"/>';
         } else if (i <= stage) {
           g += '<circle r="22" fill="#1e7a46" stroke="#fff4d6" stroke-width="4"/><path d="M-9 1 l6 6 l12 -13" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>';
         } else if (i === stage + 1) {
@@ -96,7 +93,7 @@ bu:"M512 294L519 280L520 274L528 262L555 275L558 277L591 293L585 306L585 311L576
       }
       out += lab(520, 712, '(the dots aren&#8217;t the real spots. follow your scrolls!)', 28, 0, '#7a4a1f');
     } else {
-      out += lab(900, 250, '(it&#8217;s not in the pool. probably)', 21, -18, '#2f6b70') +
+      out += lab(175, 575, 'START: scan a poster', 26, -6, '#b3202b', "'Kaushan Script', cursive") + '<g transform="translate(120,520)"><circle r="12" fill="#b3202b"/></g>' + lab(900, 250, '(it&#8217;s not in the pool. probably)', 21, -18, '#2f6b70') +
         '<g transform="translate(790,360)"><g class="ws-map-pulse"><circle r="40" fill="#b3202b" stroke="#fff4d6" stroke-width="5"/><text y="17" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="52" fill="#fff4d6">?</text></g></g>';
     }
     // compass
