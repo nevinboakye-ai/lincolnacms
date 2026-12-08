@@ -15,6 +15,17 @@
   var YEARS = ['Foundation year', 'Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Postgraduate', 'Staff'];
   var STOP_ICONS = ['🎄', '🌉', '🛗', '🦉', '📚', '🎯', '🎁'];
   var sig = '';
+  // What's inside the envelopes: one LACMS partner discount strip each (from the Gold member perks list).
+  var PARTNERS = [
+    { k: 'coffee', n: 'Coffee Aroma', pct: '20%', what: 'off drinks & cakes', note: 'Non-alcoholic drinks and cakes, Mon to Thu', where: '24 Guildhall St' },
+    { k: 'tochel', n: 'Exquisitely Tochel', pct: '20%', what: 'off haircuts', note: 'Barber', where: '165 High St' },
+    { k: 'hairhub', n: 'Hair Hub UK', pct: '20%', what: 'off hairstyling', note: 'Hair', where: '@hairhubbuk' },
+    { k: 'jlinks', n: 'J-Links', pct: '25%', what: 'off hot food', note: 'Plus 5 to 20% off groceries', where: '16 Clasketgate' },
+    { k: 'ktlounge', n: 'KTLounge', pct: '20%', what: 'off all services', note: 'Beauty', where: '@ktlounge' },
+    { k: 'lizeiastes', n: 'Lizeiastes UK', pct: '20%', what: 'off lashes', note: 'Lashes', where: '@lizeiastesuk' },
+    { k: 'tension', n: 'Tension Twisted Realities', pct: '25%', what: 'off everything', note: 'Escape rooms, VR and racing sims, any day', where: '53 Croft St' },
+    { k: 'lounge11', n: 'The Lounge 11', pct: '20%', what: 'off nail sets', note: 'Add-ons not included', where: '@lounge11_' }
+  ];
 
   var SCROLL_ART = '<svg class="ws-scroll-art" viewBox="0 0 140 110" aria-hidden="true"><defs><linearGradient id="wsP" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f8ecd0"/><stop offset="1" stop-color="#e2c68d"/></linearGradient><linearGradient id="wsR" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#9a6a35"/><stop offset="1" stop-color="#3a1f0b"/></linearGradient></defs>' +
     '<rect x="26" y="18" width="88" height="74" rx="4" fill="url(#wsP)"/><g stroke="#b08a52" stroke-width="2" stroke-linecap="round" opacity=".7"><line x1="40" y1="38" x2="100" y2="38"/><line x1="40" y1="48" x2="92" y2="48"/><line x1="40" y1="58" x2="98" y2="58"/><line x1="40" y1="68" x2="80" y2="68"/></g>' +
@@ -35,6 +46,7 @@
     FX.reveal(host);
     var fill = $('.ws-trail-fill', host);
     if (fill) requestAnimationFrame(function () { fill.style.height = fill.getAttribute('data-h'); });
+    if (window.WSMap) window.WSMap.animate(host);
     if (WS.ticker) WS.ticker();
     var m = me();
     if (m && m.audio && window.WSScroll) window.WSScroll.preload(m.audio);
@@ -43,7 +55,8 @@
   function html() {
     var m = me(), h = hunt(), s = WS.settings(), ph = WS.phase();
     var out = '';
-    out += '<div class="ws-hunt-hero ws-rv"><span class="ws-kicker">Tuesday &middot; across campus</span><h1><small>The LACMS Winter</small>Treasure Hunt</h1>' + SCROLL_ART +
+    out += '<div class="ws-hunt-hero ws-rv"><span class="ws-kicker">Tuesday &middot; somewhere on campus</span><h1><small>The LACMS Winter</small>Treasure Hunt</h1>' +
+      (window.WSMap ? '<div class="ws-map ws-map--hero"><span class="ws-map-tape" aria-hidden="true"></span>' + window.WSMap.svg() + '</div><p class="ws-map-cap">We&rsquo;ve hidden &pound;25 somewhere on campus. <span>No, we&rsquo;re not telling you where 🤫</span></p>' : SCROLL_ART) +
       '<div class="ws-prize"><i>🎁</i>A &pound;25 gift card for the first to find it</div>';
     if (!WS.ok) {
       out += WS.countHtml(s.hunt_opens_at, 'The hunt begins in');
@@ -71,6 +84,7 @@
     if (m) out += myHuntHtml(m);
     else out += howHtml(ph);
 
+    out += prizesHtml(m);
     out += raceHtml();
     out += '<p class="ws-foot">Stuck, or found something odd? Message us on Instagram or email <a href="mailto:acms@lincolnsu.com">acms@lincolnsu.com</a>.</p>';
     return out;
@@ -80,18 +94,47 @@
 
   function howHtml(ph) {
     var s = WS.settings();
-    return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Six stops. Six scrolls. <span class="ws-script">One prize.</span></h2></div></div>' +
-      '<ol class="ws-steps">' +
-      step('Scan a hunt poster', 'Posters go up around campus at ' + esc(FX.time(s.hunt_opens_at)) + ' on ' + esc(FX.weekday(s.hunt_opens_at)) + '.', 0) +
-      step('Sign up', 'Follow <b>@lincolnacms</b> and like the Winter Social post to be eligible.', 1) +
-      step('Solve the riddle', 'LACMS reads it out. Head to the spot and scan the strip there.', 2) +
-      step('First to the end wins', 'Six stops in order. The last one hides the &pound;25 gift card.', 3) +
-      '</ol>' +
-      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry each, with your uni email. Leave every strip where you found it. Stuck? LACMS sends a hint.</p></div></div>' +
+    var when = esc(FX.time(s.hunt_opens_at)) + ' on ' + esc(FX.weekday(s.hunt_opens_at));
+    var tips = [
+      { i: '📱', t: 'Tap &ldquo;Begin&rdquo; or scan a poster', d: 'From ' + when + '. Pop in your name and uni email and you&rsquo;re in.', x: 'easy part ✓' },
+      { i: '📜', t: 'Read your scroll', d: 'It&rsquo;s a riddle about a spot on campus. LACMS reads it out too.', x: 'think, think…' },
+      { i: '🔍', t: 'Find the spot. Scan the strip.', d: 'There&rsquo;s a LACMS strip hiding there. Scan it, snap a selfie, and the next scroll opens.', x: 'grab an envelope! 📩' },
+      { i: '🏆', t: 'Six stops. First to the end wins.', d: 'The last scroll leads to the &pound;25 gift card. Whoever gets there first keeps it.', x: 'run. (safely)' }
+    ];
+    return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">How it works</span><h2 class="ws-h2">Easier than your exams. <span class="ws-script">Promise.</span></h2></div></div>' +
+      '<div class="ws-parch ws-rv"><ol class="ws-quest">' +
+      tips.map(function (t, i) {
+        return '<li style="--d:' + i + '"><span class="ws-quest-n" aria-hidden="true">' + t.i + '<i>' + (i + 1) + '</i></span><div><b>' + t.t + '</b><span>' + t.d + '</span><em>' + t.x + '</em></div></li>';
+      }).join('') +
+      '<li class="ws-quest-end" aria-hidden="true"><span class="ws-quest-x">✕</span><div><b>&pound;25</b><span>marks the spot</span></div></li>' +
+      '</ol></div>' +
+      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>📜</i><p><b>House rules.</b> One entry each, with your uni email. Follow <b>@lincolnacms</b> and like the Winter Social post. Leave every strip where you found it (no sabotage). Stuck? LACMS sends a hint.</p></div></div>' +
       (ph === 'promo' ? '<div class="ws-card ws-rv"><div class="ws-help"><i>⏰</i><p><b>Starts ' + esc(FX.day(s.hunt_opens_at)) + ' at ' + esc(FX.time(s.hunt_opens_at)) + '.</b> Come back to this page then, or scan any hunt poster.</p></div></div>' : '') +
       '</section>';
   }
-  function step(t, d, i) { return '<li class="ws-rv" style="--d:' + i + '"><div><b>' + t + '</b><span>' + d + '</span></div></li>'; }
+
+  // The prizes: the gift card at the end, and a partner envelope at every stop.
+  function prizesHtml(m) {
+    var got = m ? Math.min(6, m.stage) : 0;
+    var strips = PARTNERS.map(function (p, i) {
+      return '<li class="ws-strip" style="--r:' + ((i % 2 ? 1 : -1) * (1 + (i % 3))) + 'deg">' +
+        '<div class="ws-strip-band">LACMS Treasure Hunt perk</div>' +
+        '<div class="ws-strip-body"><img src="Media/winter-social/partners/' + p.k + '.webp" alt="" width="400" height="300">' +
+        '<div><b class="ws-strip-pct">' + p.pct + '</b><span class="ws-strip-what">' + esc(p.what) + '</span></div></div>' +
+        '<div class="ws-strip-foot"><b>' + esc(p.n) + '</b><small>' + esc(p.note) + '</small><small>📍 ' + esc(p.where) + '</small></div></li>';
+    }).join('');
+    return '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">The loot</span><h2 class="ws-h2">Everyone who hunts <span class="ws-script">wins something</span></h2></div></div>' +
+      '<div class="ws-loot ws-rv">' +
+      '<div class="ws-loot-main"><span class="ws-loot-ico" aria-hidden="true">🎁</span><div><b>The treasure: a &pound;25 gift card</b><span>Hidden at the sixth and final stop. First hunter there keeps it.</span></div></div>' +
+      '<div class="ws-envelope"><div class="ws-envelope-art" aria-hidden="true"><span class="ws-env-back"></span><span class="ws-env-slip"></span><span class="ws-env-front"></span><span class="ws-env-seal">L</span></div>' +
+      '<div><b>Psst&hellip; an envelope at every stop 📩</b><span>Inside: a discount strip from one of our Lincoln business partners. These are usually for LACMS Gold members only. <strong>Today, they&rsquo;re for anyone who finds a stop.</strong></span>' +
+      (m ? '<em>' + (got ? 'You&rsquo;ve passed ' + got + ' stop' + (got === 1 ? '' : 's') + '. Did you grab your envelope' + (got === 1 ? '' : 's') + '?' : 'Your first envelope is waiting at stop 1.') + '</em>' : '') + '</div></div>' +
+      '</div>' +
+      '<p class="ws-p ws-rv" style="margin:16px 2px 10px">What could be inside <span aria-hidden="true">👇</span> <small class="ws-swipe">swipe</small></p>' +
+      '<ul class="ws-strips ws-rv" aria-label="Partner discounts in the envelopes">' + strips + '</ul>' +
+      '<div class="ws-card ws-rv" style="margin-top:12px"><div class="ws-help"><i>🧾</i><p><b>How to use your strip.</b> Show it when you pay or book. Up to 25% off, all around Lincoln. One envelope each per stop, so there&rsquo;s enough for everyone. The details are printed on each strip.</p></div></div>' +
+      '</section>';
+  }
 
   function myHuntHtml(m) {
     var out = '';
@@ -100,7 +143,7 @@
       out += '<section class="ws-sec ws-rv"><div class="ws-card" style="text-align:center;border-color:rgba(232,199,103,.55);background:radial-gradient(120% 120% at 50% 0%,rgba(232,199,103,.25),rgba(232,199,103,.04))">' +
         '<div style="font-size:3.2rem">' + (m.position === 1 ? '🏆' : '🎖️') + '</div>' +
         '<h2 class="ws-h2" style="margin-top:6px">' + (m.position === 1 ? 'You found the treasure!' : 'You completed the hunt!') + '</h2>' +
-        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of the LACMS stops. Legendary. Come and tell us about it at the Winter Social.') + '</p>' +
+        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of the LACMS stops. Legendary. Enjoy your partner envelopes, and come tell us about it at the Winter Social.') + '</p>' +
         '<p class="ws-small" style="margin-top:10px">Finished ' + esc(FX.day(m.finished_at)) + ' at ' + esc(FX.time(m.finished_at)) + ' &middot; time taken ' + esc(FX.dur(Date.parse(m.finished_at) - Date.parse(m.started_at))) + '</p>' +
         '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read the last LACMS scroll</button></div></section>';
     } else {
@@ -113,6 +156,7 @@
     // The trail
     var pct = m.finished_at ? 100 : Math.round((m.stage / 6) * 100);
     out += '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">Your trail</span><h2 class="ws-h2">' + m.stage + ' of 6 stops found</h2></div></div>' +
+      (window.WSMap ? '<div class="ws-map ws-map--trail ws-rv">' + window.WSMap.svg({ stage: m.stage, finished: !!m.finished_at }) + '</div>' : '') +
       '<div class="ws-card ws-rv"><ol class="ws-trail"><li class="ws-trail-fill" aria-hidden="true" style="height:0" data-h="calc((100% - 52px) * ' + (pct / 100) + ')"></li>';
     for (var i = 0; i <= 6; i++) {
       var done = i <= m.stage, next = i === m.stage + 1;
@@ -293,6 +337,7 @@
       '<span class="ws-kicker">Stop ' + d.stage + ' of 6</span><h2>' + (isFinal ? 'You found the LACMS hiding place!' : 'You found it!') + '</h2>' +
       '<p class="ws-p">' + (isFinal ? 'One last thing: snap a photo here to claim your finish. Then take the envelope, and leave the tag for the others.' : 'Prove you made it: take a selfie here, or a photo of the spot. Then your next scroll unrolls.') + '</p>' +
       '<div class="ws-photo-pick" data-pick><label><input type="file" accept="image/*" capture="user" data-file><span>🤳</span>Take a selfie</label><label><input type="file" accept="image/*" capture="environment" data-file><span>📸</span>Photo of the spot</label></div>' +
+      (isFinal ? '' : '<div class="ws-env-note"><span aria-hidden="true">📩</span><p><b>Grab an envelope while you&rsquo;re here.</b> There&rsquo;s a partner discount inside. One each, please!</p></div>') +
       '<div data-prev></div><div class="ws-progress" data-prog hidden><i></i></div><p class="ws-err" data-err></p>' +
       '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-go disabled>' + (isFinal ? 'Claim my finish 🏆' : 'Unlock my next scroll 📜') + '</button>' +
       (photoNeeded ? '' : '<button type="button" class="ws-linkbtn" data-skip>Skip the photo</button>') + '</div>', { label: 'You found stop ' + d.stage });
