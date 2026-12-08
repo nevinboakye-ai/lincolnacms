@@ -143,7 +143,7 @@
       out += '<section class="ws-sec ws-rv"><div class="ws-card" style="text-align:center;border-color:rgba(232,199,103,.55);background:radial-gradient(120% 120% at 50% 0%,rgba(232,199,103,.25),rgba(232,199,103,.04))">' +
         '<div style="font-size:3.2rem">' + (m.position === 1 ? '🏆' : '🎖️') + '</div>' +
         '<h2 class="ws-h2" style="margin-top:6px">' + (m.position === 1 ? 'You found the treasure!' : 'You completed the hunt!') + '</h2>' +
-        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : 'You finished in ' + ordinal(m.position || 0) + ' place, and found every one of the LACMS stops. Legendary. Enjoy your partner envelopes, and come tell us about it at the Winter Social.') + '</p>' +
+        '<p class="ws-p">' + (m.position === 1 ? 'Take the envelope (leave the tag for the others) and show this screen to the committee. Your gift card is yours. Merry Christmas!' : (m.position ? 'You finished in ' + ordinal(m.position) + ' place, and found every one of the LACMS stops.' : 'You found every one of the LACMS stops. We&rsquo;ll announce who found the treasure soon, so keep an eye on our Instagram.') + ' Legendary. Enjoy your partner envelopes, and come tell us about it at the Winter Social.') + '</p>' +
         '<p class="ws-small" style="margin-top:10px">Finished ' + esc(FX.day(m.finished_at)) + ' at ' + esc(FX.time(m.finished_at)) + ' &middot; time taken ' + esc(FX.dur(Date.parse(m.finished_at) - Date.parse(m.started_at))) + '</p>' +
         '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:14px" data-open-scroll>Read the last LACMS scroll</button></div></section>';
     } else {
@@ -202,7 +202,9 @@
     opts = opts || {};
     var isEnd = m.stage >= 6, winner = isEnd && m.position === 1;
     var clue = m.clue || '';
-    if (isEnd && !winner) clue = 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nThe gift card was claimed by a speedier friend,\nbut nobody else had a story like you.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!';
+    if (isEnd && !winner) clue = WS.announced()
+      ? 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nThe gift card was claimed by a speedier friend,\nbut nobody else had a story like you.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!'
+      : 'Ho ho ho! You made it, my persistent elf!\nSix stops, six scrolls, and you saw it through.\nWho reached the treasure first? We&rsquo;re keeping it hush,\nwe&rsquo;ll reveal it soon, so there&rsquo;s no need to rush.\n\nSo hold your head high and come celebrate:\nthe Winter Social awaits, and it&rsquo;s going to be great!';
     window.WSScroll.open({
       kicker: isEnd ? 'The end of the trail' : 'Scroll ' + (ROMAN[m.stage] || '') + ' of VII',
       title: isEnd && !winner ? 'You Made It!' : (m.clue_title || 'Your clue'),
@@ -290,7 +292,7 @@
   function saveToken(tok, m) {
     WS.token = tok; FX.ls.set('ws-token', tok);
     if (!WS.S) WS.S = { settings: WS.settings(), hunt: {}, games: [] };
-    WS.S.me = m;
+    WS.S.me = WS.tidyMe(m);
     render(true);
     WS.renderView && (WS.sig.home = null, WS.renderView('home'));
     WS.load();
@@ -371,7 +373,7 @@
       }).then(function (r) {
         go.classList.remove('is-busy'); $('i', prog).style.width = '100%';
         if (r && r.data && r.data.ok) {
-          WS.S.me = r.data.me;
+          WS.S.me = WS.tidyMe(r.data.me);
           sh.close();
           render(true);
           WS.load();
@@ -400,7 +402,7 @@
       hb.classList.add('is-busy');
       FX.rpc('ws_hunt_hint', { p_token: WS.token }).then(function (r) {
         hb.classList.remove('is-busy');
-        if (r.data && r.data.ok) { WS.S.me = r.data.me; FX.chime('magic'); render(true); return; }
+        if (r.data && r.data.ok) { WS.S.me = WS.tidyMe(r.data.me); FX.chime('magic'); render(true); return; }
         FX.toast(r.data && r.data.error === 'too_soon' ? 'LACMS says: give it a little longer!' : 'Couldn’t get a hint right now.', true);
       });
     }
