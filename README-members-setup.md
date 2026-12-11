@@ -2357,3 +2357,22 @@ The News page (`news.html`) is now laid out like the LACMS Instagram profile: a 
 **For everyone:** carousels (swipe, arrows, dots, "2/5"), videos that play muted on screen (tap for sound), double-tap to like (members), share links straight to a post (`news.html?post=<id>`) or highlight (`?highlight=<id>`), #hashtags that filter the feed, search, and year filters.
 
 **Pin / hide / delete:** from the ⋯ menu. Deleting a post also deletes its files, likes and comments; Hide is the reversible option.
+
+## 193. Import posts from Instagram, with a daily refresh of likes and comments (migration 148)
+
+On the News page, committee members get **Import from Instagram**. Paste the link to any post or reel from **@lincolnacms** and it brings over every photo and video (carousels too), the caption, the date it was posted, its likes, and every comment and reply. **Import all missing posts** brings over everything on the account that isn't on the website yet, newest first. After that, each imported post refreshes about once a day: likes, comments (new ones added, deleted ones removed) and the caption (switch that off per post in Edit post if you've changed the caption here).
+
+**If a post is deleted or archived on Instagram, it stays on the website** with its photos and comments. The committee sees a "Not on Instagram" mark on it and a note at the top of the page; remove it yourself from the ⋯ menu if you want to.
+
+It uses the official Instagram API with our own account, so nothing is scraped and nobody's password is stored.
+
+**Set up (once):**
+1. **Professional account:** in the Instagram app, signed in as @lincolnacms: Settings → Account type and tools → Switch to professional account (Business or Creator). Skip if it already is.
+2. **Meta developer app:** at developers.facebook.com → My Apps → Create app, choose the use case for managing messaging and content on Instagram (Business type). In the app open **Instagram → API setup with Instagram login**, under **Generate access tokens** add the @lincolnacms account (log in as it), and press **Generate token**. The permissions it needs are `instagram_business_basic` and `instagram_business_manage_comments` (comments' usernames need the second). The app can stay in Development mode because it only reads our own account.
+3. **Database:** Supabase → Database → Extensions: turn on **pg_cron** and **pg_net**. Then SQL Editor → paste `db/migrations/148-instagram-import.sql` → Run (safe to run again; if it says the extensions are missing, turn them on and run it again).
+4. **Edge Function:** Supabase → Edge Functions → Deploy a new function, name it exactly **instagram-sync**, paste `supabase/functions/instagram-sync/index.ts`, Deploy. Then in its settings turn **OFF "Enforce JWT verification"** (the hourly job has no login; the function checks every caller itself). No secrets to add.
+5. **Connect:** News page → Import from Instagram → paste the token → Connect Instagram. The token is kept privately in the database (only the Edge Function can read it) and renews itself every week, so it doesn't expire while the refresh keeps running. If it ever stops working (for example the account password was changed), the window says so: generate a new token and paste it again.
+
+**The daily refresh** is an hourly job (`lacms-instagram-sync` in pg_cron) that refreshes the posts that haven't been updated in the last 20 hours, so every post is refreshed about once a day however many there are. Turn it off or on with the switch in the window; **Refresh now** runs it straight away; each post's ⋯ menu also has **Refresh from Instagram now**. The window shows when it last ran and any problem.
+
+**What Instagram doesn't share** (add these by hand in Edit post if you want them): location, collaborators and story highlights (Instagram's API only shares stories while they're live, so highlights stay manual). A video with licensed music, or over 50 MB, comes over as its preview image. Imported comments appear with an Instagram mark and are public, like the ones you copy over by hand; comments written on the website stay members-only.

@@ -315,7 +315,7 @@
   function loadAdmin() {
     if (window.LACMSNewsAdmin) { window.LACMSNewsAdmin.init(API); return; }
     var s = document.createElement('script');
-    s.src = 'js/news-admin.js?v=20261211-1';
+    s.src = 'js/news-admin.js?v=20261211-2';
     s.onload = function () { if (window.LACMSNewsAdmin) window.LACMSNewsAdmin.init(API); };
     s.onerror = function () { toast('Couldn\'t load the editing tools. Reload the page to try again.', true); };
     document.body.appendChild(s);
@@ -484,6 +484,7 @@
     if (!S.manager) return '';
     if (p.is_active === false) return '<span class="ig-badge ig-badge--off">Hidden</span>';
     if (isScheduled(p)) return '<span class="ig-badge ig-badge--sched" title="' + esc(fullDateTime(p.published_at)) + '">Scheduled</span>';
+    if (p.ig_missing_since) return '<span class="ig-badge ig-badge--gone" title="Deleted or archived on Instagram since ' + esc(longDate(p.ig_missing_since)) + '. Still shown here until you remove it.">Not on Instagram</span>';
     return '';
   }
 
@@ -603,7 +604,7 @@
       inner +
       (icon ? '<span class="ig-tile-icon">' + icon + '</span>' : '') +
       (p.pinned ? '<span class="ig-tile-pin">' + I.pin + '</span>' : '') +
-      (S.manager && (p.is_active === false || isScheduled(p)) ? '<span class="ig-tile-badge">' + (p.is_active === false ? 'Hidden' : 'Scheduled') + '</span>' : '') +
+      (S.manager && (p.is_active === false || isScheduled(p) || p.ig_missing_since) ? '<span class="ig-tile-badge">' + (p.is_active === false ? 'Hidden' : isScheduled(p) ? 'Scheduled' : 'Not on Instagram') + '</span>' : '') +
       '<span class="ig-tile-over" aria-hidden="true">' +
         (p.hide_like_count ? '' : '<span>' + I.heartFill + compact(totalLikes(p)) + '</span>') +
         '<span>' + I.commentFill + compact(p.comment_count || 0) + '</span>' +

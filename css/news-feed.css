@@ -718,3 +718,17 @@ a.ig-handle:hover { text-decoration: underline; }
 }
 .nx-postref > div { min-width: 0; flex: 1; }
 .nx-postref strong { max-width: 100%; }
+
+/* Import from Instagram */
+.nx-steps { margin: 8px 0 12px; padding-left: 1.2rem; font-size: 0.9rem; color: var(--color-text-muted); line-height: 1.5; }
+.nx-steps strong { color: var(--color-text); }
+.nx-ig-conn { justify-content: space-between; }
+.nx-ig-dot { width: 10px; height: 10px; border-radius: 50%; background: #3ccf73; box-shadow: 0 0 0 4px rgba(60, 207, 115, 0.18); flex: none; }
+.nx-import { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.nx-import .nx-field { margin-bottom: 0; flex: 1 1 260px; }
+.nx-import .btn { margin-bottom: 1px; }
+.nx-result { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border-radius: 10px; background: rgba(30, 122, 70, 0.14); border: 1px solid rgba(30, 122, 70, 0.4); margin: 4px 0 10px; font-size: 0.9rem; }
+.nx-ig-last { margin-top: 8px; }
+.ig-badge--gone { background: rgba(193, 39, 45, 0.16); color: #ff8a8f; }
+[data-theme="light"] .ig-badge--gone { color: var(--color-red); }
+.nx-import + .nx-hint { margin-top: 8px; }
