@@ -943,57 +943,117 @@
     s = String(s == null ? '' : s);
     try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
   }
-  var STORY_RE = /(?:^|\/)(media\/(?:stories|archived_stories)\/[^?#]+\.(?:jpe?g|png|webp|heic|mp4|m4v|mov|webm))$/i;
-  function storyTail(path) { var m = STORY_RE.exec(String(path || '').replace(/\\/g, '/')); return m ? m[1].toLowerCase() : null; }
+  var MEDIA_EXT = /\.(jpe?g|png|webp|heic|heif|gif|mp4|m4v|mov|webm)$/i;
+  var VIDEO_EXT = /\.(mp4|m4v|mov|webm)$/i;
+  function normPath(p) { return String(p || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/{2,}/g, '/'); }
+  // Is this file inside a stories folder (media/stories/202405/..., archived_stories/, story/ ...)?
+  function inStoryFolder(p) { return /(^|\/)(stories|archived_stories|story|ig_stories)(\/|$)/i.test(p.slice(0, p.lastIndexOf('/') + 1)); }
+  function isNoise(p) { return /(^|\/)(__MACOSX|\.Trash)(\/|$)|(^|\/)\._|(^|\/)\.DS_Store$/i.test(p); }
+  // Seconds since 1970 from whatever Instagram called it (some fields are in milliseconds).
+  function tsOf(v) {
+    var keys = ['creation_timestamp', 'taken_at', 'timestamp', 'creation_timestamp_ms', 'taken_at_ms'];
+    for (var i = 0; i < keys.length; i++) {
+      var x = v[keys[i]];
+      if (typeof x === 'string' && /^\d+$/.test(x)) x = +x;
+      if (typeof x === 'number' && x > 0) return x > 1e12 ? Math.round(x / 1000) : x;
+    }
+    return null;
+  }
 
-  // Turns an export's files into { stories: [...], groups: [...] }. Uses every JSON file that mentions story media
-  // (stories.json, and any highlights file Instagram includes), and falls back to the month folder for the date.
+  // Turns the files of one or more export downloads (zips and/or folders, any layout, any number of parts) into
+  // { stories, mode, stats }. A file counts as a story if a stories/highlights JSON file points at it, or if it sits in
+  // a stories folder. If neither finds anything, every photo and video is offered instead (mode 'all'), so nothing is
+  // ever unreachable. Dates come from the JSON (exact), else the YYYYMM folder Instagram files media under (month).
   function parseExport(entries) {
-    var media = {};
-    entries.forEach(function (e) { var t = storyTail(e.path); if (t) media[t] = e; });
-    var tails = Object.keys(media);
-    if (!tails.length) return Promise.reject(new Error('No stories found. Make sure the download includes Stories (under Your Instagram activity → Content), in JSON format.'));
-    var info = {};   // tail -> { ts, title, groups: Set }
-    var jsons = entries.filter(function (e) { return /\.json$/i.test(e.path) && e.size < 40 * 1048576 && /(stor|highlight|content)/i.test(e.path); });
-    return inParallel(jsons, 3, function (e) {
+    entries = entries.filter(function (e) { e.path = normPath(e.path); return !isNoise(e.path); });
+    var media = entries.filter(function (e) { return MEDIA_EXT.test(e.path); });
+    var stats = { files: entries.length, media: media.length, json: 0, folders: {} };
+    media.forEach(function (e) { var parts = e.path.split('/'); var f = parts.slice(Math.max(0, parts.length - 3), parts.length - 1).join('/'); stats.folders[f] = (stats.folders[f] || 0) + 1; });
+    // Look files up by their path from "media/" onwards, and by file name, so a JSON "uri" matches however the
+    // download was zipped or unzipped (an extra top folder, a split into parts, Finder re-zipping it...).
+    var byTail = {}, byName = {};
+    media.forEach(function (e) {
+      var low = e.path.toLowerCase();
+      var mi = low.lastIndexOf('media/');
+      byTail[mi >= 0 ? low.slice(mi) : low] = e;
+      var nm = low.split('/').pop();
+      (byName[nm] = byName[nm] || []).push(e);
+    });
+    function find(uri) {
+      var low = normPath(uri).toLowerCase();
+      var mi = low.lastIndexOf('media/');
+      if (mi >= 0 && byTail[low.slice(mi)]) return byTail[low.slice(mi)];
+      var hit = byName[low.split('/').pop()];
+      return hit && hit.length === 1 ? hit[0] : null;
+    }
+    var info = new Map();   // entry -> { ts, caption, groups }
+    var jsons = entries.filter(function (e) { return /\.json$/i.test(e.path) && e.size < 60 * 1048576 && !/(^|\/)(messages|inbox|message_requests)\//i.test(e.path); });
+    return inParallel(jsons, 4, function (e) {
       return e.blob().then(function (b) { return b.text(); }).then(function (txt) {
-        if (txt.indexOf('media/') === -1) return;
+        if (txt.indexOf('"uri"') === -1) return;
         var data; try { data = JSON.parse(txt); } catch (er) { return; }
-        var isHl = /highlight/i.test(e.path);
-        (function walk(v, group, ts) {
-          if (Array.isArray(v)) { v.forEach(function (x) { walk(x, group, ts); }); return; }
+        stats.json++;
+        var fileIsHl = /highlight/i.test(e.path), fileIsStory = fileIsHl || /stor/i.test(e.path);
+        (function walk(v, story, group, ts) {
+          if (Array.isArray(v)) { v.forEach(function (x) { walk(x, story, group, ts); }); return; }
           if (!v || typeof v !== 'object') return;
-          var myTs = typeof v.creation_timestamp === 'number' ? v.creation_timestamp : ts;
-          var myGroup = group;
-          if (isHl && typeof v.title === 'string' && v.title && (Array.isArray(v.media) || Array.isArray(v.stories) || Array.isArray(v.items))) myGroup = fixText(v.title).slice(0, 30);
-          if (typeof v.uri === 'string') {
-            var t = storyTail(v.uri);
-            if (t && media[t]) {
-              var rec = info[t] || (info[t] = { groups: [] });
-              if (typeof v.creation_timestamp === 'number') rec.ts = v.creation_timestamp; else if (!rec.ts && myTs) rec.ts = myTs;
-              if (!rec.caption && typeof v.title === 'string' && v.title && !isHl) rec.caption = fixText(v.title).slice(0, 300);
+          var myTs = tsOf(v) || ts, myGroup = group;
+          if (fileIsHl && typeof v.title === 'string' && v.title && (Array.isArray(v.media) || Array.isArray(v.stories) || Array.isArray(v.items))) myGroup = fixText(v.title).slice(0, 30);
+          if (typeof v.uri === 'string' && MEDIA_EXT.test(v.uri.split('?')[0])) {
+            var hit = find(v.uri.split('?')[0]);
+            if (hit && (story || inStoryFolder(hit.path) || /(^|\/)(stories|archived_stories)\//i.test(normPath(v.uri)))) {
+              var rec = info.get(hit) || { groups: [] };
+              info.set(hit, rec);
+              var own = tsOf(v);
+              if (own) rec.ts = own; else if (!rec.ts && myTs) rec.ts = myTs;
+              if (!rec.caption && !fileIsHl && typeof v.title === 'string' && v.title) rec.caption = fixText(v.title).slice(0, 300);
               if (myGroup && rec.groups.indexOf(myGroup) === -1) rec.groups.push(myGroup);
             }
           }
-          Object.keys(v).forEach(function (k) { if (k !== 'uri' && typeof v[k] === 'object') walk(v[k], myGroup, myTs); });
-        })(data, null, null);
+          Object.keys(v).forEach(function (k) {
+            if (k === 'uri' || typeof v[k] !== 'object') return;
+            walk(v[k], story || /stor|highlight/i.test(k), myGroup, myTs);
+          });
+        })(data, fileIsStory, null, null);
       }).catch(function () { /* skip unreadable JSON */ });
     }).then(function () {
-      var stories = tails.map(function (t) {
-        var e = media[t], r = info[t] || { groups: [] }, approx = false, when;
+      media.forEach(function (e) { if (!info.has(e) && inStoryFolder(e.path)) info.set(e, { groups: [] }); });
+      var mode = 'stories';
+      if (!info.size) {
+        if (!media.length) {
+          var err = new Error(entries.length ?
+            'This download has ' + entries.length + (entries.length === 1 ? ' file' : ' files') + ' but no photos or videos in it. Instagram often splits a big download into several .zip parts, with the photos and videos in the other parts: choose all the parts together.' :
+            'Couldn\'t read any files from that. If it\'s a .zip, try unzipping it and choosing the folder instead.');
+          return Promise.reject(err);
+        }
+        mode = 'all';
+        media.forEach(function (e) { info.set(e, { groups: [] }); });
+      }
+      var stories = [];
+      info.forEach(function (r, e) {
+        var approx = false, when;
         if (r.ts) when = new Date(r.ts * 1000);
         else {
-          var m = /\/(\d{4})(\d{2})\//.exec(t);
-          when = m ? new Date(+m[1], +m[2] - 1, 1, 12) : new Date();
+          var m = /(?:^|\/)(20\d{2})(\d{2})(?:\/|$)/.exec(e.path.slice(0, e.path.lastIndexOf('/') + 1)) || /(?:^|\/)(20\d{2})[-_](\d{2})/.exec(e.path);
+          when = m && +m[2] >= 1 && +m[2] <= 12 ? new Date(+m[1], +m[2] - 1, 1, 12) : (e.date || new Date());
           approx = true;
         }
-        return { key: 'x:' + t, entry: e, kind: /\.(mp4|m4v|mov|webm)$/.test(t) ? 'video' : 'image', when: when, approx: approx, caption: r.caption || '', groups: r.groups, name: t.split('/').pop() };
+        stories.push({ key: 'x:' + e.path.toLowerCase(), entry: e, kind: VIDEO_EXT.test(e.path) ? 'video' : 'image', when: when, approx: approx,
+          caption: r.caption || '', groups: mode === 'all' ? [] : r.groups, name: e.path.split('/').pop(), folder: e.path.split('/').slice(-3, -1).join('/') });
       });
-      return { stories: stories };
+      return { stories: stories, mode: mode, stats: stats };
     });
   }
 
-  function storyGroups(list) {
+  function storyGroups(list, byFolder) {
+    if (byFolder) {
+      var fo = {}, order = [];
+      list.slice().sort(function (a, b) { return a.when - b.when; }).forEach(function (s) {
+        if (!fo[s.folder]) { fo[s.folder] = { title: s.folder || 'Download', items: [] }; order.push(s.folder); }
+        fo[s.folder].items.push(s);
+      });
+      return order.sort().reverse().map(function (k) { return fo[k]; });
+    }
     var out = [], named = {}, months = {};
     list.slice().sort(function (a, b) { return a.when - b.when; }).forEach(function (s) {
       (s.groups || []).forEach(function (g) {
@@ -1028,9 +1088,11 @@
           '<li>Instagram emails when it\'s ready (usually within an hour or so). Download the .zip, then choose it below. Unzipped folders work too.</li>' +
         '</ol></details>' +
         '<div class="nx-pickers">' +
-          '<label class="btn btn-primary">' + IC.upload + 'Choose the .zip<input type="file" accept=".zip,application/zip" hidden data-zip></label>' +
+          '<label class="btn btn-primary">' + IC.upload + '<span data-zip-label>Choose the .zip</span><input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple hidden data-zip></label>' +
           '<label class="btn btn-outline">Choose an unzipped folder<input type="file" webkitdirectory multiple hidden data-dir></label>' +
         '</div>' +
+        '<p class="nx-hint">If Instagram split the download into several .zip parts, choose them all at once (or one after another): they\'re read together.</p>' +
+        '<div data-exp-sources class="nx-exp-sources" hidden></div>' +
         '<div data-exp-list></div>' +
       '</div>';
     var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
@@ -1065,9 +1127,9 @@
         '<span class="nx-stile-date">' + esc(s.approx ? s.when.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) + ' (approx.)' : dt) + '</span>' +
       '</button></li>';
     }
-    function groupsHtml(list) {
+    function groupsHtml(list, groups) {
       list.forEach(function (s) { st.byKey[s.key] = s; });
-      return storyGroups(list).map(function (g, gi) {
+      return groups.map(function (g, gi) {
         return '<section class="nx-sgroup">' +
           '<header class="nx-sgroup-head"><strong>' + (g.highlight ? IC.circle : '') + esc(g.title) + '</strong><small>' + g.items.length + (g.items.length === 1 ? ' story' : ' stories') + (g.highlight ? ' · a highlight on Instagram' : '') + '</small>' +
           '<button type="button" class="ig-link-btn" data-sgroup="' + gi + '">Select all</button></header>' +
@@ -1087,8 +1149,15 @@
           return;
         }
       } else if (!list) { box.innerHTML = ''; return; }
-      groupCache[which] = storyGroups(list);
-      box.innerHTML = (which === 'export' ? '<p class="nx-hint">' + esc(st.expName) + ': ' + list.length + (list.length === 1 ? ' story' : ' stories') + ' found.</p>' : '') + groupsHtml(list);
+      var byFolder = which === 'export' && st.expMode === 'all';
+      groupCache[which] = storyGroups(list, byFolder);
+      var head = '';
+      if (which === 'export') {
+        head = byFolder ?
+          '<p class="nx-warn">Couldn\'t tell which of these are stories (this download doesn\'t mark them), so here are all ' + list.length + ' photos and videos in it, by folder. Pick the stories you want; check each date in the highlight before saving.</p>' :
+          '<p class="nx-hint">' + list.length + (list.length === 1 ? ' story' : ' stories') + ' found' + (list.some(function (x) { return x.approx; }) ? ' (some only have the month they were posted)' : (list.length === 1 ? ', with its exact date' : ', each with its exact date')) + '.</p>';
+      }
+      box.innerHTML = head + groupsHtml(list, groupCache[which]);
       $$('[data-k]', box).forEach(function (el) { if (io) io.observe(el); else loadThumb(el); });
     }
     function updateCount() {
@@ -1112,22 +1181,45 @@
         renderPane('saved');
       });
     }
-    function openExport(entriesPromise, label) {
-      setBusy(d, true, 'Reading ' + label + '…');
-      st.exp = null; renderPane('export');
-      entriesPromise.then(parseExport).then(function (r) {
+    // Every zip / folder chosen so far; they're read together (Instagram splits big downloads into parts).
+    st.sources = [];
+    function renderSources() {
+      var box = $('[data-exp-sources]', d);
+      box.hidden = !st.sources.length;
+      box.innerHTML = st.sources.length ? '<span>Reading together: ' + st.sources.map(function (x) { return '<strong>' + esc(x.label) + '</strong>'; }).join(', ') + '</span>' +
+        '<button type="button" class="ig-link-btn" data-exp-clear>Start again</button>' : '';
+      $('[data-zip-label]', d).textContent = st.sources.length ? 'Add another .zip part' : 'Choose the .zip';
+    }
+    function addSources(list) {
+      // list: [{ label, entries: Promise<entry[]> }]
+      setBusy(d, true, 'Reading ' + list.map(function (x) { return x.label; }).join(', ') + '…');
+      Promise.all(list.map(function (x) {
+        return x.entries.then(function (es) { return { label: x.label, entries: es }; }, function (e) {
+          throw new Error(x.label + ': ' + (e && e.message ? e.message : e));
+        });
+      })).then(function (got) {
+        got.forEach(function (g) {
+          st.sources = st.sources.filter(function (o) { return o.label !== g.label; });
+          st.sources.push(g);
+        });
+        renderSources();
+        setBusy(d, true, 'Finding the stories…');
+        var all = [].concat.apply([], st.sources.map(function (x) { return x.entries; }));
+        return parseExport(all);
+      }).then(function (r) {
         setBusy(d, false);
-        st.expName = label; st.exp = r.stories;
+        st.exp = r.stories; st.expMode = r.mode; st.expStats = r.stats;
         renderPane('export');
       }).catch(function (e) { fail(d, e); });
     }
     $('[data-zip]', d).addEventListener('change', function (e) {
-      var f = e.target.files[0]; e.target.value = '';
-      if (f) openExport(readZip(f), f.name);
+      var fs = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = '';
+      if (fs.length) addSources(fs.map(function (f) { return { label: f.name, entries: readZip(f) }; }));
     });
     $('[data-dir]', d).addEventListener('change', function (e) {
       var fs = e.target.files;
-      if (fs && fs.length) openExport(Promise.resolve(folderEntries(fs)), (fs[0].webkitRelativePath || '').split('/')[0] || 'the folder');
+      if (fs && fs.length) addSources([{ label: ((fs[0].webkitRelativePath || '').split('/')[0] || 'folder') + '/', entries: Promise.resolve(folderEntries(fs)) }]);
       e.target.value = '';
     });
 
@@ -1150,6 +1242,10 @@
         g.items.forEach(function (s) { $$('[data-skey="' + s.key + '"]', d).forEach(function (x) { x.classList.toggle('is-on', !all); x.setAttribute('aria-pressed', !all); }); });
         b.textContent = all ? 'Select all' : 'Clear';
         updateCount();
+      } else if ((b = e.target.closest('[data-exp-clear]'))) {
+        st.sources = []; st.exp = null;
+        Object.keys(st.sel).forEach(function (k) { if (k.indexOf('x:') === 0) delete st.sel[k]; });
+        renderSources(); renderPane('export'); updateCount();
       } else if ((b = e.target.closest('[data-sgo]'))) go();
     });
 
