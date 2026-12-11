@@ -12337,12 +12337,18 @@ html.fb-embed main { padding-top: var(--space-3); }
 .evp-chips span { padding: 3px 10px; border-radius: 999px; font: 600 0.76rem var(--font-body); color: #f5f1e6; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); }
 .evp-go { grid-column: 2; justify-self: start; margin-top: 6px; padding: 10px 18px; border-radius: 999px; font: 700 0.9rem var(--font-body); background: linear-gradient(180deg, #f1d77f, #d4a62b); color: #17130a; box-shadow: 0 6px 18px rgba(212, 166, 43, 0.3); transition: transform 0.2s; }
 .evp:hover .evp-go { transform: translateX(3px); }
-@media (max-width: 600px) {
-  .evp { grid-template-columns: 1fr; padding: 16px; }
-  .evp-ico { grid-row: auto; width: 44px; height: 44px; font-size: 1.4rem; }
-  .evp-go { grid-column: 1; justify-self: stretch; text-align: center; }
+/* Phones: a slim strip (title and a button), so the card stays about the size of the others */
+@media (max-width: 700px) {
+  .evp { grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 14px; }
+  .evp-ico, .evp-text, .evp-chips { display: none; }
+  .evp-body { gap: 3px; }
+  .evp-kicker { padding: 2px 8px; font-size: 0.62rem; }
+  .evp-title { font-size: 1rem; }
+  .evp-go { grid-column: 2; grid-row: 1; margin: 0; padding: 8px 12px; font-size: 0.8rem; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .evp-glow, .evp-ico { animation: none; } }
+/* The portal photo preview reuses the album card look (css/event-albums.css); keep it at full strength on past events */
+.ea-list .event-row--past.event-row--portal > :not(.ea-card):not(.ea-manage-pill):not(.reveal-panel) { opacity: 1; }
 
 /* Hub Access: people who have no login yet (added to the Network by the committee, not signed up) */
 .hub-row--noaccount .hub-matrix-name { font-style: italic; }
