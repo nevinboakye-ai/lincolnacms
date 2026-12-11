@@ -56,6 +56,7 @@
   }
 
   function html() {
+    if (WS.recap && WS.recap()) return window.WSRecap.hunt(raceHtml);
     var m = me(), h = hunt(), s = WS.settings(), ph = WS.phase();
     var out = '';
     out += '<div class="ws-hunt-hero ws-rv"><span class="ws-kicker">Tuesday &middot; somewhere on campus</span><h1><small>The LACMS Winter</small>Treasure Hunt</h1>' +
@@ -312,6 +313,12 @@
     if (!secret) return;
     try { history.replaceState(null, '', location.pathname + '#hunt'); } catch (e) { /* ignore */ }
     WS.params.cp = '';
+    // A strip still up after the week is over: no scan, just a friendly note and the look-back.
+    if (WS.recap && WS.recap()) {
+      FX.sheet('<div class="ws-arrive"><div class="ws-arrive-badge" aria-hidden="true">🗺️</div><h2>You found a hunt stop!</h2><p class="ws-p">The Winter Treasure Hunt has finished and the treasure has been found. Thanks for looking, and see where all six stops were.</p>' +
+        '<button type="button" class="ws-btn ws-btn--gold ws-btn--block" style="margin-top:16px" data-close>See the hunt, revealed</button></div>', { label: 'The hunt is over' });
+      return;
+    }
     FX.rpc('ws_hunt_scan', { p_token: WS.token || null, p_secret: secret }).then(function (r) {
       var d = r.data;
       if (!d) { FX.toast(r.network ? 'No connection. Scan the code again when you have signal.' : 'Something went wrong. Scan again.', true); return; }
