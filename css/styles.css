@@ -12323,36 +12323,14 @@ html.fb-embed main { padding-top: var(--space-3); }
   .intro-card--unity, .intro-card-icon--ball, .ucp-ball, .ucp-glow, .intro-card-badge i, .ucp-badge i { animation: none; }
 }
 
-/* Events page: a portal panel inside the card of each event that had its own portal (js/event-portals.js) */
+/* Events page: an event that had its own portal gets a line on how it went and a small "Go to portal" link (js/event-portals.js) */
 .event-row--portal, .event-row--portal.event-row--past { opacity: 1; }
-.evp { position: relative; isolation: isolate; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: start; margin-top: var(--space-4); padding: 18px 20px; border-radius: var(--radius-lg); overflow: hidden; text-decoration: none; color: #f5f1e6;
-  background: radial-gradient(90% 140% at 0% 0%, #1f3320, #0b0e10 62%); border: 1px solid rgba(212, 166, 43, 0.45); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3); transition: transform 0.3s var(--ease-standard), border-color 0.3s, box-shadow 0.3s; }
-.evp:hover, .evp:focus-visible { transform: translateY(-2px); border-color: #e8c767; box-shadow: 0 20px 44px rgba(212, 166, 43, 0.2); }
-.evp:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
-.evp--winter { background: radial-gradient(90% 140% at 0% 0%, #6e1015, #1f0507 62%); }
-.evp-glow { position: absolute; inset: -40% -10% auto auto; width: 60%; height: 160%; z-index: -1; background: conic-gradient(from 200deg at 50% 0%, transparent 40%, rgba(241, 215, 127, 0.18) 50%, transparent 60%); animation: ucp-sweep 7s ease-in-out infinite alternate; transform-origin: 50% 0; }
-.evp--winter .evp-glow { background: conic-gradient(from 200deg at 50% 0%, transparent 40%, rgba(239, 90, 95, 0.22) 50%, transparent 60%); }
-.evp-ico { grid-row: span 2; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; font-size: 1.7rem; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); animation: ucp-bob 2.8s ease-in-out infinite; }
-.evp-body { display: grid; gap: 6px; min-width: 0; }
-.evp-kicker { justify-self: start; padding: 3px 10px; border-radius: 999px; font: 700 0.7rem var(--font-body); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: #c1272d; }
-.evp--winter .evp-kicker { background: #1e7a46; }
-.evp-title { font-family: var(--font-display); font-weight: 800; font-size: 1.3rem; line-height: 1.1; color: #f1d77f; }
-.evp--winter .evp-title { color: #f4d784; }
-.evp-text { font-size: 0.93rem; line-height: 1.5; color: rgba(245, 241, 230, 0.85); }
-.evp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.evp-chips span { padding: 3px 10px; border-radius: 999px; font: 600 0.76rem var(--font-body); color: #f5f1e6; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); }
-.evp-go { grid-column: 2; justify-self: start; margin-top: 6px; padding: 10px 18px; border-radius: 999px; font: 700 0.9rem var(--font-body); background: linear-gradient(180deg, #f1d77f, #d4a62b); color: #17130a; box-shadow: 0 6px 18px rgba(212, 166, 43, 0.3); transition: transform 0.2s; }
-.evp:hover .evp-go { transform: translateX(3px); }
-/* Phones: a slim strip (title and a button), so the card stays about the size of the others */
-@media (max-width: 700px) {
-  .evp { grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 14px; }
-  .evp-ico, .evp-text, .evp-chips { display: none; }
-  .evp-body { gap: 3px; }
-  .evp-kicker { padding: 2px 8px; font-size: 0.62rem; }
-  .evp-title { font-size: 1rem; }
-  .evp-go { grid-column: 2; grid-row: 1; margin: 0; padding: 8px 12px; font-size: 0.8rem; white-space: nowrap; }
-}
-@media (prefers-reduced-motion: reduce) { .evp-glow, .evp-ico { animation: none; } }
+.evp-note { margin-top: 6px; font-size: 0.92rem; color: var(--color-text-muted); }
+.evp-link { display: inline-flex; align-items: center; gap: 6px; align-self: center; padding: 6px 2px; font: 700 0.85rem var(--font-body); color: var(--color-gold-light); text-decoration: none; white-space: nowrap; }
+.evp-link span { transition: transform 0.2s; }
+.evp-link:hover, .evp-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.evp-link:hover span { transform: translateX(3px); }
+.evp-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; border-radius: 4px; }
 /* The portal photo preview reuses the album card look (css/event-albums.css); keep it at full strength on past events */
 .ea-list .event-row--past.event-row--portal > :not(.ea-card):not(.ea-manage-pill):not(.reveal-panel) { opacity: 1; }
 
