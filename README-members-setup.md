@@ -2387,3 +2387,35 @@ Instagram's API doesn't share highlights, and only shares a story for the 24 hou
 
 Pick stories, then **Make a highlight** (or **Add**): they go into the highlight editor in date order with their dates filled in, ready for a name, cover and captions before saving.
 
+
+## 195. Instagram on each event, and an article for every event (migration 150)
+
+Every event's page (`event-album.html?event=<slug>`, opened from its card on the Events page) now has three parts: **the story** (an article), **the photos** (the album, as before) and **From Instagram** (the posts and stories from the event).
+
+**Set up (once):** Supabase → SQL Editor → New query, paste `db/migrations/150-event-instagram-and-articles.sql`, Run. Safe to run again. It needs 146 (albums) and 147 (News feed); 149 (story archive) is optional but lets you pick stories that were saved automatically. Until it has been run, event pages and the Events page work as before.
+
+**Who can do it:** anyone with the **Events**, **Gallery** or **News feed** section in Hub Access (president and Executive Committee by default).
+
+### Instagram posts and stories on an event
+On the event page, signed in, press **Attach from Instagram**. Three tabs:
+- **Posts:** everything on the News page. Posts tagged with the event, or posted from three weeks before to two weeks after it, are listed first. Paste an Instagram link to import a post that isn't on News yet (uses the importer from section 193) and it's selected for you.
+- **Stories:** stories saved automatically from Instagram (section 194) and the stories in News highlights, grouped by day around the event's dates (**Show every date** for the rest).
+- **From your phone:** photos and videos (up to 50 MB), for example stories saved from Instagram's archive. Check the time each one was posted, since it decides where it goes.
+
+Pick as many as you like across the tabs and press **Attach**. Each one is sorted into **the build-up**, **on the day** or **afterwards** from its date and the event's date (or choose one part for all of them). Stories are copied into the event's own folder, so deleting the original highlight or saved story doesn't break the event. Posts stay linked to News: hiding or deleting a post there takes it off the event too.
+
+**Manage** lets you move an item to another part, change the order, add a short note (shown on the story or under the post), hide it, or take it off the event.
+
+Visitors see the three parts as a timeline with a filter (All, Build-up, On the day, After). Stories play full screen like Instagram (tap or arrow keys to move, hold or space to pause, swipe down or Esc to close, sound on/off, **Watch all** for a whole part). Posts open with the carousel, caption, likes and links to Instagram and to the comments on News.
+
+### The article
+On the event page the committee sees **Write the story of this event** (or **Continue the draft**). It opens `event-story.html?event=<slug>` with the editor on the page, looking the same as readers will see it:
+- A cover photo (from the album or uploaded), headline, standfirst and byline.
+- Three chapters, **The build-up**, **On the day** and **Afterwards** (rename them if you like), each made of blocks: text, heading, pull quote, list, photo (normal, wide or full width), a row of 2 to 4 photos, an Instagram post or story attached to the event, key numbers, a timeline moment (time, title, text), a callout and a divider.
+- **+** adds a block (or type **/** on an empty line). The **⋮** menu on a block moves it up or down or to another chapter, turns text into a heading, quote or callout, duplicates or deletes it (with Undo).
+- Select text for **bold**, *italic* and links, or use Ctrl/Cmd + B, I, K. Enter starts a new paragraph, Shift+Enter a new line. Pasting brings in plain text and blank lines become new paragraphs.
+- **Lay it out for me** (on a new article) sets up all three chapters from what the event already has: the album cover, a row of photos, the attached Instagram posts and stories in the right chapters, a timeline for the day and key numbers, ready for your words. Empty blocks are never shown to readers.
+
+**Saving and publishing:** the draft saves itself as you type (and keeps a copy on your device if the connection drops; you're offered it back next time). Nothing is public until you press **Publish**. After that, edits stay in the draft (the bar says **Live · unpublished changes**) until you press **Publish changes**. If two people edit at once, the second save asks whose version to keep instead of silently overwriting. **Preview** shows exactly what readers will see. **History** keeps every published version (the last 40) to preview or bring back as the draft. The ⋮ menu has **Unpublish** and **Delete this story**.
+
+**What readers see:** a long-read with the cover, a reading-progress bar, a chapter bar that follows them down the page, photos that open full screen, numbers that count up, the day's timeline, and the Instagram posts and stories playing in place. The event page shows a card for it with the reading time, and the event's card on the Events page gets **Read the story** and an Instagram chip with the number of stories and posts.

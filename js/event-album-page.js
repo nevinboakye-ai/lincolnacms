@@ -128,6 +128,8 @@
         renderHero();
         renderGrid();
         if (manager) renderManage();
+        // The Instagram section and the article link (js/event-hub.js) build on the same event.
+        document.dispatchEvent(new CustomEvent('lacms:event-page-ready', { detail: { event: event, photos: photos, manager: manager } }));
         openFromHash();
         if (manager && window.location.hash === '#add') {
           var dz = manageEl.querySelector('[data-ea-drop]');
@@ -141,9 +143,9 @@
   // ---- Hero --------------------------------------------------------------------------
   function renderHero() {
     hero.removeAttribute('aria-busy');
-    document.title = event.name + ' photos - LACMS';
+    document.title = event.name + ' - LACMS';
     var desc = document.querySelector('meta[name="description"]');
-    if (desc) desc.setAttribute('content', 'Photos from ' + event.name + ', an LACMS event.');
+    if (desc) desc.setAttribute('content', 'Photos, Instagram and the story of ' + event.name + ', an LACMS event.');
     titleEl.textContent = event.name;
     var vis = visiblePhotos().filter(function (p) { return p.is_active; }).length;
     var bits = [];
