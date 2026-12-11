@@ -412,7 +412,7 @@
     { page: 'programmes.html', target: ['.programme-card'], title: 'Programmes', body: 'What LACMS runs beyond events - mentorship, study skills, widening access and more.', optional: true },
     { page: 'opportunities.html', target: ['#opportunities-list', '#opportunities-locked-wrap'], title: 'Opportunities', body: 'Work experience, bursaries and volunteering shared by the society.', optional: true },
     { page: 'motm.html', target: ['#nominate'], title: 'Nominate for Member of the Semester', body: 'Tell us who deserves recognition and why. The winner and runners-up win exciting LACMS prizes - and you can nominate once a month.' },
-    { page: 'news.html', target: ['#news-feed-list', '#main .section'], title: 'News', body: 'Stories from the society. Members can like and comment on posts.' },
+    { page: 'news.html', target: ['.ig-profile', '#main'], title: 'News', body: 'Our Instagram, on the website: posts, reels and story highlights. Tap a circle to watch a highlight. Members can like, comment and reply.' },
     { page: 'gallery.html', target: ['#gallery-submit-form-wrap', '#main .section'], title: 'Gallery', body: 'Photos from our events - and you can send in your own for the committee to feature.', optional: true },
     { page: 'about.html', target: ['#committee'], title: 'Meet the committee', body: 'The people who run LACMS. Tap a card to read their story.' },
     { page: HUB, target: null, title: 'You\'re all set', body: 'That\'s the tour. You can replay it any time with "Take the tour" at the top of your Members Hub. Enjoy LACMS!', last: true }
