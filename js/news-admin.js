@@ -1,0 +1,1152 @@
+// LACMS News: committee tools (migration 147). Loaded by js/news-feed.js only for people the database says can
+// manage the feed (president, or Hub Access "News feed: post and edit").
+//
+//   * New post / Edit post: add photos and videos (drag to reorder, alt text, remove), choose the shape
+//     (1:1, 4:5, 1.91:1, 9:16), write the caption, and set the DATE IT WAS POSTED, so old Instagram posts can be
+//     added with their real date (a future date schedules it). Also: location, link to the Instagram post, how many
+//     likes it had there, collaborators, a related event, pin, comments on/off, hide like count, show/hide.
+//     "Save and add another" keeps the window open for adding lots of old posts in one go.
+//   * Copy comments from Instagram: one at a time (username, comment, date, likes, reply to) or paste many at once.
+//   * Story highlights: title, cover, stories (photos/videos) with the date each was posted, captions, link stickers,
+//     order; move highlights left/right; hide or delete.
+//   * Pin / unpin, hide / show and delete posts from the ⋯ menu.
+// Photos are resized in the browser (long edge 1440px for posts, 1920px for stories, plus a small thumbnail) and
+// re-encoded, which removes location and camera data. Videos upload as they are (up to 50 MB) with a still frame
+// as the thumbnail.
+(function () {
+  'use strict';
+
+  var A;               // API from news-feed.js
+  var esc;
+  var MAX_VIDEO = 50 * 1024 * 1024;
+  var MAX_MEDIA = 20;
+  var events = null;   // site_events for the "related event" list
+
+  var SVG = function (p, sw) { return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>'; };
+  var IC = {
+    plus: SVG('<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>'),
+    close: SVG('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'),
+    left: SVG('<polyline points="15 18 9 12 15 6"/>'),
+    right: SVG('<polyline points="9 18 15 12 9 6"/>'),
+    trash: SVG('<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>'),
+    upload: SVG('<path d="M12 16V4"/><polyline points="7 9 12 4 17 9"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>', 1.6),
+    post: SVG('<rect x="3" y="3" width="18" height="18" rx="4"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>'),
+    circle: SVG('<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>'),
+    comment: SVG('<path d="M20.7 11.6a8.4 8.4 0 0 1-12.3 7.5L3.3 20.7l1.6-4.9A8.4 8.4 0 1 1 20.7 11.6z"/>'),
+    edit: SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+    video: SVG('<rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 11 17 13 22 17 22 7"/>'),
+    star: SVG('<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/>')
+  };
+
+  // ---- Small helpers ---------------------------------------------------------------------------------------------
+  function $(s, el) { return (el || document).querySelector(s); }
+  function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  function uuid() {
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    var h = Array.prototype.map.call(b, function (x) { return (x + 0x100).toString(16).slice(1); }).join('');
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function toInputs(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d)) d = new Date();
+    return { date: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+  }
+  function fromInputs(date, time) {
+    if (!date) return null;
+    var d = new Date(date + 'T' + (time || '12:00'));
+    return isNaN(d) ? null : d.toISOString();
+  }
+  function cleanHandle(s) { return String(s || '').trim().replace(/^@+/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').slice(0, 30); }
+  function validHandle(s) { return /^[A-Za-z0-9._]{1,30}$/.test(s); }
+  // Instagram share links carry tracking (?igsh=...); keep just the post address.
+  function cleanIgUrl(u) {
+    u = String(u || '').trim();
+    if (!u) return '';
+    try {
+      var x = new URL(u);
+      if (!/(^|\.)instagram\.com$/i.test(x.hostname)) return null;
+      return 'https://www.instagram.com' + x.pathname.replace(/\/{2,}/g, '/');
+    } catch (e) { return null; }
+  }
+  function sb() { return supabaseClient; }
+  function storage() { return supabaseClient.storage.from(A.BUCKET); }
+  function run(q) { return Promise.resolve(q).then(function (r) { if (r && r.error) throw r.error; return r ? r.data : null; }); }
+  function inParallel(items, limit, fn) {
+    var i = 0, active = 0, results = new Array(items.length);
+    return new Promise(function (resolve, reject) {
+      var failed = false;
+      function next() {
+        if (failed) return;
+        if (i >= items.length && !active) { resolve(results); return; }
+        while (active < limit && i < items.length) {
+          (function (k) {
+            active++;
+            Promise.resolve(fn(items[k], k)).then(function (r) { results[k] = r; active--; next(); }, function (e) { failed = true; reject(e); });
+          })(i++);
+        }
+      }
+      next();
+    });
+  }
+
+  // ---- Preparing files -----------------------------------------------------------------------------------------------
+  function decodeImage(file) {
+    if (window.createImageBitmap) return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return decodeWithImg(file); });
+    return decodeWithImg(file);
+  }
+  function decodeWithImg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { resolve(img); setTimeout(function () { URL.revokeObjectURL(url); }, 0); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('This photo can\'t be read. If it\'s an iPhone HEIC photo, share it as a JPEG first.')); };
+      img.src = url;
+    });
+  }
+  function size(src) { return { w: src.naturalWidth || src.videoWidth || src.width, h: src.naturalHeight || src.videoHeight || src.height }; }
+  function drawScaled(src, maxEdge, crop) {
+    var s = size(src);
+    var sx = 0, sy = 0, sw = s.w, sh = s.h;
+    if (crop === 'square') { var m = Math.min(s.w, s.h); sx = (s.w - m) / 2; sy = (s.h - m) / 2; sw = sh = m; }
+    var scale = Math.min(1, maxEdge / Math.max(sw, sh));
+    var tw = Math.max(1, Math.round(sw * scale)), th = Math.max(1, Math.round(sh * scale));
+    var cur = src, cx = sx, cy = sy, cw = sw, ch = sh;
+    while (cw / 2 >= tw * 1.05 && ch / 2 >= th * 1.05) {
+      var half = document.createElement('canvas');
+      half.width = Math.round(cw / 2); half.height = Math.round(ch / 2);
+      var hc = half.getContext('2d');
+      hc.imageSmoothingEnabled = true; hc.imageSmoothingQuality = 'high';
+      hc.drawImage(cur, cx, cy, cw, ch, 0, 0, half.width, half.height);
+      cur = half; cx = 0; cy = 0; cw = half.width; ch = half.height;
+    }
+    var out = document.createElement('canvas');
+    out.width = tw; out.height = th;
+    var ctx = out.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, tw, th);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(cur, cx, cy, cw, ch, 0, 0, tw, th);
+    return out;
+  }
+  function toJpeg(canvas, q) {
+    return new Promise(function (resolve, reject) { canvas.toBlob(function (b) { b ? resolve(b) : reject(new Error('encode')); }, 'image/jpeg', q); });
+  }
+  // -> { full, thumb, width, height }
+  function prepareImage(file, fullEdge, thumbEdge) {
+    return decodeImage(file).then(function (src) {
+      var full = drawScaled(src, fullEdge);
+      var thumb = drawScaled(full, thumbEdge);
+      if (src.close) try { src.close(); } catch (e) { /* ignore */ }
+      return Promise.all([toJpeg(full, 0.88), toJpeg(thumb, 0.8)]).then(function (b) {
+        var r = { full: b[0], thumb: b[1], width: full.width, height: full.height };
+        full.width = full.height = thumb.width = thumb.height = 0;
+        return r;
+      });
+    });
+  }
+  function prepareCover(file) {
+    return decodeImage(file).then(function (src) { return toJpeg(drawScaled(src, 400, 'square'), 0.85); });
+  }
+  // Size, length and a still frame from a video, read in the browser.
+  function videoInfo(file, posterEdge) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var v = document.createElement('video');
+      var done = false;
+      var finish = function (poster) {
+        if (done) return; done = true;
+        var w = v.videoWidth || 1080, h = v.videoHeight || 1920;
+        var d = isFinite(v.duration) ? Math.round(v.duration * 100) / 100 : null;
+        v.removeAttribute('src'); v.load();
+        URL.revokeObjectURL(url);
+        resolve({ width: w, height: h, duration: d, poster: poster, playable: !!v.videoWidth || !!poster });
+      };
+      var placeholder = function () {
+        var c = document.createElement('canvas');
+        c.width = 540; c.height = 960;
+        var x = c.getContext('2d');
+        var g = x.createLinearGradient(0, 0, 540, 960); g.addColorStop(0, '#1b1410'); g.addColorStop(1, '#0d1410');
+        x.fillStyle = g; x.fillRect(0, 0, 540, 960);
+        x.fillStyle = 'rgba(255,255,255,0.85)'; x.beginPath(); x.moveTo(220, 400); x.lineTo(340, 480); x.lineTo(220, 560); x.closePath(); x.fill();
+        return toJpeg(c, 0.8);
+      };
+      var timer = setTimeout(function () { placeholder().then(finish); }, 15000);
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.onloadedmetadata = function () {
+        var t = isFinite(v.duration) ? Math.min(0.6, v.duration / 3) : 0.1;
+        try { v.currentTime = t; } catch (e) { /* some browsers */ }
+      };
+      v.onseeked = function () {
+        clearTimeout(timer);
+        try {
+          var c = drawScaled(v, posterEdge || 720);
+          toJpeg(c, 0.82).then(finish, function () { placeholder().then(finish); });
+        } catch (e) { placeholder().then(finish); }
+      };
+      v.onerror = function () { clearTimeout(timer); placeholder().then(finish); };
+      v.src = url;
+    });
+  }
+  function videoExt(file) {
+    var t = (file.type || '').toLowerCase(), n = (file.name || '').toLowerCase();
+    if (t === 'video/quicktime' || /\.mov$/.test(n)) return { ext: 'mov', type: 'video/quicktime' };
+    if (t === 'video/webm' || /\.webm$/.test(n)) return { ext: 'webm', type: 'video/webm' };
+    return { ext: 'mp4', type: 'video/mp4' };
+  }
+  function isVideo(file) { return /^video\//.test(file.type || '') || /\.(mp4|mov|m4v|webm)$/i.test(file.name || ''); }
+  function isImage(file) { return /^image\//.test(file.type || '') || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(file.name || ''); }
+  function mb(n) { return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + ' MB'; }
+
+  function upload(path, blob, type) {
+    return Promise.resolve(storage().upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: false })).then(function (r) {
+      if (r.error) throw r.error;
+      return path;
+    });
+  }
+  function removeFiles(paths) {
+    paths = (paths || []).filter(Boolean);
+    if (!paths.length) return Promise.resolve();
+    return Promise.resolve(storage().remove(paths)).catch(function () { /* leftover files are harmless */ });
+  }
+
+  // Uploads one new item (photo or video) to <folder>/<uuid>.<ext> plus a thumbnail. Returns the row fields.
+  function uploadItem(item, folder, sizes) {
+    var id = uuid();
+    if (item.kind === 'video') {
+      var vx = videoExt(item.file);
+      var base = folder + '/' + id;
+      return Promise.all([
+        upload(base + '.' + vx.ext, item.file, vx.type),
+        upload(base + '-thumb.jpg', item.poster, 'image/jpeg')
+      ]).then(function (p) {
+        return { kind: 'video', storage_path: p[0], thumb_path: p[1], width: item.width, height: item.height, duration_s: item.duration };
+      });
+    }
+    return prepareImage(item.file, sizes.full, sizes.thumb).then(function (img) {
+      var base2 = folder + '/' + id;
+      return Promise.all([upload(base2 + '.jpg', img.full, 'image/jpeg'), upload(base2 + '-thumb.jpg', img.thumb, 'image/jpeg')]).then(function (p) {
+        return { kind: 'image', storage_path: p[0], thumb_path: p[1], width: img.width, height: img.height, duration_s: null };
+      });
+    });
+  }
+
+  // Reads a picked file just enough to preview it in the editor.
+  function readForPreview(file) {
+    if (isVideo(file)) {
+      if (file.size > MAX_VIDEO) return Promise.reject(new Error(file.name + ' is ' + mb(file.size) + '. Videos can be up to 50 MB: trim or compress it first.'));
+      return videoInfo(file, 720).then(function (info) {
+        return { kind: 'video', file: file, width: info.width, height: info.height, duration: info.duration, poster: info.poster,
+          preview: URL.createObjectURL(info.poster), warn: info.playable ? '' : 'This browser can\'t play this video, so check it plays on your phone after saving.' };
+      });
+    }
+    if (!isImage(file)) return Promise.reject(new Error(file.name + ' isn\'t a photo or video.'));
+    return decodeImage(file).then(function (src) {
+      var s = size(src);
+      if (src.close) try { src.close(); } catch (e) { /* ignore */ }
+      return { kind: 'image', file: file, width: s.w, height: s.h, preview: URL.createObjectURL(file) };
+    });
+  }
+
+  // ---- Dialog shell ------------------------------------------------------------------------------------------------------
+  function dialog(title, bodyHtml, footHtml, cls) {
+    var d = document.createElement('dialog');
+    d.className = 'nx-dialog' + (cls ? ' ' + cls : '');
+    d.setAttribute('aria-label', title);
+    d.innerHTML = '<div class="nx-shell">' +
+      '<header class="nx-head"><h2 class="nx-title">' + esc(title) + '</h2><button type="button" class="ig-icon-btn" data-nx-close aria-label="Close">' + IC.close + '</button></header>' +
+      '<div class="nx-body">' + bodyHtml + '</div>' +
+      '<footer class="nx-foot">' + footHtml + '</footer></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) {
+      if (e.target === d || e.target.closest('[data-nx-close]')) tryClose(d);
+    });
+    d.addEventListener('cancel', function (e) { e.preventDefault(); tryClose(d); });
+    d.addEventListener('close', function () { if (d._onClose) d._onClose(); d.remove(); });
+    d.showModal();
+    return d;
+  }
+  function tryClose(d) {
+    if (d._busy) { A.toast('Hang on, still saving…'); return; }
+    if (d._dirty && d._dirty() && !window.confirm('Close without saving your changes?')) return;
+    d.close();
+  }
+  function setBusy(d, busy, text, frac) {
+    d._busy = busy;
+    $$('.nx-foot button, [data-nx-close]', d).forEach(function (b) { b.disabled = busy; });
+    var st = $('[data-nx-status]', d);
+    if (st) {
+      st.hidden = !text;
+      st.innerHTML = text ? '<span>' + esc(text) + '</span>' + (frac != null ? '<span class="nx-bar"><span style="transform:scaleX(' + Math.max(0.02, Math.min(1, frac)) + ')"></span></span>' : '') : '';
+    }
+  }
+  function fail(d, err) {
+    setBusy(d, false);
+    var st = $('[data-nx-status]', d);
+    if (st) { st.hidden = false; st.innerHTML = '<span class="nx-error">' + esc(A.friendlyError(err)) + '</span>'; }
+    else A.toast(A.friendlyError(err), true);
+  }
+
+  // ---- Post editor ---------------------------------------------------------------------------------------------------------
+  var ASPECTS = [['1:1', 'Square', '1 / 1'], ['4:5', 'Portrait', '4 / 5'], ['1.91:1', 'Landscape', '1.91 / 1'], ['9:16', 'Reel', '9 / 16']];
+  function guessAspect(item) {
+    if (!item) return '4:5';
+    var r = item.width / item.height;
+    if (item.kind === 'video' && r < 0.66) return '9:16';
+    if (r < 0.9) return '4:5';
+    if (r > 1.25) return '1.91:1';
+    return '1:1';
+  }
+
+  function loadEvents() {
+    if (events) return Promise.resolve(events);
+    return Promise.resolve(sb().from('site_events').select('id, name, slug, starts_on').order('starts_on', { ascending: false, nullsFirst: false }).limit(200))
+      .then(function (r) { events = (r && r.data) || []; return events; }).catch(function () { events = []; return events; });
+  }
+
+  function openPostEditor(post) {
+    var isNew = !post;
+    var when = toInputs(post ? post.published_at : null);
+    var st = {
+      items: post ? post.media.filter(function (m) { return !m.external; }).map(function (m) {
+        return { id: m.id, kind: m.kind, width: m.width, height: m.height, alt_text: m.alt_text || '', preview: A.publicUrl(m.thumb_path), storage_path: m.storage_path, thumb_path: m.thumb_path, orig_alt: m.alt_text || '' };
+      }) : [],
+      removed: [],
+      aspect: post ? post.aspect : null,
+      aspectTouched: !!post,
+      cur: 0
+    };
+    var legacyImage = post && post.media.some(function (m) { return m.external; });
+    var body =
+      '<div class="nx-cols">' +
+        '<div class="nx-col nx-col--media">' +
+          '<div class="nx-preview" data-preview></div>' +
+          '<div class="nx-aspects" role="radiogroup" aria-label="Shape">' + ASPECTS.map(function (a) {
+            return '<button type="button" role="radio" class="ig-chip" data-aspect="' + a[0] + '" aria-checked="false">' + a[1] + ' <small>' + a[0] + '</small></button>';
+          }).join('') + '</div>' +
+          '<ul class="nx-strip" data-strip aria-label="Photos and videos in order"></ul>' +
+          '<label class="nx-drop" data-drop tabindex="0">' + IC.upload +
+            '<span><strong>Add photos or videos</strong><br><small>Drop them here or click to choose. Up to ' + MAX_MEDIA + ', in the order you want. Videos up to 50 MB.</small></span>' +
+            '<input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
+          (legacyImage ? '<p class="nx-hint">This older post uses a picture link. Add photos here to replace it.</p>' : '') +
+        '</div>' +
+        '<div class="nx-col nx-col--fields">' +
+          '<label class="nx-field"><span>Caption</span><textarea data-f="body" rows="6" maxlength="2200" placeholder="Write a caption… #hashtags and @mentions become links">' + esc(post ? post.body || '' : '') + '</textarea><small class="nx-count" data-count></small></label>' +
+          '<div class="nx-row">' +
+            '<label class="nx-field"><span>Date posted</span><input type="date" data-f="date" value="' + when.date + '" max="2100-12-31" required></label>' +
+            '<label class="nx-field nx-field--time"><span>Time</span><input type="time" data-f="time" value="' + when.time + '"></label>' +
+          '</div>' +
+          '<p class="nx-hint" data-when></p>' +
+          '<details class="nx-more"' + (post && (post.location || post.instagram_url || post.ig_like_count || post.collaborators.length || post.event_id || post.title) ? ' open' : '') + '><summary>Instagram details</summary>' +
+            '<label class="nx-field"><span>Link to the Instagram post</span><input type="url" data-f="instagram_url" inputmode="url" placeholder="https://www.instagram.com/p/…" value="' + esc(post ? post.instagram_url || '' : '') + '"></label>' +
+            '<div class="nx-row">' +
+              '<label class="nx-field"><span>Likes on Instagram</span><input type="number" data-f="ig_like_count" min="0" max="100000000" step="1" inputmode="numeric" value="' + (post ? post.ig_like_count || 0 : 0) + '"><small>Added to likes from the website.</small></label>' +
+              '<label class="nx-field"><span>Location</span><input type="text" data-f="location" maxlength="120" placeholder="e.g. University of Lincoln" value="' + esc(post ? post.location || '' : '') + '"></label>' +
+            '</div>' +
+            '<label class="nx-field"><span>Collaborators</span><input type="text" data-f="collaborators" placeholder="Instagram usernames, separated by commas" value="' + esc(post ? post.collaborators.join(', ') : '') + '"><small>Shown as “lincolnacms and …”. Up to 5.</small></label>' +
+            '<label class="nx-field"><span>Related event</span><select data-f="event_id"><option value="">None</option></select></label>' +
+            '<label class="nx-field"><span>Headline <small>(optional, not on Instagram)</small></span><input type="text" data-f="title" maxlength="150" value="' + esc(post ? post.title || '' : '') + '"></label>' +
+          '</details>' +
+          '<fieldset class="nx-toggles"><legend class="visually-hidden">Options</legend>' +
+            toggle('is_active', 'Show on the website', post ? post.is_active !== false : true) +
+            toggle('pinned', 'Pin to the top', post ? !!post.pinned : false) +
+            toggle('comments_enabled', 'Allow comments', post ? post.comments_enabled !== false : true) +
+            toggle('hide_like_count', 'Hide the like count', post ? !!post.hide_like_count : false) +
+          '</fieldset>' +
+        '</div>' +
+      '</div>';
+    var foot = '<div class="nx-status" data-nx-status hidden></div>' +
+      '<div class="nx-foot-btns">' +
+        '<button type="button" class="btn btn-outline" data-nx-close>Cancel</button>' +
+        (isNew ? '<button type="button" class="btn btn-outline" data-save="again">Save and add another</button>' : '') +
+        '<button type="button" class="btn btn-primary" data-save="done">' + (isNew ? 'Share post' : 'Save changes') + '</button>' +
+      '</div>';
+    var d = dialog(isNew ? 'New post' : 'Edit post', body, foot, 'nx-dialog--wide');
+    var f = function (k) { return $('[data-f="' + k + '"]', d); };
+    var initial = null;
+    d._dirty = function () { return snapshot() !== initial || st.items.some(function (i) { return i.file; }) || st.removed.length > 0; };
+    d._onClose = function () { st.items.forEach(function (i) { if (i.file && i.preview) URL.revokeObjectURL(i.preview); }); };
+
+    loadEvents().then(function (list) {
+      var sel = f('event_id');
+      sel.insertAdjacentHTML('beforeend', list.map(function (ev) {
+        return '<option value="' + esc(ev.id) + '">' + esc(ev.name) + (ev.starts_on ? ' (' + esc(A.longDate(ev.starts_on)) + ')' : '') + '</option>';
+      }).join(''));
+      if (post && post.event_id) sel.value = post.event_id;
+      initial = snapshot();
+    });
+    initial = snapshot();
+
+    function snapshot() {
+      return JSON.stringify(['body', 'date', 'time', 'instagram_url', 'ig_like_count', 'location', 'collaborators', 'event_id', 'title'].map(function (k) { return f(k).value; })
+        .concat($$('[data-t]', d).map(function (t) { return t.checked; }), [st.aspect, st.items.map(function (i) { return (i.id || '') + i.alt_text; }).join('|')]));
+    }
+
+    function renderPreview() {
+      var box = $('[data-preview]', d);
+      var aspect = st.aspect || guessAspect(st.items[0]);
+      var css = ASPECTS.filter(function (a) { return a[0] === aspect; })[0][2];
+      var num = { '1:1': 1, '4:5': 0.8, '1.91:1': 1.91, '9:16': 0.5625 }[aspect];
+      box.style.maxWidth = 'calc(56vh * ' + num + ')';
+      $$('[data-aspect]', d).forEach(function (b) { b.setAttribute('aria-checked', b.getAttribute('data-aspect') === aspect ? 'true' : 'false'); b.classList.toggle('is-active', b.getAttribute('data-aspect') === aspect); });
+      if (!st.items.length) {
+        box.style.aspectRatio = css;
+        box.innerHTML = '<div class="nx-preview-empty">' + IC.post + '<span>No photos yet. Leave it empty for a text update.</span></div>';
+        return;
+      }
+      st.cur = Math.min(st.cur, st.items.length - 1);
+      var it = st.items[st.cur];
+      box.style.aspectRatio = css;
+      box.innerHTML = '<img src="' + esc(it.preview) + '" alt="">' +
+        (it.kind === 'video' ? '<span class="nx-badge">' + IC.video + (it.duration ? Math.round(it.duration) + 's' : 'Video') + '</span>' : '') +
+        (st.items.length > 1 ? '<button type="button" class="ig-nav ig-nav--prev" data-pv="-1" aria-label="Previous"' + (st.cur === 0 ? ' hidden' : '') + '>' + IC.left + '</button>' +
+          '<button type="button" class="ig-nav ig-nav--next" data-pv="1" aria-label="Next"' + (st.cur === st.items.length - 1 ? ' hidden' : '') + '>' + IC.right + '</button>' +
+          '<span class="ig-count">' + (st.cur + 1) + '/' + st.items.length + '</span>' : '') +
+        '<label class="nx-alt"><span class="visually-hidden">Alt text for this ' + (it.kind === 'video' ? 'video' : 'photo') + '</span><input type="text" data-alt maxlength="500" placeholder="Alt text: describe this ' + (it.kind === 'video' ? 'video' : 'photo') + ' for screen readers" value="' + esc(it.alt_text) + '"></label>' +
+        (it.warn ? '<p class="nx-warn">' + esc(it.warn) + '</p>' : '');
+    }
+    function renderStrip() {
+      $('[data-strip]', d).innerHTML = st.items.map(function (it, i) {
+        return '<li class="nx-thumb' + (i === st.cur ? ' is-current' : '') + '" draggable="true" data-idx="' + i + '">' +
+          '<button type="button" class="nx-thumb-pick" data-pick="' + i + '" aria-label="Show ' + (it.kind === 'video' ? 'video' : 'photo') + ' ' + (i + 1) + '"><img src="' + esc(it.preview) + '" alt="">' +
+          (it.kind === 'video' ? '<span class="nx-thumb-kind">' + IC.video + '</span>' : '') + '<span class="nx-thumb-n">' + (i + 1) + '</span></button>' +
+          '<span class="nx-thumb-ctl">' +
+            '<button type="button" data-move="' + i + '" data-dir="-1" aria-label="Move earlier"' + (i === 0 ? ' disabled' : '') + '>' + IC.left + '</button>' +
+            '<button type="button" data-remove="' + i + '" aria-label="Remove">' + IC.trash + '</button>' +
+            '<button type="button" data-move="' + i + '" data-dir="1" aria-label="Move later"' + (i === st.items.length - 1 ? ' disabled' : '') + '>' + IC.right + '</button>' +
+          '</span></li>';
+      }).join('');
+      $('[data-drop]', d).hidden = st.items.length >= MAX_MEDIA;
+    }
+    function renderWhen() {
+      var iso = fromInputs(f('date').value, f('time').value);
+      var el = $('[data-when]', d);
+      if (!iso) { el.textContent = 'Choose the date it was posted on Instagram.'; el.className = 'nx-hint nx-error'; return; }
+      var future = new Date(iso).getTime() > Date.now() + 60000;
+      el.className = 'nx-hint' + (future ? ' nx-hint--sched' : '');
+      el.textContent = future
+        ? 'Scheduled: it will appear on ' + A.fullDateTime(iso) + '.'
+        : 'Shows as posted ' + A.fullDateTime(iso) + '. Use the original Instagram date for older posts.';
+    }
+    function renderCount() {
+      var n = f('body').value.length;
+      $('[data-count]', d).textContent = n + ' / 2,200';
+      $('[data-count]', d).classList.toggle('is-near', n > 2000);
+    }
+    function all() { renderPreview(); renderStrip(); }
+
+    function addFiles(files) {
+      files = Array.prototype.slice.call(files || []);
+      var room = MAX_MEDIA - st.items.length;
+      if (files.length > room) A.toast('A post can have up to ' + MAX_MEDIA + ' photos and videos. The first ' + room + ' were added.', true);
+      files = files.slice(0, Math.max(0, room));
+      if (!files.length) return;
+      setBusy(d, true, 'Reading ' + (files.length === 1 ? '1 file' : files.length + ' files') + '…');
+      var errors = [];
+      inParallel(files, 3, function (file) {
+        return readForPreview(file).catch(function (e) { errors.push(e.message || String(e)); return null; });
+      }).then(function (list) {
+        setBusy(d, false);
+        list.filter(Boolean).forEach(function (it) { it.alt_text = ''; st.items.push(it); });
+        if (!st.aspectTouched && st.items.length) st.aspect = guessAspect(st.items[0]);
+        if (errors.length) A.toast(esc(errors.join(' ')), true);
+        all();
+      });
+    }
+
+    var drop = $('[data-drop]', d);
+    var input = $('[data-file]', d);
+    input.addEventListener('change', function () { addFiles(input.files); input.value = ''; });
+    drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    d.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) { e.preventDefault(); drop.classList.add('is-over'); } });
+    d.addEventListener('dragleave', function (e) { if (!d.contains(e.relatedTarget)) drop.classList.remove('is-over'); });
+    d.addEventListener('drop', function (e) {
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      e.preventDefault(); drop.classList.remove('is-over'); addFiles(e.dataTransfer.files);
+    });
+
+    // Drag thumbnails to reorder.
+    var dragFrom = null;
+    d.addEventListener('dragstart', function (e) { var li = e.target.closest && e.target.closest('.nx-thumb'); if (li) { dragFrom = +li.getAttribute('data-idx'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(dragFrom)); } catch (x) { /* ignore */ } } });
+    d.addEventListener('dragover', function (e) { var li = e.target.closest && e.target.closest('.nx-thumb'); if (li && dragFrom != null) { e.preventDefault(); $$('.nx-thumb', d).forEach(function (x) { x.classList.toggle('is-target', x === li); }); } });
+    d.addEventListener('drop', function (e) {
+      var li = e.target.closest && e.target.closest('.nx-thumb');
+      if (!li || dragFrom == null) return;
+      e.preventDefault();
+      var to = +li.getAttribute('data-idx');
+      var it = st.items.splice(dragFrom, 1)[0];
+      st.items.splice(to, 0, it);
+      st.cur = to; dragFrom = null; all();
+    });
+    d.addEventListener('dragend', function () { dragFrom = null; $$('.nx-thumb', d).forEach(function (x) { x.classList.remove('is-target'); }); });
+
+    d.addEventListener('click', function (e) {
+      var b;
+      if ((b = e.target.closest('[data-aspect]'))) { st.aspect = b.getAttribute('data-aspect'); st.aspectTouched = true; renderPreview(); }
+      else if ((b = e.target.closest('[data-pv]'))) { st.cur += +b.getAttribute('data-pv'); all(); }
+      else if ((b = e.target.closest('[data-pick]'))) { st.cur = +b.getAttribute('data-pick'); all(); }
+      else if ((b = e.target.closest('[data-move]'))) {
+        var i = +b.getAttribute('data-move'), j = i + (+b.getAttribute('data-dir'));
+        if (j < 0 || j >= st.items.length) return;
+        var t = st.items[i]; st.items[i] = st.items[j]; st.items[j] = t; st.cur = j; all();
+        var again = $('[data-move="' + j + '"][data-dir="' + b.getAttribute('data-dir') + '"]', d) || $('[data-pick="' + j + '"]', d);
+        if (again) again.focus();
+      }
+      else if ((b = e.target.closest('[data-remove]'))) {
+        var k = +b.getAttribute('data-remove');
+        var gone = st.items.splice(k, 1)[0];
+        if (gone.id) st.removed.push(gone);
+        else if (gone.preview) URL.revokeObjectURL(gone.preview);
+        if (!st.aspectTouched) st.aspect = st.items.length ? guessAspect(st.items[0]) : null;
+        all();
+      }
+      else if ((b = e.target.closest('[data-save]'))) save(b.getAttribute('data-save') === 'again');
+    });
+    d.addEventListener('input', function (e) {
+      if (e.target.hasAttribute('data-alt')) { st.items[st.cur].alt_text = e.target.value; return; }
+      var k = e.target.getAttribute('data-f');
+      if (k === 'body') renderCount();
+      if (k === 'date' || k === 'time') renderWhen();
+    });
+    f('instagram_url').addEventListener('change', function () {
+      var c = cleanIgUrl(this.value);
+      if (c) this.value = c;
+      this.setCustomValidity(c === null ? 'Paste a link to an instagram.com post.' : '');
+    });
+
+    function collect() {
+      var body = f('body').value.trim();
+      var title = f('title').value.trim();
+      var iso = fromInputs(f('date').value, f('time').value);
+      var ig = cleanIgUrl(f('instagram_url').value);
+      var collabs = f('collaborators').value.split(/[,\s]+/).map(cleanHandle).filter(Boolean);
+      var likes = parseInt(f('ig_like_count').value || '0', 10);
+      var problems = [];
+      if (!iso) problems.push('Choose the date it was posted.');
+      if (ig === null) problems.push('The Instagram link must be an instagram.com address.');
+      if (collabs.some(function (c) { return !validHandle(c); })) problems.push('Collaborators must be Instagram usernames (letters, numbers, . and _).');
+      if (collabs.length > 5) problems.push('Up to 5 collaborators.');
+      if (!(likes >= 0)) problems.push('Likes must be 0 or more.');
+      if (!st.items.length && !body && !title && !legacyImage) problems.push('Add a photo or video, or write a caption.');
+      var videos = st.items.filter(function (i) { return i.kind === 'video'; }).length;
+      var aspect = st.aspect || guessAspect(st.items[0]);
+      var type = !st.items.length && !legacyImage ? 'text' : (st.items.length === 1 && videos === 1 && aspect === '9:16' ? 'reel' : 'post');
+      return {
+        problems: problems,
+        row: {
+          body: body, title: title || null, published_at: iso, instagram_url: ig || null, location: f('location').value.trim() || null,
+          collaborators: collabs, ig_like_count: likes || 0, event_id: f('event_id').value || null, aspect: aspect, post_type: type,
+          is_active: $('[data-t="is_active"]', d).checked, pinned: $('[data-t="pinned"]', d).checked,
+          comments_enabled: $('[data-t="comments_enabled"]', d).checked, hide_like_count: $('[data-t="hide_like_count"]', d).checked
+        }
+      };
+    }
+
+    function save(again) {
+      var c = collect();
+      if (c.problems.length) { fail(d, new Error(c.problems.join(' '))); return; }
+      var postId = isNew ? uuid() : post.id;
+      var folder = 'posts/' + postId;
+      var fresh = st.items.filter(function (i) { return i.file; });
+      var uploaded = [];
+      var doneCount = 0;
+      setBusy(d, true, fresh.length ? 'Uploading 1 of ' + fresh.length + '…' : 'Saving…', fresh.length ? 0.02 : null);
+      inParallel(fresh, 3, function (it) {
+        return uploadItem(it, folder, { full: 1440, thumb: 640 }).then(function (r) {
+          it.uploaded = r;
+          uploaded.push(r.storage_path, r.thumb_path);
+          doneCount++;
+          setBusy(d, true, doneCount < fresh.length ? 'Uploading ' + (doneCount + 1) + ' of ' + fresh.length + '…' : 'Saving…', doneCount / fresh.length);
+        });
+      }).then(function () {
+        var row = c.row;
+        if (isNew) { row.id = postId; return run(sb().from('news_posts').insert(row)); }
+        if (legacyImage && st.items.length) row.image_url = null;
+        return run(sb().from('news_posts').update(row).eq('id', postId));
+      }).then(function () {
+        var rows = fresh.map(function (it) {
+          var u = it.uploaded;
+          it.id = uuid();
+          return { id: it.id, post_id: postId, kind: u.kind, storage_path: u.storage_path, thumb_path: u.thumb_path, width: u.width, height: u.height, duration_s: u.duration_s, alt_text: it.alt_text.trim() || null, display_order: 0 };
+        });
+        return rows.length ? run(sb().from('news_media').insert(rows)) : null;
+      }).then(function () {
+        var jobs = [];
+        if (st.removed.length) {
+          jobs.push(run(sb().from('news_media').delete().in('id', st.removed.map(function (r) { return r.id; }))).then(function () {
+            return removeFiles([].concat.apply([], st.removed.map(function (r) { return [r.storage_path, r.thumb_path]; })));
+          }));
+        }
+        st.items.forEach(function (it) {
+          if (!it.file && it.alt_text !== it.orig_alt) jobs.push(run(sb().from('news_media').update({ alt_text: it.alt_text.trim() || null }).eq('id', it.id)));
+        });
+        if (st.items.length) jobs.push(run(sb().rpc('news_reorder', { p_table: 'media', p_ids: st.items.map(function (i) { return i.id; }) })));
+        return Promise.all(jobs);
+      }).then(function () {
+        setBusy(d, false);
+        st.items.forEach(function (i) { if (i.file && i.preview) URL.revokeObjectURL(i.preview); i.file = null; });
+        d._dirty = function () { return false; };
+        return A.reload(isNew ? null : postId).then(function () {
+          A.toast(isNew ? (c.row.is_active ? (A.isScheduled({ published_at: c.row.published_at }) ? 'Post scheduled' : 'Post shared') : 'Saved as hidden') : 'Changes saved');
+          if (again) { d.close(); openPostEditor(null); }
+          else { d.close(); if (isNew && c.row.is_active) scrollToPost(postId); }
+        });
+      }).catch(function (err) {
+        // A brand new post that failed part-way: tidy up whatever was uploaded so nothing is left behind.
+        if (isNew) {
+          Promise.resolve(sb().from('news_posts').delete().eq('id', postId)).catch(function () {});
+          removeFiles(uploaded);
+          fresh.forEach(function (it) { it.uploaded = null; if (it.id && !it.storage_path) it.id = null; });
+        }
+        fail(d, err);
+      });
+    }
+
+    renderCount(); renderWhen(); all();
+    setTimeout(function () { (st.items.length ? f('body') : drop).focus(); }, 30);
+  }
+
+  function toggle(key, label, on) {
+    return '<label class="nx-toggle"><input type="checkbox" data-t="' + key + '"' + (on ? ' checked' : '') + '><span class="nx-switch" aria-hidden="true"></span><span>' + esc(label) + '</span></label>';
+  }
+
+  function scrollToPost(id) {
+    setTimeout(function () {
+      var el = document.getElementById('post-' + id);
+      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      else A.openPost(id);
+    }, 60);
+  }
+
+  // ---- Quick actions ----------------------------------------------------------------------------------------------------------
+  function setField(p, patch, msg) {
+    return run(sb().from('news_posts').update(patch).eq('id', p.id)).then(function () {
+      return A.reload(p.id);
+    }).then(function () { A.toast(msg); }).catch(function (e) { A.toast(A.friendlyError(e), true); });
+  }
+  function deletePost(p) {
+    var what = p.media.length ? 'This removes the post, its ' + (p.media.length === 1 ? 'photo' : p.media.length + ' photos and videos') + ', likes and comments.' : 'This removes the post, its likes and comments.';
+    if (!window.confirm('Delete this post? ' + what + ' It can\'t be undone. (To take it off the website for now, choose Hide instead.)')) return;
+    var files = [].concat.apply([], p.media.filter(function (m) { return !m.external; }).map(function (m) { return [m.storage_path, m.thumb_path]; }));
+    run(sb().from('news_posts').delete().eq('id', p.id)).then(function () {
+      removeFiles(files);
+      if (A.modalPost() && A.modalPost().id === p.id) A.closePost();
+      return A.reload();
+    }).then(function () { A.toast('Post deleted'); }).catch(function (e) { A.toast(A.friendlyError(e), true); });
+  }
+
+  // ---- Copy comments over from Instagram -------------------------------------------------------------------------------------
+  // Paste formats it understands:
+  //   username: comment                       (one per line; "> " or "↳" at the start makes it a reply to the one above)
+  //   username: comment · 12 likes            (likes are optional)
+  //   Text copied straight from Instagram on a computer (username, comment, "2w", "3 likes", "Reply" lines).
+  function parsePasted(text, baseIso) {
+    var lines = String(text || '').replace(/\r/g, '').split('\n');
+    var out = [];
+    var looksCopied = lines.filter(function (l) { return /^\s*reply\s*$/i.test(l); }).length >= 1 && !lines.some(function (l) { return /^\s*[>↳]?\s*@?[A-Za-z0-9._]{1,30}\s*:\s+\S/.test(l); });
+    if (looksCopied) {
+      var block = [];
+      var flush = function () {
+        var b = block.filter(function (l) { return l.trim() && !/^(verified|edited|see translation|·)$/i.test(l.trim()); });
+        block = [];
+        if (b.length < 2) return;
+        var user = cleanHandle(b[0].split(/\s+/)[0]);
+        if (!validHandle(user)) return;
+        var age = null, likes = 0, textLines = [];
+        b.slice(1).forEach(function (l) {
+          var t = l.trim(), m;
+          if ((m = t.match(/^(\d+)\s*([smhdw]|wk|wks|min|mins|hr|hrs|y)$/i))) age = ageMs(+m[1], m[2]);
+          else if ((m = t.match(/^([\d,.]+)\s*likes?$/i))) likes = parseInt(m[1].replace(/[,.]/g, ''), 10) || 0;
+          else if (!/^(view|hide)\s+(all\s+)?(\d+\s+)?(more\s+)?repl/i.test(t) && !/^(\d+)\s*([smhdw])\s*(·|•)?\s*([\d,]+\s*likes?)?\s*(·|•)?\s*reply$/i.test(t)) textLines.push(t);
+        });
+        if (!textLines.length) return;
+        out.push({ user: user, body: textLines.join('\n'), likes: likes, reply: false, when: age != null ? new Date(Date.now() - age).toISOString() : null });
+      };
+      lines.forEach(function (l) { if (/^\s*reply\s*$/i.test(l)) flush(); else block.push(l); });
+      flush();
+    } else {
+      lines.forEach(function (l) {
+        var m = l.match(/^\s*([>↳]|-{1,2}>)?\s*@?([A-Za-z0-9._]{1,30})\s*:\s*(.+?)\s*$/);
+        if (!m) {
+          if (l.trim() && out.length) out[out.length - 1].body += '\n' + l.trim(); // a comment over several lines
+          return;
+        }
+        var body = m[3], likes = 0, lm = body.match(/\s*[·•|-]\s*([\d,]+)\s*likes?\s*$/i);
+        if (lm) { likes = parseInt(lm[1].replace(/,/g, ''), 10) || 0; body = body.slice(0, lm.index); }
+        out.push({ user: m[2], body: body.trim(), likes: likes, reply: !!m[1] && out.length > 0, when: null });
+      });
+    }
+    // Comments without a known time are spaced a minute apart from the chosen start, in order.
+    var base = new Date(baseIso || Date.now()).getTime();
+    out.forEach(function (c, i) { if (!c.when) c.when = new Date(base + i * 60000).toISOString(); });
+    return out.filter(function (c) { return c.body; });
+  }
+  function ageMs(n, unit) {
+    unit = unit.toLowerCase();
+    var MIN = 60000, H = 60 * MIN, D = 24 * H;
+    if (unit === 's') return n * 1000;
+    if (unit === 'm' || unit === 'min' || unit === 'mins') return n * MIN;
+    if (unit === 'h' || unit === 'hr' || unit === 'hrs') return n * H;
+    if (unit === 'd') return n * D;
+    if (unit === 'y') return n * 365 * D;
+    return n * 7 * D;
+  }
+
+  function openCommentImport(p) {
+    var startIso = new Date(new Date(p.published_at).getTime() + 30 * 60000).toISOString();
+    var start = toInputs(startIso);
+    var thumb = p.media[0] ? (p.media[0].external || A.publicUrl(p.media[0].thumb_path)) : '';
+    var body =
+      '<div class="nx-postref">' + (thumb ? '<img src="' + esc(thumb) + '" alt="">' : '') +
+        '<div><strong>' + esc(p.title || String(p.body || '').slice(0, 90) || 'Post') + '</strong><small>Posted ' + esc(A.longDate(p.published_at)) + (p.instagram_url ? ' · <a href="' + esc(A.safeHttpUrl(p.instagram_url)) + '" target="_blank" rel="noopener">Open on Instagram</a>' : '') + '</small></div></div>' +
+      '<div class="nx-tabs" role="tablist">' +
+        '<button type="button" role="tab" class="nx-tab is-active" aria-selected="true" data-tab="one">One at a time</button>' +
+        '<button type="button" role="tab" class="nx-tab" aria-selected="false" data-tab="many">Paste many</button>' +
+      '</div>' +
+      '<form class="nx-pane" data-pane="one">' +
+        '<div class="nx-row">' +
+          '<label class="nx-field"><span>Instagram username</span><input type="text" data-c="user" required maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. jane.doe"></label>' +
+          '<label class="nx-field nx-field--sm"><span>Likes</span><input type="number" data-c="likes" min="0" value="0" inputmode="numeric"></label>' +
+        '</div>' +
+        '<label class="nx-field"><span>Comment</span><textarea data-c="body" rows="3" required maxlength="2200"></textarea></label>' +
+        '<div class="nx-row">' +
+          '<label class="nx-field"><span>Date</span><input type="date" data-c="date" value="' + start.date + '" required></label>' +
+          '<label class="nx-field nx-field--time"><span>Time</span><input type="time" data-c="time" value="' + start.time + '"></label>' +
+        '</div>' +
+        '<label class="nx-field"><span>Reply to</span><select data-c="parent"><option value="">Nobody (a new comment)</option></select></label>' +
+        '<button type="submit" class="btn btn-primary">Add comment</button>' +
+      '</form>' +
+      '<div class="nx-pane" data-pane="many" hidden>' +
+        '<label class="nx-field"><span>Paste comments</span><textarea data-m="text" rows="8" spellcheck="false" placeholder="jane.doe: This was amazing 🔥\n> lincolnacms: Thank you Jane!\nsam_k: When is the next one? · 3 likes"></textarea>' +
+          '<small>One per line as <code>username: comment</code>. Start a line with <code>&gt;</code> to make it a reply to the comment above. Add <code>· 3 likes</code> at the end for likes. Text copied straight from Instagram on a computer also works.</small></label>' +
+        '<div class="nx-row">' +
+          '<label class="nx-field"><span>First comment’s date</span><input type="date" data-m="date" value="' + start.date + '"></label>' +
+          '<label class="nx-field nx-field--time"><span>Time</span><input type="time" data-m="time" value="' + start.time + '"></label>' +
+        '</div>' +
+        '<p class="nx-hint">Each comment is dated a minute after the one before, so they keep their order.</p>' +
+        '<div data-m="preview"></div>' +
+      '</div>' +
+      '<h3 class="nx-sub">Comments on this post <span data-c="count"></span></h3>' +
+      '<div class="nx-cmt-list" data-c="list"><p class="ig-muted">Loading…</p></div>';
+    var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns"><button type="button" class="btn btn-outline" data-nx-close>Done</button></div>';
+    var d = dialog('Copy comments from Instagram', body, foot, 'nx-dialog--comments');
+    var rows = [];
+    var parsed = [];
+    var changed = false;
+    d._onClose = function () { if (changed) A.reload(p.id); };
+
+    function load() {
+      return run(sb().from('news_comments').select('*').eq('post_id', p.id).order('created_at', { ascending: true })).then(function (data) {
+        rows = data || [];
+        renderList();
+      }).catch(function (e) { $('[data-c="list"]', d).innerHTML = '<p class="nx-error">' + esc(A.friendlyError(e)) + '</p>'; });
+    }
+    function renderList() {
+      var top = rows.filter(function (r) { return !r.parent_id; });
+      var kids = {};
+      rows.forEach(function (r) { if (r.parent_id) (kids[r.parent_id] = kids[r.parent_id] || []).push(r); });
+      $('[data-c="count"]', d).textContent = rows.length ? '(' + rows.length + ')' : '';
+      var one = function (r, isReply) {
+        return '<li class="nx-cmt' + (isReply ? ' is-reply' : '') + '"><div><strong>' + esc(r.author_name) + '</strong>' +
+          (r.source === 'instagram' ? ' <span class="nx-tag">Instagram</span>' : ' <span class="nx-tag nx-tag--site">Website</span>') +
+          '<p>' + esc(r.body) + '</p><small>' + esc(A.fullDateTime(r.created_at)) + (r.ig_like_count ? ' · ' + r.ig_like_count + ' likes' : '') + '</small></div>' +
+          '<button type="button" class="ig-icon-btn" data-del="' + esc(r.id) + '" aria-label="Delete comment by ' + esc(r.author_name) + '">' + IC.trash + '</button></li>';
+      };
+      $('[data-c="list"]', d).innerHTML = rows.length ? '<ul>' + top.map(function (r) {
+        return one(r) + (kids[r.id] || []).map(function (k) { return one(k, true); }).join('');
+      }).join('') + '</ul>' : '<p class="ig-muted">No comments yet.</p>';
+      var sel = $('[data-c="parent"]', d), keep = sel.value;
+      sel.innerHTML = '<option value="">Nobody (a new comment)</option>' + top.map(function (r) {
+        return '<option value="' + esc(r.id) + '">' + esc(r.author_name) + ': ' + esc(String(r.body).slice(0, 50)) + '</option>';
+      }).join('');
+      sel.value = keep;
+    }
+    function renderParsed() {
+      var box = $('[data-m="preview"]', d);
+      if (!parsed.length) { box.innerHTML = ''; return; }
+      box.innerHTML = '<table class="nx-table"><thead><tr><th scope="col">Username</th><th scope="col">Comment</th><th scope="col">Likes</th><th scope="col">Date</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead><tbody>' +
+        parsed.map(function (c, i) {
+          return '<tr' + (c.reply ? ' class="is-reply"' : '') + '><td>' + (c.reply ? '↳ ' : '') + esc(c.user) + '</td><td>' + esc(c.body) + '</td><td>' + (c.likes || '') + '</td><td>' + esc(A.shortAgo(c.when)) + '</td>' +
+            '<td><button type="button" class="ig-icon-btn" data-drop-row="' + i + '" aria-label="Leave this one out">' + IC.close + '</button></td></tr>';
+        }).join('') + '</tbody></table>' +
+        '<button type="button" class="btn btn-primary" data-add-many>Add ' + (parsed.length === 1 ? '1 comment' : parsed.length + ' comments') + '</button>';
+    }
+    function reparse() {
+      var text = $('[data-m="text"]', d).value;
+      parsed = parsePasted(text, fromInputs($('[data-m="date"]', d).value, $('[data-m="time"]', d).value));
+      var bad = parsed.filter(function (c) { return !validHandle(c.user); });
+      parsed = parsed.filter(function (c) { return validHandle(c.user); });
+      renderParsed();
+      if (text.trim() && !parsed.length) $('[data-m="preview"]', d).innerHTML = '<p class="nx-error">Couldn\'t find any comments. Write them as <code>username: comment</code>, one per line.</p>';
+      else if (bad.length) $('[data-m="preview"]', d).insertAdjacentHTML('afterbegin', '<p class="nx-warn">' + bad.length + ' line(s) skipped: the username isn\'t a valid Instagram username.</p>');
+    }
+
+    function addMany() {
+      if (!parsed.length) return;
+      var tops = [], replies = [];
+      var lastTopId = null;
+      parsed.forEach(function (c) {
+        var row = { id: uuid(), post_id: p.id, member_id: null, source: 'instagram', author_name: c.user, body: c.body.slice(0, 2200), ig_like_count: c.likes || 0, created_at: c.when };
+        if (c.reply && lastTopId) { row.parent_id = lastTopId; replies.push(row); }
+        else { lastTopId = row.id; tops.push(row); }
+      });
+      setBusy(d, true, 'Adding ' + parsed.length + ' comments…');
+      run(sb().from('news_comments').insert(tops)).then(function () {
+        return replies.length ? run(sb().from('news_comments').insert(replies)) : null;
+      }).then(function () {
+        setBusy(d, false);
+        changed = true;
+        A.toast('Added ' + (parsed.length === 1 ? '1 comment' : parsed.length + ' comments'));
+        parsed = []; $('[data-m="text"]', d).value = ''; renderParsed();
+        return load();
+      }).catch(function (e) { fail(d, e); });
+    }
+
+    d.addEventListener('click', function (e) {
+      var b;
+      if ((b = e.target.closest('[data-tab]'))) {
+        var tab = b.getAttribute('data-tab');
+        $$('[data-tab]', d).forEach(function (t) { var on = t === b; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on ? 'true' : 'false'); });
+        $$('[data-pane]', d).forEach(function (pn) { pn.hidden = pn.getAttribute('data-pane') !== tab; });
+      } else if ((b = e.target.closest('[data-drop-row]'))) {
+        parsed.splice(+b.getAttribute('data-drop-row'), 1); renderParsed();
+      } else if ((b = e.target.closest('[data-add-many]'))) addMany();
+      else if ((b = e.target.closest('[data-del]'))) {
+        var id = b.getAttribute('data-del');
+        if (!window.confirm('Delete this comment' + (rows.some(function (r) { return r.parent_id === id; }) ? ' and its replies' : '') + '?')) return;
+        run(sb().from('news_comments').delete().eq('id', id)).then(function () { changed = true; return load(); }).catch(function (er) { A.toast(A.friendlyError(er), true); });
+      }
+    });
+    var pt = 0;
+    d.addEventListener('input', function (e) {
+      if (e.target.hasAttribute('data-m')) { clearTimeout(pt); pt = setTimeout(reparse, 200); }
+    });
+    $('[data-pane="one"]', d).addEventListener('submit', function (e) {
+      e.preventDefault();
+      var user = cleanHandle($('[data-c="user"]', d).value);
+      var text = $('[data-c="body"]', d).value.trim();
+      var iso = fromInputs($('[data-c="date"]', d).value, $('[data-c="time"]', d).value);
+      if (!validHandle(user)) { fail(d, new Error('That isn\'t an Instagram username (letters, numbers, . and _ only).')); return; }
+      if (!text || !iso) return;
+      var row = { post_id: p.id, member_id: null, source: 'instagram', author_name: user, body: text, ig_like_count: parseInt($('[data-c="likes"]', d).value || '0', 10) || 0, created_at: iso };
+      var parent = $('[data-c="parent"]', d).value;
+      if (parent) row.parent_id = parent;
+      setBusy(d, true, 'Adding…');
+      run(sb().from('news_comments').insert(row)).then(function () {
+        setBusy(d, false);
+        changed = true;
+        $('[data-c="user"]', d).value = ''; $('[data-c="body"]', d).value = ''; $('[data-c="likes"]', d).value = '0';
+        // Next comment defaults to a minute later, so a run of comments stays in order.
+        var nx = toInputs(new Date(new Date(iso).getTime() + 60000).toISOString());
+        $('[data-c="date"]', d).value = nx.date; $('[data-c="time"]', d).value = nx.time;
+        $('[data-c="user"]', d).focus();
+        A.toast('Comment added');
+        return load();
+      }).catch(function (er) { fail(d, er); });
+    });
+    load();
+    setTimeout(function () { $('[data-c="user"]', d).focus(); }, 30);
+  }
+
+  // ---- Highlights --------------------------------------------------------------------------------------------------------------
+  function openHighlightEditor(h) {
+    var isNew = !h;
+    var st = {
+      items: h ? h.items.map(function (it) {
+        return { id: it.id, kind: it.kind, preview: A.publicUrl(it.thumb_path), storage_path: it.storage_path, thumb_path: it.thumb_path, width: it.width, height: it.height, duration: it.duration_s,
+          caption: it.caption || '', link_url: it.link_url || '', link_label: it.link_label || '', posted_at: it.posted_at, orig: JSON.stringify([it.caption || '', it.link_url || '', it.link_label || '', it.posted_at]) };
+      }) : [],
+      removed: [],
+      cover: h && h.cover_path ? { path: h.cover_path, preview: A.publicUrl(h.cover_path) } : null,
+      coverFromItem: null,
+      open: -1
+    };
+    var body =
+      '<div class="nx-hl-top">' +
+        '<button type="button" class="nx-hl-cover" data-cover aria-label="Choose a cover"><span class="ig-hl-ring"><span class="ig-hl-img" data-cover-img></span></span><small>Change cover</small></button>' +
+        '<input type="file" accept="image/*" hidden data-cover-file>' +
+        '<div class="nx-hl-fields">' +
+          '<label class="nx-field"><span>Highlight name</span><input type="text" data-h="title" maxlength="30" required placeholder="e.g. Gala 2026" value="' + esc(h ? h.title : '') + '"></label>' +
+          toggle('is_active', 'Show on the website', h ? h.is_active : true) +
+        '</div>' +
+      '</div>' +
+      '<h3 class="nx-sub">Stories <small>in the order they play</small></h3>' +
+      '<ol class="nx-stories" data-stories></ol>' +
+      '<label class="nx-drop" data-drop tabindex="0">' + IC.upload + '<span><strong>Add stories</strong><br><small>Photos or videos (up to 50 MB). Saved stories from Instagram are 9:16.</small></span><input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
+      '<div class="nx-row nx-row--end"><label class="nx-field"><span>Date posted for new stories</span><input type="date" data-h="newdate" value="' + toInputs().date + '"></label></div>';
+    var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
+      (isNew ? '' : '<button type="button" class="btn btn-outline nx-danger" data-hl-delete>Delete highlight</button>' +
+        '<button type="button" class="btn btn-outline" data-hl-move="-1" aria-label="Move this highlight left">' + IC.left + '</button>' +
+        '<button type="button" class="btn btn-outline" data-hl-move="1" aria-label="Move this highlight right">' + IC.right + '</button>') +
+      '<span class="nx-spacer"></span>' +
+      '<button type="button" class="btn btn-outline" data-nx-close>Cancel</button>' +
+      '<button type="button" class="btn btn-primary" data-hl-save>' + (isNew ? 'Create highlight' : 'Save changes') + '</button></div>';
+    var d = dialog(isNew ? 'New highlight' : 'Edit highlight', body, foot, 'nx-dialog--wide');
+    var initial;
+    d._dirty = function () { return snap() !== initial || st.items.some(function (i) { return i.file; }) || st.removed.length > 0 || (st.cover && st.cover.file); };
+    d._onClose = function () { st.items.forEach(function (i) { if (i.file && i.preview) URL.revokeObjectURL(i.preview); }); };
+    function snap() { return JSON.stringify([$('[data-h="title"]', d).value, $('[data-t="is_active"]', d).checked, st.items.map(function (i) { return i.id + i.caption + i.link_url + i.link_label + i.posted_at; }), st.coverFromItem]); }
+
+    function coverSrc() {
+      if (st.coverFromItem != null && st.items[st.coverFromItem]) return st.items[st.coverFromItem].preview;
+      if (st.cover) return st.cover.preview;
+      return st.items[0] ? st.items[0].preview : '';
+    }
+    function renderCover() {
+      var src = coverSrc();
+      $('[data-cover-img]', d).innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : '<span class="ig-hl-plus">' + IC.plus + '</span>';
+    }
+    function renderItems() {
+      $('[data-stories]', d).innerHTML = st.items.map(function (it, i) {
+        var dt = toInputs(it.posted_at);
+        var open = st.open === i;
+        return '<li class="nx-story' + (open ? ' is-open' : '') + '">' +
+          '<div class="nx-story-thumb"><img src="' + esc(it.preview) + '" alt="">' + (it.kind === 'video' ? '<span class="nx-thumb-kind">' + IC.video + '</span>' : '') + '<span class="nx-thumb-n">' + (i + 1) + '</span></div>' +
+          '<div class="nx-story-main">' +
+            '<div class="nx-row">' +
+              '<label class="nx-field"><span>Posted</span><input type="date" data-s="date" data-i="' + i + '" value="' + dt.date + '"></label>' +
+              '<label class="nx-field nx-field--time"><span>Time</span><input type="time" data-s="time" data-i="' + i + '" value="' + dt.time + '"></label>' +
+            '</div>' +
+            '<button type="button" class="ig-link-btn" data-open="' + i + '" aria-expanded="' + open + '">' + (open ? 'Hide caption and link' : (it.caption || it.link_url ? 'Edit caption and link' : 'Add caption or link')) + '</button>' +
+            (open ? '<label class="nx-field"><span>Caption</span><input type="text" data-s="caption" data-i="' + i + '" maxlength="300" value="' + esc(it.caption) + '"></label>' +
+              '<div class="nx-row"><label class="nx-field"><span>Link</span><input type="url" data-s="link_url" data-i="' + i + '" placeholder="https://…" value="' + esc(it.link_url) + '"></label>' +
+              '<label class="nx-field nx-field--sm"><span>Link text</span><input type="text" data-s="link_label" data-i="' + i + '" maxlength="40" placeholder="e.g. Get tickets" value="' + esc(it.link_label) + '"></label></div>' : '') +
+            (it.warn ? '<p class="nx-warn">' + esc(it.warn) + '</p>' : '') +
+          '</div>' +
+          '<div class="nx-story-ctl">' +
+            '<button type="button" class="ig-icon-btn" data-smove="' + i + '" data-dir="-1" aria-label="Move earlier"' + (i === 0 ? ' disabled' : '') + '>' + SVG('<polyline points="18 15 12 9 6 15"/>') + '</button>' +
+            '<button type="button" class="ig-icon-btn" data-smove="' + i + '" data-dir="1" aria-label="Move later"' + (i === st.items.length - 1 ? ' disabled' : '') + '>' + SVG('<polyline points="6 9 12 15 18 9"/>') + '</button>' +
+            '<button type="button" class="ig-icon-btn' + (st.coverFromItem === i ? ' is-on' : '') + '" data-as-cover="' + i + '" aria-label="Use as cover" title="Use as cover">' + IC.star + '</button>' +
+            '<button type="button" class="ig-icon-btn nx-danger" data-sremove="' + i + '" aria-label="Remove story">' + IC.trash + '</button>' +
+          '</div></li>';
+      }).join('') || '<li class="ig-muted nx-story-empty">No stories yet. Add some below.</li>';
+      renderCover();
+    }
+    function addFiles(files) {
+      files = Array.prototype.slice.call(files || []);
+      if (!files.length) return;
+      var when = fromInputs($('[data-h="newdate"]', d).value, '12:00') || new Date().toISOString();
+      setBusy(d, true, 'Reading ' + (files.length === 1 ? '1 file' : files.length + ' files') + '…');
+      var errors = [];
+      inParallel(files, 3, function (file) { return readForPreview(file).catch(function (e) { errors.push(e.message || String(e)); return null; }); }).then(function (list) {
+        setBusy(d, false);
+        list.filter(Boolean).forEach(function (it) { it.caption = ''; it.link_url = ''; it.link_label = ''; it.posted_at = when; st.items.push(it); });
+        if (errors.length) A.toast(esc(errors.join(' ')), true);
+        renderItems();
+      });
+    }
+    var input = $('[data-file]', d), drop = $('[data-drop]', d);
+    input.addEventListener('change', function () { addFiles(input.files); input.value = ''; });
+    drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+    d.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) { e.preventDefault(); drop.classList.add('is-over'); } });
+    d.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); drop.classList.remove('is-over'); addFiles(e.dataTransfer.files); } });
+    var coverInput = $('[data-cover-file]', d);
+    coverInput.addEventListener('change', function () {
+      var file = coverInput.files[0];
+      coverInput.value = '';
+      if (!file) return;
+      prepareCover(file).then(function (blob) {
+        if (st.cover && st.cover.file && st.cover.preview) URL.revokeObjectURL(st.cover.preview);
+        st.cover = { file: blob, preview: URL.createObjectURL(blob), oldPath: st.cover ? (st.cover.oldPath || st.cover.path) : (h && h.cover_path) };
+        st.coverFromItem = null;
+        renderItems();
+      }).catch(function (e) { A.toast(esc(e.message), true); });
+    });
+
+    d.addEventListener('input', function (e) {
+      var k = e.target.getAttribute('data-s');
+      if (!k) return;
+      var it = st.items[+e.target.getAttribute('data-i')];
+      if (k === 'date' || k === 'time') {
+        var row = e.target.closest('.nx-story');
+        var iso = fromInputs($('[data-s="date"]', row).value, $('[data-s="time"]', row).value);
+        if (iso) it.posted_at = iso;
+      } else it[k] = e.target.value;
+    });
+    d.addEventListener('click', function (e) {
+      var b;
+      if ((b = e.target.closest('[data-cover]'))) coverInput.click();
+      else if ((b = e.target.closest('[data-open]'))) { var oi = +b.getAttribute('data-open'); st.open = st.open === oi ? -1 : oi; renderItems(); var f1 = $('[data-s="caption"][data-i="' + oi + '"]', d); if (f1) f1.focus(); }
+      else if ((b = e.target.closest('[data-smove]'))) {
+        var i = +b.getAttribute('data-smove'), j = i + (+b.getAttribute('data-dir'));
+        if (j < 0 || j >= st.items.length) return;
+        var t = st.items[i]; st.items[i] = st.items[j]; st.items[j] = t;
+        if (st.coverFromItem === i) st.coverFromItem = j; else if (st.coverFromItem === j) st.coverFromItem = i;
+        if (st.open === i) st.open = j; else if (st.open === j) st.open = i;
+        renderItems();
+        var again = $('[data-smove="' + j + '"][data-dir="' + b.getAttribute('data-dir') + '"]', d);
+        if (again && !again.disabled) again.focus();
+      }
+      else if ((b = e.target.closest('[data-as-cover]'))) { st.coverFromItem = +b.getAttribute('data-as-cover'); renderItems(); }
+      else if ((b = e.target.closest('[data-sremove]'))) {
+        var k = +b.getAttribute('data-sremove');
+        var gone = st.items.splice(k, 1)[0];
+        if (gone.id) st.removed.push(gone); else if (gone.preview) URL.revokeObjectURL(gone.preview);
+        if (st.coverFromItem === k) st.coverFromItem = null; else if (st.coverFromItem > k) st.coverFromItem--;
+        st.open = -1;
+        renderItems();
+      }
+      else if ((b = e.target.closest('[data-hl-save]'))) save();
+      else if ((b = e.target.closest('[data-hl-delete]'))) del();
+      else if ((b = e.target.closest('[data-hl-move]'))) move(+b.getAttribute('data-hl-move'));
+    });
+
+    function save() {
+      var title = $('[data-h="title"]', d).value.trim();
+      var problems = [];
+      if (!title) problems.push('Give the highlight a name.');
+      if (!st.items.length) problems.push('Add at least one story.');
+      st.items.forEach(function (it, i) {
+        if (it.link_url && !/^https:\/\/\S+$/i.test(it.link_url.trim())) problems.push('Story ' + (i + 1) + ': links must start with https://');
+      });
+      if (problems.length) { fail(d, new Error(problems.join(' '))); return; }
+      var hid = isNew ? uuid() : h.id;
+      var folder = 'highlights/' + hid;
+      var fresh = st.items.filter(function (i) { return i.file; });
+      var uploaded = [];
+      var n = 0;
+      var coverPath = st.cover ? st.cover.path || null : null;
+      setBusy(d, true, fresh.length ? 'Uploading 1 of ' + fresh.length + '…' : 'Saving…', fresh.length ? 0.02 : null);
+      inParallel(fresh, 3, function (it) {
+        return uploadItem(it, folder, { full: 1920, thumb: 480 }).then(function (r) {
+          it.uploaded = r; uploaded.push(r.storage_path, r.thumb_path); n++;
+          setBusy(d, true, n < fresh.length ? 'Uploading ' + (n + 1) + ' of ' + fresh.length + '…' : 'Saving…', n / fresh.length);
+        });
+      }).then(function () {
+        if (st.cover && st.cover.file) {
+          return upload(folder + '/' + uuid() + '-cover.jpg', st.cover.file, 'image/jpeg').then(function (p) { uploaded.push(p); coverPath = p; });
+        }
+      }).then(function () {
+        if (st.coverFromItem != null && st.items[st.coverFromItem]) {
+          var ci = st.items[st.coverFromItem];
+          coverPath = ci.uploaded ? ci.uploaded.thumb_path : ci.thumb_path;
+        }
+        var row = { title: title, is_active: $('[data-t="is_active"]', d).checked, cover_path: coverPath };
+        if (isNew) {
+          row.id = hid;
+          row.display_order = (A.S.highlights.reduce(function (m, x) { return Math.max(m, x.display_order || 0); }, 0)) + 10;
+          return run(sb().from('news_highlights').insert(row));
+        }
+        return run(sb().from('news_highlights').update(row).eq('id', hid));
+      }).then(function () {
+        var rows = fresh.map(function (it) {
+          var u = it.uploaded; it.id = uuid();
+          return { id: it.id, highlight_id: hid, kind: u.kind, storage_path: u.storage_path, thumb_path: u.thumb_path, width: u.width, height: u.height, duration_s: u.duration_s,
+            caption: it.caption.trim() || null, link_url: it.link_url.trim() || null, link_label: it.link_label.trim() || null, posted_at: it.posted_at, display_order: 0 };
+        });
+        return rows.length ? run(sb().from('news_highlight_items').insert(rows)) : null;
+      }).then(function () {
+        var jobs = [];
+        st.items.forEach(function (it) {
+          if (it.file || !it.orig) return;
+          if (JSON.stringify([it.caption, it.link_url, it.link_label, it.posted_at]) === it.orig) return;
+          jobs.push(run(sb().from('news_highlight_items').update({ caption: it.caption.trim() || null, link_url: it.link_url.trim() || null, link_label: it.link_label.trim() || null, posted_at: it.posted_at }).eq('id', it.id)));
+        });
+        if (st.removed.length) {
+          jobs.push(run(sb().from('news_highlight_items').delete().in('id', st.removed.map(function (r) { return r.id; }))).then(function () {
+            return removeFiles([].concat.apply([], st.removed.map(function (r) { return r.thumb_path === coverPath ? [r.storage_path] : [r.storage_path, r.thumb_path]; })));
+          }));
+        }
+        if (st.cover && st.cover.file && st.cover.oldPath && /-cover\.jpg$/.test(st.cover.oldPath)) jobs.push(removeFiles([st.cover.oldPath]));
+        jobs.push(run(sb().rpc('news_reorder', { p_table: 'stories', p_ids: st.items.map(function (i) { return i.id; }) })));
+        return Promise.all(jobs);
+      }).then(function () {
+        setBusy(d, false);
+        d._dirty = function () { return false; };
+        return A.reload().then(function () { A.toast(isNew ? 'Highlight created' : 'Highlight saved'); d.close(); });
+      }).catch(function (err) {
+        if (isNew) { Promise.resolve(sb().from('news_highlights').delete().eq('id', hid)).catch(function () {}); removeFiles(uploaded); }
+        fail(d, err);
+      });
+    }
+    function del() {
+      if (!window.confirm('Delete the “' + h.title + '” highlight and its ' + h.items.length + ' stories? This can\'t be undone. (To take it off the website for now, untick Show on the website.)')) return;
+      var files = [].concat.apply([], h.items.map(function (i) { return [i.storage_path, i.thumb_path]; }));
+      if (h.cover_path) files.push(h.cover_path);
+      setBusy(d, true, 'Deleting…');
+      run(sb().from('news_highlights').delete().eq('id', h.id)).then(function () {
+        removeFiles(files);
+        setBusy(d, false);
+        d._dirty = function () { return false; };
+        return A.reload().then(function () { A.toast('Highlight deleted'); d.close(); });
+      }).catch(function (e) { fail(d, e); });
+    }
+    function move(dir) {
+      var list = A.S.highlights.slice();
+      var i = list.indexOf(list.filter(function (x) { return x.id === h.id; })[0]);
+      var j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) { A.toast(dir < 0 ? 'It\'s already first.' : 'It\'s already last.'); return; }
+      var t = list[i]; list[i] = list[j]; list[j] = t;
+      run(sb().rpc('news_reorder', { p_table: 'highlights', p_ids: list.map(function (x) { return x.id; }) })).then(function () {
+        return A.reload();
+      }).then(function () { A.toast('Moved ' + (dir < 0 ? 'left' : 'right')); }).catch(function (e) { A.toast(A.friendlyError(e), true); });
+    }
+
+    renderItems();
+    initial = snap();
+    setTimeout(function () { $('[data-h="title"]', d).focus(); }, 30);
+  }
+
+  // ---- Wiring into the feed ------------------------------------------------------------------------------------------------
+  function renderManageBar() {
+    var bar = document.querySelector('[data-ig-manage]');
+    if (!bar) return;
+    bar.hidden = false;
+    if (A.S.needsMigration) {
+      bar.innerHTML = '<p class="ig-manage-note">To post here, run <code>db/migrations/147-news-instagram-feed.sql</code> in Supabase first (README-members-setup.md, section 192).</p>';
+      return;
+    }
+    var hidden = A.S.posts.filter(function (p) { return p.is_active === false; }).length;
+    var sched = A.S.posts.filter(function (p) { return p.is_active !== false && A.isScheduled(p); }).length;
+    bar.innerHTML =
+      '<button type="button" class="btn btn-primary" data-admin="new-post">' + IC.post + 'New post</button>' +
+      '<button type="button" class="btn btn-outline" data-admin="new-highlight">' + IC.circle + 'New highlight</button>' +
+      ((hidden || sched) ? '<p class="ig-manage-note">' + [hidden ? hidden + ' hidden' : '', sched ? sched + ' scheduled' : ''].filter(Boolean).join(', ') + ' (only the committee can see ' + (hidden + sched === 1 ? 'it' : 'them') + ').</p>' : '');
+  }
+
+  window.LACMSNewsAdmin = {
+    init: function (api) {
+      A = api;
+      esc = api.esc;
+      renderManageBar();
+    },
+    afterRender: function () { if (A) renderManageBar(); },
+    menuItems: function (p) {
+      if (A.S.needsMigration) return [];
+      return [
+        ['edit', 'Edit post', 'strong'],
+        ['comments', 'Copy comments from Instagram'],
+        ['pin', p.pinned ? 'Unpin from the top' : 'Pin to the top'],
+        ['hide', p.is_active === false ? 'Show on the website' : 'Hide from the website'],
+        ['delete', 'Delete post', 'danger']
+      ];
+    },
+    menuAction: function (act, p) {
+      if (act === 'edit') openPostEditor(p);
+      else if (act === 'comments') openCommentImport(p);
+      else if (act === 'pin') setField(p, { pinned: !p.pinned }, p.pinned ? 'Unpinned' : 'Pinned to the top');
+      else if (act === 'hide') setField(p, { is_active: p.is_active === false }, p.is_active === false ? 'Showing on the website' : 'Hidden from the website');
+      else if (act === 'delete') deletePost(p);
+    },
+    action: function (name, id) {
+      if (A.S.needsMigration) { A.toast(A.friendlyError({ message: 'news_media' }), true); return; }
+      if (name === 'new-post') openPostEditor(null);
+      else if (name === 'new-highlight') openHighlightEditor(null);
+      else if (name === 'edit-highlight') {
+        var h = A.S.highlights.filter(function (x) { return x.id === id; })[0];
+        if (h) openHighlightEditor(h);
+      } else if (name === 'import-comments' || name === 'edit-post') {
+        var p = A.findPost(id);
+        if (p) (name === 'edit-post' ? openPostEditor : openCommentImport)(p);
+      }
+    },
+    decorateModal: function (p, slot) {
+      if (!slot || A.S.needsMigration) return;
+      slot.innerHTML = '<div class="nx-modal-tools">' +
+        '<button type="button" class="btn btn-outline" data-admin="import-comments" data-id="' + esc(p.id) + '">' + IC.comment + 'Copy comments from Instagram</button>' +
+        '<button type="button" class="btn btn-outline" data-admin="edit-post" data-id="' + esc(p.id) + '">' + IC.edit + 'Edit</button></div>';
+    },
+    _parsePasted: parsePasted
+  };
+})();

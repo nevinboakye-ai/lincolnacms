@@ -6,10 +6,11 @@
 <script src="js/christmas.js?v=20261207-2"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>News - LACMS</title>
-<meta name="description" content="LACMS news and updates - announcements, stories and everything happening in the society.">
+<meta name="description" content="LACMS news: our Instagram posts, reels and story highlights in one place - announcements, events and stories from the society.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261202-2">
 <link rel="stylesheet" href="css/christmas.css?v=20261207-3">
+<link rel="stylesheet" href="css/news-feed.css?v=20261211-1">
 </head>
 <body>
 
@@ -83,19 +84,75 @@
     </button>
   </div>
 
-  <section class="page-hero container">
-    <span class="eyebrow">LACMS News</span>
-    <h1 class="page-hero-title">What's happening at LACMS</h1>
-    <p class="page-hero-lede">Announcements, updates and stories from the committee. Sign in as a member to like and join the conversation.</p>
-    <div class="tricolor-bar tricolor-bar--sm" aria-hidden="true"><span></span><span></span><span></span></div>
-  </section>
+  <div class="ig-page container" data-ig aria-busy="true">
 
-  <section class="section">
-    <div class="container" style="max-width: 720px;">
-      <div id="news-feed-list" class="news-feed-list"></div>
-      <p id="news-feed-empty" style="display:none; color: var(--color-text-faint);">No news yet - check back soon.</p>
+    <section class="ig-profile" aria-labelledby="ig-name">
+      <div class="ig-profile-avatar">
+        <span class="ig-profile-ring"><img src="Media/ACMS%20Branding/logo.png" alt="LACMS crest" width="150" height="150"></span>
+      </div>
+      <div class="ig-profile-info">
+        <div class="ig-profile-row">
+          <h1 class="ig-profile-handle" id="ig-name">lincolnacms <span class="visually-hidden">- LACMS News</span></h1>
+          <div class="ig-profile-actions">
+            <a class="btn btn-primary ig-follow" href="https://www.instagram.com/lincolnacms/" target="_blank" rel="noopener">Follow on Instagram</a>
+            <button type="button" class="btn btn-outline" data-ig-share-profile>Share</button>
+          </div>
+        </div>
+        <ul class="ig-profile-stats" data-ig-stats aria-label="Feed numbers"></ul>
+        <div class="ig-profile-bio">
+          <p class="ig-profile-name">Lincoln African Caribbean Medical Society</p>
+          <p>Our news, events and stories, all in one place. Members can like and comment on every post.</p>
+        </div>
+        <div class="ig-manage" data-ig-manage hidden></div>
+      </div>
+    </section>
+
+    <div class="ig-highlights-wrap" hidden>
+      <ul class="ig-highlights" data-ig-highlights aria-label="Story highlights"></ul>
     </div>
-  </section>
+
+    <div class="ig-tabs" role="tablist" aria-label="How to show posts" data-ig-tabs>
+      <button type="button" role="tab" class="ig-tab" data-view="feed" aria-controls="ig-results">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="13" rx="2"/><line x1="4" y1="20" x2="20" y2="20"/></svg><span>Feed</span>
+      </button>
+      <button type="button" role="tab" class="ig-tab" data-view="grid" aria-controls="ig-results">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg><span>Grid</span>
+      </button>
+      <button type="button" role="tab" class="ig-tab" data-view="reels" aria-controls="ig-results" hidden>
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><line x1="3" y1="8.5" x2="21" y2="8.5"/><line x1="9" y1="3" x2="11.5" y2="8.5"/><line x1="14.5" y1="3" x2="17" y2="8.5"/><path d="M10 12.5v5l4.3-2.5z" fill="currentColor"/></svg><span>Reels</span>
+      </button>
+    </div>
+
+    <div class="ig-tools">
+      <label class="ig-search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+        <span class="visually-hidden">Search posts</span>
+        <input type="search" data-ig-search placeholder="Search posts, #hashtags, places" autocomplete="off" enterkeyhint="search">
+      </label>
+      <div class="ig-years" data-ig-years role="group" aria-label="Filter by year" hidden></div>
+    </div>
+    <p class="ig-filter-note" data-ig-filter-note role="status" hidden></p>
+
+    <div id="ig-results" role="tabpanel" aria-label="Posts">
+      <div class="ig-feed" data-ig-feed>
+        <div class="ig-skel" aria-hidden="true"><span class="ig-skel-head"></span><span class="ig-skel-media"></span><span class="ig-skel-line"></span><span class="ig-skel-line ig-skel-line--short"></span></div>
+      </div>
+      <div class="ig-grid" data-ig-grid hidden></div>
+      <div class="ig-empty" data-ig-empty hidden></div>
+      <div class="ig-more" data-ig-more hidden><button type="button" class="btn btn-outline">Show older posts</button></div>
+    </div>
+  </div>
+
+  <dialog class="ig-modal" data-ig-modal aria-label="Post">
+    <button type="button" class="ig-modal-close" data-ig-modal-close aria-label="Close post">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    </button>
+    <div class="ig-modal-body" data-ig-modal-body></div>
+  </dialog>
+
+  <dialog class="ig-story" data-ig-story aria-label="Story highlight">
+    <div class="ig-story-body" data-ig-story-body></div>
+  </dialog>
 
 </main>
 
@@ -165,15 +222,16 @@
 </footer>
 
 <script src="js/vendor/supabase-js-2.118.0.min.js"></script>
-<script src="js/view-as.js?v=20261202-2"></script>
+<script src="js/view-as.js?v=20261211-news"></script>
 <script src="js/supabase-client.js"></script>
 <script src="js/main.js?v=20261207-xmas"></script>
-<script src="js/members.js?v=20261207-xmas"></script>
+<script src="js/members.js?v=20261211-news"></script>
 <script src="js/notifications.js?v=20260824-215"></script>
 <script src="js/badge-lore.js?v=20260824-183"></script>
 <script src="js/journey.js?v=20260824-215"></script>
-<script src="js/guidance.js?v=20261202-2"></script>
+<script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-183"></script>
 <script src="js/privacy.js?v=20261202-2"></script>
+<script src="js/news-feed.js?v=20261211-1"></script>
 </body>
 </html>

@@ -2333,3 +2333,27 @@ Every event on the Events page can now have its own photo album. The main Galler
 - **Gallery:** a new **Event albums** section, and album photos in the slideshow.
 
 Hiding or deleting an event hides its album too. Deleting an event removes its album entries; the files stay in the `event-photos` bucket under the event's id folder and can be deleted there.
+
+## 192. News as an Instagram-style feed (migration 147)
+
+The News page (`news.html`) is now laid out like the LACMS Instagram profile: a header with the crest, bio and post/like/comment counts, **story highlights**, and the posts in a **Feed**, a **Grid** or **Reels** view. Everything you upload is your own copy, so nothing depends on Instagram's API.
+
+**Set up (once):** Supabase → SQL Editor → New query, paste `db/migrations/147-news-instagram-feed.sql`, Run. It adds the new post fields, the `news_media`, `news_highlights` and `news_highlight_items` tables, the public `news-media` storage bucket, Instagram comments, and a Hub Access feature. Safe to run again. Until it has been run, the page shows the existing posts and the committee sees a note asking for the migration.
+
+**Who can post:** the president, plus anyone with **News feed: post and edit** in Hub Access (Executive Committee by default). Sign in and open the News page: you get **New post** and **New highlight** buttons, a ⋯ menu on every post and a pencil on every highlight.
+
+**Adding a post (including old ones):**
+- Drop in photos and videos (up to 20, in order; drag or use the arrows to reorder). Each photo can have alt text. Pick the shape: Square 1:1, Portrait 4:5, Landscape 1.91:1 or Reel 9:16 (it guesses from the first photo).
+- **Date posted** sets the date the post shows. Use the original Instagram date for older posts; they slot into the feed in the right place and don't count as "new" in members' notification bell. A future date schedules the post: it appears automatically at that time.
+- **Instagram details:** link to the Instagram post, how many likes it had there (added to likes from the website), location, collaborators (shown as "lincolnacms and …"), a related event, and an optional headline.
+- Options: show on the website (untick to keep it as a hidden draft), pin to the top, allow comments, hide the like count.
+- **Save and add another** keeps the window open, for adding lots of old posts in one go.
+- Photos are resized in your browser (1440px, plus a 640px thumbnail) and lose their location/camera data. Videos upload as they are, up to 50 MB; a still frame becomes the thumbnail.
+
+**Copying comments over from Instagram:** ⋯ → **Copy comments from Instagram** (or the button in the open post). Add them one at a time (username, comment, date, likes, which comment it replies to) or **Paste many**: one per line as `username: comment`, start a line with `>` to make it a reply to the one above, and add `· 3 likes` at the end for likes. Text copied straight from Instagram on a computer also works. You see a preview before adding. Comments copied from Instagram are shown to everyone (they're already public there) with a small Instagram mark; comments written on the website stay visible to signed-in members only, as before. The committee can delete any comment.
+
+**Story highlights:** **New highlight** → name, stories (photos/videos, each with the date it was posted, an optional caption and an optional link sticker), order, and a cover (upload one or star a story). The pencil on a highlight edits it, moves it left/right, hides or deletes it. Visitors tap a circle to watch: tap or arrow keys to move, hold or space to pause, swipe down or Esc to close, swipe sideways for the next highlight. Watched highlights lose their coloured ring.
+
+**For everyone:** carousels (swipe, arrows, dots, "2/5"), videos that play muted on screen (tap for sound), double-tap to like (members), share links straight to a post (`news.html?post=<id>`) or highlight (`?highlight=<id>`), #hashtags that filter the feed, search, and year filters.
+
+**Pin / hide / delete:** from the ⋯ menu. Deleting a post also deletes its files, likes and comments; Hide is the reversible option.
