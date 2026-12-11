@@ -694,10 +694,16 @@ button { font-family: inherit; }
      the menu button off-screen on a signed-in phone. */
   .nav-primary { gap: var(--space-2); }
   .nav-cta { display: none; }
+  /* Phones/tablets: the header keeps only profile, notifications and menu.
+     Light/dark (and the festive snow switch) sit at the bottom of the page
+     in .footer-prefs; messages are reached from the hub's chat dock and the
+     menu drawer. */
+  .nav-primary .theme-toggle,
+  .nav-primary .chat-nav-btn { display: none !important; }
 }
 @media (max-width: 400px) {
   .nav-primary { gap: var(--space-1); }
-  .nav-primary .notif-bell, .nav-primary .theme-toggle, .nav-primary .member-nav-avatar { width: 36px; height: 36px; }
+  .nav-primary .notif-bell, .nav-primary .member-nav-avatar { width: 36px; height: 36px; }
 }
 
 .mobile-drawer {
@@ -12539,3 +12545,51 @@ html.fb-embed main { padding-top: var(--space-3); }
   .wrp-wrap--slim .wrp { grid-template-columns: auto minmax(0, 1fr); }
   .wrp-wrap--slim .wrp-go { grid-column: 1 / -1; text-align: center; }
 }
+
+/* Display preferences at the bottom of the page (light/dark, and the festive
+   snow switch from js/christmas.js). The header keeps its own light/dark
+   button on wide screens, so the footer one only shows once the nav collapses. */
+.footer-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.footer-prefs:empty { display: none; }
+.footer-prefs .xmas-snow-pill { margin-top: 0; }
+.footer-pref-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: 600 0.74rem/1 var(--font-body);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+.footer-pref-btn:hover, .footer-pref-btn:focus-visible { border-color: var(--color-gold); color: var(--color-gold-light); }
+.footer-pref-btn .icon { width: 14px; height: 14px; }
+.footer-theme-btn .icon-moon { display: none; }
+[data-theme="light"] .footer-theme-btn .icon-sun { display: none; }
+[data-theme="light"] .footer-theme-btn .icon-moon { display: block; }
+@media (min-width: 1361px) { .footer-theme-btn { display: none; } }
+
+/* Messages item in the phone menu drawer (js/notifications.js). */
+.drawer-chat-item[hidden] { display: none !important; }
+.mobile-drawer .drawer-chat-item a { position: relative; }
+.mobile-drawer .drawer-chat-badge {
+  position: static;
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 1361px) { .drawer-chat-item { display: none !important; } }

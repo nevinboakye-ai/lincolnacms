@@ -81,6 +81,8 @@
     for (var i = 0; i < btns.length; i++) {
       btns[i].setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
       btns[i].setAttribute('aria-pressed', String(isLight));
+      var label = btns[i].querySelector('.footer-theme-label');
+      if (label) label.textContent = isLight ? 'Dark mode' : 'Light mode';
     }
   }
 
@@ -141,12 +143,10 @@
       brand.insertBefore(hat, brand.firstChild);
     }
 
-    var themeBtn = header.querySelector('[data-theme-toggle]');
-    if (themeBtn && !reduceMotion) themeBtn.parentNode.insertBefore(snowToggle('xmas-snow-toggle', false), themeBtn);
   }
 
-  // The visitor's own snow switch. In the header while the menu is collapsed,
-  // and under the footer greeting (where it always fits) on wide screens.
+  // The visitor's own snow switch lives at the bottom of the page (beside the
+  // light/dark switch on phones), so the header stays free for the menu.
   var snowBtns = [];
   function syncSnowBtns() {
     var on = read(SNOW_KEY) !== 'off';
@@ -227,7 +227,12 @@
       '</div>' +
       '<p class="xmas-footer-greeting">Happy holidays from LACMS<small>and a happy new year</small></p>');
     footer.insertBefore(scene, footer.firstChild);
-    if (!reduceMotion) scene.querySelector('.xmas-footer-greeting').appendChild(snowToggle('xmas-snow-pill', true));
+    if (!reduceMotion) {
+      var prefs = footer.querySelector('.footer-prefs');
+      var pill = snowToggle('xmas-snow-pill', true);
+      if (prefs) prefs.appendChild(pill);
+      else scene.querySelector('.xmas-footer-greeting').appendChild(pill);
+    }
   }
 
   function decorateIntro() {
