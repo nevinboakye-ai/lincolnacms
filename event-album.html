@@ -5,12 +5,14 @@
 <script>(function(){try{var t=localStorage.getItem('lacms-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
 <script src="js/christmas.js?v=20261211-hdr"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Event photos - LACMS</title>
-<meta name="description" content="The photo album from an LACMS event.">
+<title>Event - LACMS</title>
+<meta name="description" content="Photos, Instagram stories and posts, and the story of an LACMS event.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
 <link rel="stylesheet" href="css/christmas.css?v=20261207-3">
-<link rel="stylesheet" href="css/event-albums.css?v=20261208-2">
+<link rel="stylesheet" href="css/event-albums.css?v=20261211-1">
+<link rel="stylesheet" href="css/event-instagram.css?v=20261211-1">
+<link rel="stylesheet" href="css/event-story.css?v=20261211-1">
 </head>
 <body>
 
@@ -85,14 +87,17 @@
   </div>
 
   <section class="page-hero container ea-hero" data-ea-hero aria-busy="true">
-    <span class="eyebrow">Event album</span>
+    <span class="eyebrow">Event</span>
     <h1 class="page-hero-title" data-ea-title><span class="ea-skel ea-skel--title"></span></h1>
     <p class="ea-meta" data-ea-meta><span class="ea-skel ea-skel--line"></span></p>
     <div class="ea-hero-actions" data-ea-actions hidden></div>
+    <nav class="ev-subnav" data-ev-subnav aria-label="On this page" hidden></nav>
     <div class="tricolor-bar tricolor-bar--sm" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>
 
-  <section class="section ea-section">
+  <div class="container ev-story-teaser-wrap" data-ev-story hidden></div>
+
+  <section class="section ea-section" id="photos">
     <div class="container">
       <div class="ea-manage" data-ea-manage hidden></div>
       <div class="ea-grid" data-ea-grid>
@@ -106,6 +111,8 @@
       <div class="ea-empty" data-ea-empty hidden></div>
     </div>
   </section>
+
+  <section class="eig-section" id="instagram" data-eig-section hidden aria-label="From Instagram"></section>
 
   <section class="section section--muted ea-more" data-ea-more hidden>
     <div class="container">
@@ -194,7 +201,9 @@
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-183"></script>
 <script src="js/event-albums.js?v=20261208-2"></script>
-<script src="js/event-album-page.js?v=20261208-1"></script>
+<script src="js/event-album-page.js?v=20261211-1"></script>
+<script src="js/event-instagram.js?v=20261211-1"></script>
+<script src="js/event-hub.js?v=20261211-1"></script>
 <script src="js/privacy.js?v=20261202-2"></script>
 </body>
 </html>
