@@ -781,3 +781,7 @@ a.ig-handle:hover { text-decoration: underline; }
   .nx-sgrid { grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .nx-sel-count { flex: 1 1 100%; }
 }
+.nx-exp-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--color-surface-raised); font-size: 0.85rem; color: var(--color-text-muted); }
+.nx-exp-sources strong { color: var(--color-text); overflow-wrap: anywhere; }
+.nx-exp-sources[hidden] { display: none; }
+.nx-exp-sources .ig-link-btn { margin-left: auto; }
