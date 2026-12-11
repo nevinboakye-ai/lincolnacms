@@ -27,6 +27,23 @@
   // the site following the OS setting live for anyone who hasn't made an
   // explicit choice of their own yet.
   var THEME_KEY = 'lacms-theme';
+
+  // On phones and tablets the header only keeps the profile, notifications and
+  // menu buttons, so the light/dark switch (and the festive snow switch, added
+  // by js/christmas.js) live in a small row at the bottom of the page instead.
+  var footerBottom = document.querySelector('.site-footer .footer-bottom');
+  if (footerBottom && document.querySelector('.site-header [data-theme-toggle]') && !document.querySelector('.footer-prefs')) {
+    var prefs = document.createElement('div');
+    prefs.className = 'footer-prefs';
+    prefs.innerHTML =
+      '<button type="button" class="footer-pref-btn footer-theme-btn" data-theme-toggle aria-pressed="false">' +
+        '<svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>' +
+        '<svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+        '<span class="footer-theme-label"></span>' +
+      '</button>';
+    footerBottom.parentNode.insertBefore(prefs, footerBottom);
+  }
+
   var themeToggleBtns = document.querySelectorAll('[data-theme-toggle]');
   var systemThemeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
 
@@ -35,6 +52,8 @@
     themeToggleBtns.forEach(function (btn) {
       btn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
       btn.setAttribute('aria-pressed', String(isLight));
+      var label = btn.querySelector('.footer-theme-label');
+      if (label) label.textContent = isLight ? 'Dark mode' : 'Light mode';
     });
   };
   applyThemeLabel();

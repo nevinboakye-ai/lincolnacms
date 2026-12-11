@@ -188,6 +188,30 @@
     chatLink.innerHTML = CHAT_SVG + '<span class="notif-badge" aria-hidden="true" hidden></span>';
     anchor.parentNode.insertBefore(chatLink, button);
 
+    // On phones the header chat icon is hidden to keep the header clear, so
+    // Messages also appears as an item in the menu drawer.
+    var drawerChat = null;
+    var drawerList = document.querySelector('.mobile-drawer .nav-links');
+    if (drawerList) {
+      drawerChat = document.createElement('li');
+      drawerChat.className = 'drawer-chat-item';
+      drawerChat.hidden = true;
+      drawerChat.innerHTML = '<a href="member-network.html#messages">' + CHAT_SVG + '<span>Messages</span><span class="notif-badge drawer-chat-badge" aria-hidden="true" hidden></span></a>';
+      var loginItem = drawerList.querySelector('[data-member-nav-link]');
+      drawerList.insertBefore(drawerChat, loginItem ? loginItem.closest('li') : null);
+      drawerChat.querySelector('a').addEventListener('click', function (e) {
+        var t = document.querySelector('.nav-toggle');
+        var d = document.querySelector('.mobile-drawer');
+        if (d && d.classList.contains('is-open')) {
+          d.classList.remove('is-open');
+          document.body.classList.remove('nav-open');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        }
+        var c = window.lacmsChat;
+        if (c && c.isDock && c.isDock() && c.isReady && c.isReady()) { e.preventDefault(); c.toggle(); }
+      });
+    }
+
     // Lives on <body>, not inside the header: the header has a
     // backdrop-filter, which would turn position:fixed into
     // "fixed relative to the header" and clip/misplace the panel.
@@ -213,6 +237,7 @@
     els = {
       chat: chatLink,
       chatBadge: chatLink.querySelector('.notif-badge'),
+      drawerChat: drawerChat,
       button: button,
       badge: button.querySelector('.notif-badge'),
       panel: panel,
@@ -496,6 +521,12 @@
     els.chat.classList.toggle('has-new', chatState.unread > 0);
     els.chat.setAttribute('aria-label', chatState.unread ? 'Messages, ' + chatState.unread + ' unread' : 'Messages');
     els.chat.setAttribute('title', 'Messages');
+    if (els.drawerChat) {
+      els.drawerChat.hidden = !chatState.can;
+      var db = els.drawerChat.querySelector('.notif-badge');
+      db.hidden = chatState.unread === 0;
+      db.textContent = formatCount(chatState.unread);
+    }
   }
   function fetchChat() {
     return supabaseClient.rpc('chat_status').then(function (result) {
@@ -567,6 +598,7 @@
     if (els) {
       els.button.remove();
       if (els.chat) els.chat.remove();
+      if (els.drawerChat) els.drawerChat.remove();
       els.panel.remove();
       els.live.remove();
       els = null;
