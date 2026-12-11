@@ -35,6 +35,7 @@
     comment: SVG('<path d="M20.7 11.6a8.4 8.4 0 0 1-12.3 7.5L3.3 20.7l1.6-4.9A8.4 8.4 0 1 1 20.7 11.6z"/>'),
     edit: SVG('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
     video: SVG('<rect x="2" y="5" width="15" height="14" rx="2"/><polygon points="22 7 17 11 17 13 22 17 22 7"/>'),
+    ig: SVG('<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="0.9" fill="currentColor" stroke="none"/>'),
     star: SVG('<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/>')
   };
 
@@ -353,6 +354,7 @@
             toggle('pinned', 'Pin to the top', post ? !!post.pinned : false) +
             toggle('comments_enabled', 'Allow comments', post ? post.comments_enabled !== false : true) +
             toggle('hide_like_count', 'Hide the like count', post ? !!post.hide_like_count : false) +
+            (post && post.instagram_media_id ? toggle('ig_sync', 'Keep the caption the same as on Instagram (likes and comments always refresh)', post.ig_sync !== false) : '') +
           '</fieldset>' +
         '</div>' +
       '</div>';
@@ -539,7 +541,8 @@
           collaborators: collabs, ig_like_count: likes || 0, event_id: f('event_id').value || null, aspect: aspect, post_type: type,
           is_active: $('[data-t="is_active"]', d).checked, pinned: $('[data-t="pinned"]', d).checked,
           comments_enabled: $('[data-t="comments_enabled"]', d).checked, hide_like_count: $('[data-t="hide_like_count"]', d).checked
-        }
+        },
+        igSync: $('[data-t="ig_sync"]', d)
       };
     }
 
@@ -561,6 +564,7 @@
         });
       }).then(function () {
         var row = c.row;
+        if (c.igSync) row.ig_sync = c.igSync.checked;
         if (isNew) { row.id = postId; return run(sb().from('news_posts').insert(row)); }
         if (legacyImage && st.items.length) row.image_url = null;
         return run(sb().from('news_posts').update(row).eq('id', postId));
@@ -1088,6 +1092,150 @@
     setTimeout(function () { $('[data-h="title"]', d).focus(); }, 30);
   }
 
+  // ---- Import from Instagram (migration 148 + Edge Function instagram-sync) ----------------------------------------------
+  function callIg(body) {
+    return Promise.resolve(sb().functions.invoke('instagram-sync', { body: body })).then(function (r) {
+      if (!r.error) {
+        if (r.data && r.data.error) throw new Error(r.data.error);
+        return r.data;
+      }
+      var e = r.error;
+      if (e.context && typeof e.context.json === 'function') {
+        return e.context.json().then(function (j) { throw new Error((j && j.error) || e.message); }, function () { throw e; });
+      }
+      if (/Failed to send|FunctionsFetchError|404/i.test(e.message || '')) throw new Error('The instagram-sync Edge Function isn\'t deployed yet (README-members-setup.md, section 193).');
+      throw e;
+    });
+  }
+
+  function openInstagram() {
+    var d = dialog('Import from Instagram', '<div data-ig-body><p class="ig-muted">Checking the connection…</p></div>',
+      '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns"><button type="button" class="btn btn-outline" data-nx-close>Done</button></div>', 'nx-dialog--comments');
+    var box = $('[data-ig-body]', d);
+    var changed = false;
+    var lastResult = '';   // kept when the panel re-renders after a refresh
+    var showResult = function (html) { lastResult = html; var el = $('[data-result]', d); if (el) el.innerHTML = html; };
+    d._onClose = function () { if (changed) A.reload(); };
+
+    function load() {
+      return Promise.resolve(sb().rpc('instagram_status')).then(function (r) {
+        if (r.error) {
+          box.innerHTML = '<p class="nx-error">' + esc(/instagram_status|function/i.test(r.error.message) ? 'Run db/migrations/148-instagram-import.sql in Supabase first (README-members-setup.md, section 193).' : A.friendlyError(r.error)) + '</p>';
+          return;
+        }
+        render(r.data || {});
+      });
+    }
+
+    function render(st) {
+      if (!st.connected) {
+        box.innerHTML =
+          '<p>Connect the LACMS Instagram account once, then paste any of our post links here to bring the photos, caption, date, likes and comments over. Likes and comments then refresh every day.</p>' +
+          '<ol class="nx-steps"><li>The <strong>@lincolnacms</strong> account must be a Professional account (Business or Creator).</li>' +
+          '<li>In the Meta developer app for LACMS, open <strong>Instagram → API setup with Instagram login</strong>, add the account and press <strong>Generate token</strong>.</li>' +
+          '<li>Paste the token below. It\'s kept privately in the database and renews itself.</li></ol>' +
+          '<p class="nx-hint">Step-by-step guide: README-members-setup.md, section 193.</p>' +
+          '<form data-connect><label class="nx-field"><span>Instagram access token</span><textarea data-token rows="3" spellcheck="false" autocomplete="off" required placeholder="IGAA…"></textarea></label>' +
+          '<button type="submit" class="btn btn-primary">Connect Instagram</button></form>';
+        $('[data-connect]', d).addEventListener('submit', function (e) {
+          e.preventDefault();
+          setBusy(d, true, 'Checking the token with Instagram…');
+          callIg({ action: 'connect', token: $('[data-token]', d).value.trim() }).then(function (r) {
+            setBusy(d, false);
+            A.toast('Connected to @' + esc(r.username || 'instagram'));
+            load();
+          }).catch(function (er) { fail(d, er); });
+        });
+        return;
+      }
+      var res = st.last_sync_result || {};
+      box.innerHTML =
+        '<div class="nx-postref nx-ig-conn"><span class="nx-ig-dot" aria-hidden="true"></span><div><strong>Connected to @' + esc(st.username || 'instagram') + '</strong>' +
+          '<small>' + st.linked_posts + ' imported ' + (st.linked_posts === 1 ? 'post' : 'posts') + (st.missing_posts ? ' (' + st.missing_posts + ' since deleted or archived on Instagram, still kept here)' : '') + (st.token_expires_at ? ' · access renews itself (next due by ' + esc(A.longDate(st.token_expires_at)) + ')' : '') + '</small></div>' +
+          '<button type="button" class="ig-link-btn nx-danger" data-disconnect>Disconnect</button></div>' +
+        '<form data-import class="nx-import">' +
+          '<label class="nx-field"><span>Link to one of our Instagram posts or reels</span><input type="url" data-url required inputmode="url" placeholder="https://www.instagram.com/p/…" autocomplete="off"></label>' +
+          '<button type="submit" class="btn btn-primary">Import post</button>' +
+        '</form>' +
+        '<p class="nx-hint">Brings over every photo and video, the caption, the date it was posted, its likes and all comments and replies. Importing a post that\'s already here just refreshes it. If a post is later deleted or archived on Instagram, it stays here (marked “Not on Instagram” for the committee) until you remove it.</p>' +
+        '<div data-result>' + lastResult + '</div>' +
+        '<h3 class="nx-sub">Bring everything over</h3>' +
+        '<p class="nx-hint">Imports every post on @' + esc(st.username || 'instagram') + ' that isn\'t on the website yet, newest first. It can take a few minutes; keep this window open.</p>' +
+        '<button type="button" class="btn btn-outline" data-import-all>Import all missing posts</button>' +
+        '<h3 class="nx-sub">Daily refresh</h3>' +
+        toggle('auto_sync', 'Refresh likes, comments and captions every day', st.auto_sync !== false) +
+        (st.cron ? '' : '<p class="nx-warn">The automatic refresh isn\'t switched on in Supabase yet (pg_cron and pg_net). Until it is, use Refresh now. See README section 193.</p>') +
+        '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
+        (st.last_error ? '<p class="nx-error">Last problem' + (st.last_error_at ? ' (' + esc(A.shortAgo(st.last_error_at)) + ')' : '') + ': ' + esc(st.last_error) + '</p>' : '') +
+        '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>';
+
+      $('[data-import]', d).addEventListener('submit', function (e) {
+        e.preventDefault();
+        var url = $('[data-url]', d).value.trim();
+        setBusy(d, true, 'Importing from Instagram… photos and videos can take a little while.');
+        callIg({ action: 'import', url: url }).then(function (r) {
+          setBusy(d, false);
+          changed = true;
+          $('[data-url]', d).value = '';
+          showResult('<div class="nx-result"><strong>' + (r.existing ? 'Already here, so it was refreshed' : 'Imported') + '</strong>' +
+            '<span>' + (r.existing ? (r.likes != null ? r.likes + ' likes on Instagram, ' : '') + r.comments + ' comments' : r.media + (r.media === 1 ? ' photo or video, ' : ' photos and videos, ') + r.comments + (r.comments === 1 ? ' comment' : ' comments')) + '</span>' +
+            ((r.warnings || []).length ? '<span class="nx-warn">' + esc(r.warnings.join(' ')) + '</span>' : '') +
+            '<button type="button" class="btn btn-outline" data-open-imported="' + esc(r.post_id) + '">Open post</button></div>');
+        }).catch(function (er) { fail(d, er); });
+      });
+      $('[data-import-all]', d).addEventListener('click', function () {
+        var total = 0, warnings = [];
+        var step = function () {
+          setBusy(d, true, 'Importing… ' + total + ' brought over so far. Keep this window open.');
+          return callIg({ action: 'import_missing', max: 8 }).then(function (r) {
+            total += r.imported; warnings = warnings.concat(r.warnings || []);
+            changed = changed || r.imported > 0;
+            if (!r.done && r.imported > 0) return step();
+            setBusy(d, false);
+            showResult('<div class="nx-result"><strong>' + (total ? 'Imported ' + total + (total === 1 ? ' post' : ' posts') : 'Everything is already here') + '</strong>' +
+              (warnings.length ? '<span class="nx-warn">' + esc(warnings.slice(0, 4).join(' ')) + (warnings.length > 4 ? ' (+' + (warnings.length - 4) + ' more)' : '') + '</span>' : '') + '</div>');
+            return load();
+          });
+        };
+        step().catch(function (er) { fail(d, er); if (total) changed = true; });
+      });
+      $('[data-sync-all]', d).addEventListener('click', function () {
+        setBusy(d, true, 'Refreshing from Instagram…');
+        callIg({ action: 'sync' }).then(function (r) {
+          setBusy(d, false);
+          changed = true;
+          A.toast(r.synced ? 'Refreshed ' + r.synced + (r.synced === 1 ? ' post' : ' posts') : 'Everything was refreshed in the last day already');
+          load();
+        }).catch(function (er) { fail(d, er); });
+      });
+      $('[data-t="auto_sync"]', d).addEventListener('change', function () {
+        var on = this.checked;
+        run(sb().rpc('set_instagram_auto_sync', { p_on: on })).then(function () { A.toast(on ? 'Daily refresh on' : 'Daily refresh off'); }).catch(function (er) { A.toast(A.friendlyError(er), true); });
+      });
+      $('[data-disconnect]', d).addEventListener('click', function () {
+        if (!window.confirm('Disconnect Instagram? Imported posts stay, but stop refreshing until you connect again.')) return;
+        callIg({ action: 'disconnect' }).then(load).catch(function (er) { fail(d, er); });
+      });
+    }
+
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-open-imported]');
+      if (!b) return;
+      var id = b.getAttribute('data-open-imported');
+      changed = false;
+      d._dirty = function () { return false; };
+      A.reload().then(function () { d.close(); A.openPost(id); });
+    });
+    load().then(function () { var u = $('[data-url]', d) || $('[data-token]', d); if (u) u.focus(); });
+  }
+
+  function syncOne(p) {
+    A.toast('Refreshing from Instagram…');
+    callIg({ action: 'sync', post_id: p.id }).then(function (r) {
+      return A.reload(p.id).then(function () { A.toast('Refreshed: ' + (r.likes != null ? r.likes + ' likes on Instagram, ' : '') + r.comments + ' comments'); });
+    }).catch(function (e) { A.reload(p.id).then(function () { A.toast(esc(e.message || String(e)), true); }); });
+  }
+
   // ---- Wiring into the feed ------------------------------------------------------------------------------------------------
   function renderManageBar() {
     var bar = document.querySelector('[data-ig-manage]');
@@ -1099,10 +1247,13 @@
     }
     var hidden = A.S.posts.filter(function (p) { return p.is_active === false; }).length;
     var sched = A.S.posts.filter(function (p) { return p.is_active !== false && A.isScheduled(p); }).length;
+    var gone = A.S.posts.filter(function (p) { return !!p.ig_missing_since; }).length;
     bar.innerHTML =
       '<button type="button" class="btn btn-primary" data-admin="new-post">' + IC.post + 'New post</button>' +
       '<button type="button" class="btn btn-outline" data-admin="new-highlight">' + IC.circle + 'New highlight</button>' +
-      ((hidden || sched) ? '<p class="ig-manage-note">' + [hidden ? hidden + ' hidden' : '', sched ? sched + ' scheduled' : ''].filter(Boolean).join(', ') + ' (only the committee can see ' + (hidden + sched === 1 ? 'it' : 'them') + ').</p>' : '');
+      '<button type="button" class="btn btn-outline" data-admin="instagram">' + IC.ig + 'Import from Instagram</button>' +
+      ((hidden || sched) ? '<p class="ig-manage-note">' + [hidden ? hidden + ' hidden' : '', sched ? sched + ' scheduled' : ''].filter(Boolean).join(', ') + ' (only the committee can see ' + (hidden + sched === 1 ? 'it' : 'them') + ').</p>' : '') +
+      (gone ? '<p class="ig-manage-note">' + gone + (gone === 1 ? ' post was' : ' posts were') + ' deleted or archived on Instagram. ' + (gone === 1 ? 'It\'s' : 'They\'re') + ' still shown here, marked “Not on Instagram”. Remove ' + (gone === 1 ? 'it' : 'them') + ' from the ⋯ menu if you want.</p>' : '');
   }
 
   window.LACMSNewsAdmin = {
@@ -1117,14 +1268,16 @@
       return [
         ['edit', 'Edit post', 'strong'],
         ['comments', 'Copy comments from Instagram'],
+      ].concat(p.instagram_media_id ? [['igsync', 'Refresh from Instagram now']] : []).concat([
         ['pin', p.pinned ? 'Unpin from the top' : 'Pin to the top'],
         ['hide', p.is_active === false ? 'Show on the website' : 'Hide from the website'],
         ['delete', 'Delete post', 'danger']
-      ];
+      ]);
     },
     menuAction: function (act, p) {
       if (act === 'edit') openPostEditor(p);
       else if (act === 'comments') openCommentImport(p);
+      else if (act === 'igsync') syncOne(p);
       else if (act === 'pin') setField(p, { pinned: !p.pinned }, p.pinned ? 'Unpinned' : 'Pinned to the top');
       else if (act === 'hide') setField(p, { is_active: p.is_active === false }, p.is_active === false ? 'Showing on the website' : 'Hidden from the website');
       else if (act === 'delete') deletePost(p);
@@ -1133,6 +1286,7 @@
       if (A.S.needsMigration) { A.toast(A.friendlyError({ message: 'news_media' }), true); return; }
       if (name === 'new-post') openPostEditor(null);
       else if (name === 'new-highlight') openHighlightEditor(null);
+      else if (name === 'instagram') openInstagram();
       else if (name === 'edit-highlight') {
         var h = A.S.highlights.filter(function (x) { return x.id === id; })[0];
         if (h) openHighlightEditor(h);
