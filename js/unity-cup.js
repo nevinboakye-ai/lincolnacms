@@ -86,13 +86,44 @@
   // Data
   function ready() { return typeof supabaseIsConfigured !== 'undefined' && supabaseIsConfigured && typeof supabaseClient !== 'undefined' && supabaseClient; }
 
+  // After the tournament, the saved results (js/unity-results-data.js) stand in for anything the database no longer
+  // has: once the old-data clean-up has run, or if the database can't be reached at all, every page still shows the
+  // teams, squads and every result. Nothing can be entered any more, so the raffle and uploads read as closed.
+  function snapshotState() {
+    var fx = (RES.fixtures || []).map(function (f) {
+      return { id: f.id, stage: f.stage, home_team_id: f.home, away_team_id: f.away, kickoff_at: f.ko, pitch: f.pitch, status: 'finished',
+        home_score: f.hs, away_score: f.as, note: f.note,
+        goals: (f.goals || []).map(function (g, i) { return { id: f.id + '-g' + i, team_id: g.t, player_id: g.p, name: g.n, own_goal: !!g.og, minute: g.m }; }),
+        cards: (f.cards || []).map(function (c, i) { return { id: f.id + '-c' + i, team_id: c.t, player_id: c.p, name: c.n, kind: c.k || c.kind || 'yellow', minute: c.m }; }),
+        mom_open: false, mom_show: false, mom: null };
+    });
+    var tmap = {}; (RES.teams || []).forEach(function (t) { tmap[t.id] = t; });
+    return {
+      snapshot: true, event_title: (RES.event && RES.event.title) || 'LACMS Unity Cup', event_date: RES.event && RES.event.date,
+      voting_open: false, show_results: false, raffle_open: false, media_open: false, min_donation: 0, prize_text: '', justgiving_url: '',
+      teams: (RES.teams || []).map(function (t) { return { id: t.id, name: t.name, short_name: t.short, colour: t.colour, logo_path: t.logo, group_name: t.group, description: null }; }),
+      fixtures: fx,
+      players: (RES.players || []).map(function (p) { return { id: p.id, name: p.name, team: tmap[p.team] ? tmap[p.team].name : '', team_id: p.team, shirt_no: p.no, position: p.pos, captain: p.cap, votes: null }; }),
+      raffle_entries: 0, tickets: [], draws: [], media: []
+    };
+  }
+  // Fill in whatever the database has lost from the saved results; keep everything it still has (raffle winners, photos).
+  function withSnapshot(d) {
+    if (!OVER) return d;
+    var snap = snapshotState();
+    if (!d) return snap;
+    ['teams', 'fixtures', 'players'].forEach(function (k) { if (!d[k] || !d[k].length) d[k] = snap[k]; });
+    if (!d.event_date) d.event_date = snap.event_date;
+    return d;
+  }
+
   function loadState(quiet) {
-    if (!ready()) return Promise.resolve(false);
+    if (!ready()) { if (OVER && !S) { S = snapshotState(); teamsById = {}; S.teams.forEach(function (t) { teamsById[t.id] = t; }); knownDraws = {}; renderAll(true); return Promise.resolve(true); } return Promise.resolve(false); }
     return supabaseClient.rpc('unity_get_state').then(function (res) {
-      if (res.error || !res.data) { if (!S) showUnavailable(); return false; }
+      if (res.error || !res.data) { if (!S && OVER) return useSnapshotOnly(); if (!S) showUnavailable(); return false; }
       var first = !S;
-      S = res.data;
-      if (OVER) { S.voting_open = false; (S.fixtures || []).forEach(function (f) { f.mom_open = false; }); }
+      S = withSnapshot(res.data);
+      if (OVER) { S.voting_open = false; S.raffle_open = false; (S.fixtures || []).forEach(function (f) { f.mom_open = false; }); }
       teamsById = {}; (S.teams || []).forEach(function (t) { teamsById[t.id] = t; });
       if (first) {
         knownDraws = {}; (S.draws || []).forEach(function (d) { knownDraws[d.id] = 1; });
@@ -102,7 +133,14 @@
       renderAll(first);
       if (!first) watchDraws();
       return true;
-    }, function () { if (!S) showUnavailable(); return false; });
+    }, function () { if (!S && OVER) return useSnapshotOnly(); if (!S) showUnavailable(); return false; });
+  }
+  function useSnapshotOnly() {
+    S = snapshotState();
+    teamsById = {}; S.teams.forEach(function (t) { teamsById[t.id] = t; });
+    knownDraws = {};
+    renderAll(true);
+    return true;
   }
 
   function showUnavailable() {
@@ -150,7 +188,7 @@
     var meta = $('#uc-hero-meta'); if (meta) meta.innerHTML = when;
     var st = $('#uc-hero-status');
     var votePill = chip(S.voting_open, 'Voting open', OVER || S.show_results ? 'Voting closed' : 'Voting opens soon');
-    var rafflePill = chip(S.raffle_open, 'Raffle open', 'Raffle opens soon');
+    var rafflePill = chip(S.raffle_open, 'Raffle open', OVER ? 'Raffle closed' : 'Raffle opens soon');
     var mediaPill = chip(S.media_open, 'Share your moments', 'Uploads closed');
     if (st) st.innerHTML = votePill + rafflePill + mediaPill;
     // the section pages show just the status that belongs to them
@@ -217,7 +255,7 @@
     else hubStatus('vote', S.show_results ? 'Voting closed · see the result' : 'Voting opens on the day');
     var en = S.raffle_entries || 0;
     if (S.raffle_open) hubStatus('raffle', (en ? en + (en === 1 ? ' entry' : ' entries') + ' · ' : '') + 'from ' + money(S.min_donation), true);
-    else hubStatus('raffle', (S.draws || []).length ? 'Winners drawn' : 'Raffle opens soon');
+    else hubStatus('raffle', (S.draws || []).length ? 'Winners drawn' : OVER ? 'Raffle closed' : 'Raffle opens soon');
     var mn = (S.media || []).length;
     hubStatus('photos', mn ? mn + (mn === 1 ? ' photo or video' : ' photos & videos') + (S.media_open ? ' · share yours' : '') : (S.media_open ? 'Be the first to share' : 'Uploads closed'));
   }
@@ -306,7 +344,8 @@
   function renderRaffle(first) {
     var open = S.raffle_open;
     var banner = $('#uc-raffle-banner');
-    if (banner) banner.innerHTML = open ? '' : '<div class="uc-banner"><strong>The raffle isn&rsquo;t open right now.</strong> ' + ((S.draws || []).length ? 'Winners are shown below.' : 'Check back soon.') + '</div>';
+    if (banner) banner.innerHTML = open ? '' : OVER ? '<div class="uc-banner uc-banner--done"><strong>The raffle has closed.</strong> Thank you to everyone who entered and donated. ' + ((S.draws || []).length ? 'The winners are below.' : '') + '</div>'
+      : '<div class="uc-banner"><strong>The raffle isn&rsquo;t open right now.</strong> ' + ((S.draws || []).length ? 'Winners are shown below.' : 'Check back soon.') + '</div>';
     var entries = S.raffle_entries || 0;
     var elE = $('#uc-stat-entries'); if (elE) elE.textContent = entries;
     var elP = $('#uc-stat-prize'); if (elP) elP.textContent = S.prize_text || '';
@@ -315,6 +354,15 @@
     $$('[data-uc-prize]').forEach(function (n) { n.textContent = S.prize_text || 'a prize'; });
     $$('[data-uc-jg]').forEach(function (a) { if (S.justgiving_url) a.href = S.justgiving_url; });
     var enter = $('#uc-enter-btn'); if (enter) enter.disabled = !open;
+    // After the tournament the page is a thank-you: no "how to enter" steps, rules or minimum, just the winners.
+    if (OVER && !open) {
+      $$('.uc-step-list, #uc-rules-box').forEach(function (n) { n.hidden = true; n.style.display = 'none'; });
+      if (elM && elM.parentNode) elM.parentNode.hidden = true;
+      if (elP && elP.parentNode) elP.parentNode.hidden = !S.prize_text;
+      if (elE && elE.parentNode) elE.parentNode.hidden = !entries;
+      var box = $('.uc-stats');
+      if (box) { var shown = $$('.uc-stats > div').filter(function (d) { return !d.hidden; }).length; box.hidden = !shown; box.style.gridTemplateColumns = shown ? 'repeat(' + shown + ', 1fr)' : ''; }
+    }
 
     var canvas = $('#uc-wheel');
     if (canvas && window.UnityWheel) {
@@ -337,7 +385,7 @@
       var ds = S.draws || [];
       wl.innerHTML = ds.length ? '<h3>Winners</h3><ul>' + ds.map(function (d) {
         return '<li><span class="uc-win-badge">#' + esc(d.ticket_no) + '</span><span><strong>' + esc(d.name) + '</strong> won ' + esc(d.prize) + '</span>' + (window.UnityShare ? '<button type="button" class="uc-share uc-share--icon" data-share-draw="' + esc(d.id) + '" aria-label="Share this winner as a picture" title="Share as a picture">' + ICON.share + '</button>' : '') + '</li>';
-      }).join('') + '</ul>' : '<p class="uc-muted">The draw happens live at the tournament. Winners will appear here.</p>';
+      }).join('') + '</ul>' : '<p class="uc-muted">' + (OVER ? 'The draw took place live at the tournament.' : 'The draw happens live at the tournament. Winners will appear here.') + '</p>';
     }
   }
 
@@ -386,7 +434,7 @@
     var up = $('#uc-upload-card');
     if (up) up.classList.toggle('is-closed', !S.media_open);
     var closedNote = $('#uc-media-closed'); if (closedNote) closedNote.hidden = !!S.media_open;
-    if (!items.length) { g.innerHTML = '<p class="uc-empty">Photos and videos from the day will appear here once the committee has approved them. Be the first to share one.</p>'; return; }
+    if (!items.length) { g.innerHTML = '<p class="uc-empty">' + (OVER && !S.media_open ? 'Photos from the day live in the <a href="gallery.html">LACMS gallery</a>.' : 'Photos and videos from the day will appear here once the committee has approved them. Be the first to share one.') + '</p>'; return; }
     g.innerHTML = items.map(function (m, i) {
       var url = publicUrl(m.path);
       var inner = m.kind === 'video'
@@ -397,7 +445,10 @@
     }).join('');
   }
 
-  function publicUrl(path) { return supabaseClient.storage.from('unity-cup-gallery').getPublicUrl(path).data.publicUrl; }
+  function publicUrl(path) {
+    if (ready()) return supabaseClient.storage.from('unity-cup-gallery').getPublicUrl(path).data.publicUrl;
+    return (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : 'https://ghzmhunwghubmpvqbike.supabase.co') + '/storage/v1/object/public/unity-cup-gallery/' + encodeURI(path);
+  }
 
   // ---------------------------------------------------------------------
   // Modal
@@ -1148,7 +1199,7 @@
   if (qs && qs.get('player') && document.getElementById('vote')) selected = qs.get('player');      // from a squad's "Vote" button on another page
   wireUpload();
   wireScroll();
-  if (!ready()) { showUnavailable(); return; }
+  if (!ready() && !OVER) { showUnavailable(); return; }
   loadState().then(function (ok) {
     if (!ok) return;
     if (qs && qs.get('team') && teamsById[qs.get('team')]) openTeam(qs.get('team'));                // ?team= opens a squad
@@ -1160,5 +1211,6 @@
     var h = (location.hash || '').replace('#', '');
     if (h && document.getElementById(h)) window.setTimeout(function () { document.getElementById(h).scrollIntoView({ behavior: 'smooth' }); }, 350);
   });
-  window.setInterval(function () { if (!document.hidden && !modalEl && !(wheel && wheel.isSpinning())) loadState(true); }, POLL_MS);
+  // Nothing changes live after the tournament, so the pages check far less often.
+  window.setInterval(function () { if (ready() && !document.hidden && !modalEl && !(wheel && wheel.isSpinning())) loadState(true); }, OVER ? POLL_MS * 8 : POLL_MS);
 })();
