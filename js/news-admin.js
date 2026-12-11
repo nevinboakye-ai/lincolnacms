@@ -9,6 +9,8 @@
 //   * Copy comments from Instagram: one at a time (username, comment, date, likes, reply to) or paste many at once.
 //   * Story highlights: title, cover, stories (photos/videos) with the date each was posted, captions, link stickers,
 //     order; move highlights left/right; hide or delete.
+//   * Import stories: pick stories the website saved automatically (migration 149), or read Instagram's
+//     "Download your information" export (.zip or folder) with each story's real date, into a highlight.
 //   * Pin / unpin, hide / show and delete posts from the ⋯ menu.
 // Photos are resized in the browser (long edge 1440px for posts, 1920px for stories, plus a small thumbnail) and
 // re-encoded, which removes location and camera data. Videos upload as they are (up to 50 MB) with a still frame
@@ -853,8 +855,336 @@
     setTimeout(function () { $('[data-c="user"]', d).focus(); }, 30);
   }
 
+  // ---- Import stories into a highlight -------------------------------------------------------------------------------------
+  // Instagram's API never shares highlights, and only shares a story while it's live. So stories come from two places:
+  //   * Saved automatically: every story posted since the importer was connected (instagram-sync saves live stories
+  //     each hour into news_story_archive, migration 149).
+  //   * Instagram's "Download your information" export, for anything older: read here in the browser (an unzipped
+  //     folder, or the .zip itself, read piece by piece so even a large export is fine). Each story keeps the exact
+  //     date and time Instagram recorded for it.
+
+  // Minimal ZIP reader: lists entries from the central directory and inflates one entry at a time with the browser's
+  // DecompressionStream, so the whole archive never has to fit in memory. Handles Zip64 (exports over 4 GB).
+  function readZip(file) {
+    function bytes(start, end) { return file.slice(start, end).arrayBuffer().then(function (b) { return new DataView(b); }); }
+    function u64(dv, o) { return dv.getUint32(o, true) + dv.getUint32(o + 4, true) * 4294967296; }
+    var tailLen = Math.min(file.size, 65557);
+    return bytes(file.size - tailLen, file.size).then(function (dv) {
+      var p = -1;
+      for (var i = dv.byteLength - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { p = i; break; }
+      if (p < 0) throw new Error('That file isn\'t a .zip file Instagram made. Unzip it and choose the folder instead.');
+      var count = dv.getUint16(p + 10, true), cdSize = dv.getUint32(p + 12, true), cdOff = dv.getUint32(p + 16, true);
+      if (count !== 0xffff && cdSize !== 0xffffffff && cdOff !== 0xffffffff) return { cdOff: cdOff, cdSize: cdSize };
+      var loc = p - 20;
+      if (loc < 0 || dv.getUint32(loc, true) !== 0x07064b50) throw new Error('This .zip file is damaged. Download it again from Instagram.');
+      var z64 = u64(dv, loc + 8);
+      return bytes(z64, z64 + 56).then(function (d6) {
+        if (d6.getUint32(0, true) !== 0x06064b50) throw new Error('This .zip file is damaged. Download it again from Instagram.');
+        return { cdOff: u64(d6, 48), cdSize: u64(d6, 40) };
+      });
+    }).then(function (cd) {
+      return bytes(cd.cdOff, cd.cdOff + cd.cdSize).then(function (dv) {
+        var out = [], o = 0, dec = new TextDecoder();
+        while (o + 46 <= dv.byteLength && dv.getUint32(o, true) === 0x02014b50) {
+          var method = dv.getUint16(o + 10, true);
+          var comp = dv.getUint32(o + 20, true), size = dv.getUint32(o + 24, true);
+          var nl = dv.getUint16(o + 28, true), xl = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true);
+          var off = dv.getUint32(o + 42, true);
+          var name = dec.decode(new Uint8Array(dv.buffer, dv.byteOffset + o + 46, nl));
+          var x = o + 46 + nl, xe = x + xl;
+          while (x + 4 <= xe) {
+            var id = dv.getUint16(x, true), len = dv.getUint16(x + 2, true), q = x + 4;
+            if (id === 1) {
+              if (size === 0xffffffff) { size = u64(dv, q); q += 8; }
+              if (comp === 0xffffffff) { comp = u64(dv, q); q += 8; }
+              if (off === 0xffffffff) { off = u64(dv, q); }
+            }
+            x += 4 + len;
+          }
+          if (!/\/$/.test(name)) out.push(zipEntry(file, name, method, off, comp, size));
+          o += 46 + nl + xl + cl;
+        }
+        return out;
+      });
+    });
+  }
+  function zipEntry(file, name, method, off, comp, size) {
+    var cached = null;
+    return {
+      path: name, size: size,
+      blob: function () {
+        if (cached) return cached;
+        cached = file.slice(off, off + 30).arrayBuffer().then(function (b) {
+          var dv = new DataView(b);
+          var start = off + 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
+          var raw = file.slice(start, start + comp);
+          var type = mimeFor(name);
+          if (method === 0) return raw.slice(0, raw.size, type);
+          if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('This browser can\'t open the .zip file. Unzip it and choose the folder instead.');
+          return new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob().then(function (bl) { return bl.slice(0, bl.size, type); });
+        });
+        cached.catch(function () { cached = null; });
+        return cached;
+      }
+    };
+  }
+  function mimeFor(name) {
+    var m = /\.([a-z0-9]+)$/i.exec(name || '');
+    var e = m ? m[1].toLowerCase() : '';
+    return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', gif: 'image/gif', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', json: 'application/json' }[e] || '';
+  }
+  function folderEntries(files) {
+    return Array.prototype.map.call(files, function (f) {
+      return { path: f.webkitRelativePath || f.name, size: f.size, blob: function () { return Promise.resolve(f); } };
+    });
+  }
+  // Instagram's JSON escapes UTF-8 as Latin-1 ("CafÃ©"); this turns it back into normal text.
+  function fixText(s) {
+    s = String(s == null ? '' : s);
+    try { return decodeURIComponent(escape(s)); } catch (e) { return s; }
+  }
+  var STORY_RE = /(?:^|\/)(media\/(?:stories|archived_stories)\/[^?#]+\.(?:jpe?g|png|webp|heic|mp4|m4v|mov|webm))$/i;
+  function storyTail(path) { var m = STORY_RE.exec(String(path || '').replace(/\\/g, '/')); return m ? m[1].toLowerCase() : null; }
+
+  // Turns an export's files into { stories: [...], groups: [...] }. Uses every JSON file that mentions story media
+  // (stories.json, and any highlights file Instagram includes), and falls back to the month folder for the date.
+  function parseExport(entries) {
+    var media = {};
+    entries.forEach(function (e) { var t = storyTail(e.path); if (t) media[t] = e; });
+    var tails = Object.keys(media);
+    if (!tails.length) return Promise.reject(new Error('No stories found. Make sure the download includes Stories (under Your Instagram activity → Content), in JSON format.'));
+    var info = {};   // tail -> { ts, title, groups: Set }
+    var jsons = entries.filter(function (e) { return /\.json$/i.test(e.path) && e.size < 40 * 1048576 && /(stor|highlight|content)/i.test(e.path); });
+    return inParallel(jsons, 3, function (e) {
+      return e.blob().then(function (b) { return b.text(); }).then(function (txt) {
+        if (txt.indexOf('media/') === -1) return;
+        var data; try { data = JSON.parse(txt); } catch (er) { return; }
+        var isHl = /highlight/i.test(e.path);
+        (function walk(v, group, ts) {
+          if (Array.isArray(v)) { v.forEach(function (x) { walk(x, group, ts); }); return; }
+          if (!v || typeof v !== 'object') return;
+          var myTs = typeof v.creation_timestamp === 'number' ? v.creation_timestamp : ts;
+          var myGroup = group;
+          if (isHl && typeof v.title === 'string' && v.title && (Array.isArray(v.media) || Array.isArray(v.stories) || Array.isArray(v.items))) myGroup = fixText(v.title).slice(0, 30);
+          if (typeof v.uri === 'string') {
+            var t = storyTail(v.uri);
+            if (t && media[t]) {
+              var rec = info[t] || (info[t] = { groups: [] });
+              if (typeof v.creation_timestamp === 'number') rec.ts = v.creation_timestamp; else if (!rec.ts && myTs) rec.ts = myTs;
+              if (!rec.caption && typeof v.title === 'string' && v.title && !isHl) rec.caption = fixText(v.title).slice(0, 300);
+              if (myGroup && rec.groups.indexOf(myGroup) === -1) rec.groups.push(myGroup);
+            }
+          }
+          Object.keys(v).forEach(function (k) { if (k !== 'uri' && typeof v[k] === 'object') walk(v[k], myGroup, myTs); });
+        })(data, null, null);
+      }).catch(function () { /* skip unreadable JSON */ });
+    }).then(function () {
+      var stories = tails.map(function (t) {
+        var e = media[t], r = info[t] || { groups: [] }, approx = false, when;
+        if (r.ts) when = new Date(r.ts * 1000);
+        else {
+          var m = /\/(\d{4})(\d{2})\//.exec(t);
+          when = m ? new Date(+m[1], +m[2] - 1, 1, 12) : new Date();
+          approx = true;
+        }
+        return { key: 'x:' + t, entry: e, kind: /\.(mp4|m4v|mov|webm)$/.test(t) ? 'video' : 'image', when: when, approx: approx, caption: r.caption || '', groups: r.groups, name: t.split('/').pop() };
+      });
+      return { stories: stories };
+    });
+  }
+
+  function storyGroups(list) {
+    var out = [], named = {}, months = {};
+    list.slice().sort(function (a, b) { return a.when - b.when; }).forEach(function (s) {
+      (s.groups || []).forEach(function (g) {
+        if (!named[g]) { named[g] = { title: g, highlight: true, items: [] }; out.push(named[g]); }
+        named[g].items.push(s);
+      });
+      var mk = s.when.getFullYear() + '-' + pad(s.when.getMonth() + 1);
+      if (!months[mk]) months[mk] = { key: mk, title: s.when.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), items: [] };
+      months[mk].items.push(s);
+    });
+    return out.concat(Object.keys(months).sort().reverse().map(function (k) { return months[k]; }));
+  }
+
+  // opts.onAdd(items): called with [{ file, when, caption }] when adding to an open highlight editor.
+  // Without onAdd, the chosen stories open in a new highlight.
+  function openStoryImport(opts) {
+    opts = opts || {};
+    var st = { tab: 'saved', saved: null, savedErr: '', exp: null, expName: '', sel: {}, byKey: {} };
+    var urls = [];
+    var body =
+      '<div class="nx-tabs" role="tablist">' +
+        '<button type="button" role="tab" class="nx-tab is-active" aria-selected="true" data-stab="saved">Saved automatically</button>' +
+        '<button type="button" role="tab" class="nx-tab" aria-selected="false" data-stab="export">From your Instagram download</button>' +
+      '</div>' +
+      '<div data-spane="saved"></div>' +
+      '<div data-spane="export" hidden>' +
+        '<p>For stories from before the website started saving them, use Instagram\'s own download of the account. It keeps every story with the exact date it was posted.</p>' +
+        '<details class="nx-how"><summary>How to get the download from Instagram</summary><ol class="nx-steps">' +
+          '<li>In Instagram, logged in as <strong>@lincolnacms</strong>: <strong>Settings → Accounts Centre → Your information and permissions → Download your information</strong>.</li>' +
+          '<li>Choose <strong>Download or transfer information</strong>, pick lincolnacms, then <strong>Some of your information</strong> and tick <strong>Stories</strong> (under Your Instagram activity → Content). Tick other things too if you like, it doesn\'t matter.</li>' +
+          '<li>Choose <strong>Download to device</strong>, Date range <strong>All time</strong>, Format <strong>JSON</strong>, Media quality <strong>High</strong>, then <strong>Create files</strong>.</li>' +
+          '<li>Instagram emails when it\'s ready (usually within an hour or so). Download the .zip, then choose it below. Unzipped folders work too.</li>' +
+        '</ol></details>' +
+        '<div class="nx-pickers">' +
+          '<label class="btn btn-primary">' + IC.upload + 'Choose the .zip<input type="file" accept=".zip,application/zip" hidden data-zip></label>' +
+          '<label class="btn btn-outline">Choose an unzipped folder<input type="file" webkitdirectory multiple hidden data-dir></label>' +
+        '</div>' +
+        '<div data-exp-list></div>' +
+      '</div>';
+    var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
+      '<span class="nx-sel-count" data-count aria-live="polite"></span><span class="nx-spacer"></span>' +
+      '<button type="button" class="btn btn-outline" data-nx-close>Cancel</button>' +
+      '<button type="button" class="btn btn-primary" data-sgo disabled>' + (opts.onAdd ? 'Add to highlight' : 'Make a highlight') + '</button></div>';
+    var d = dialog('Import stories', body, foot, 'nx-dialog--wide nx-simport');
+    d._onClose = function () { urls.forEach(function (u) { URL.revokeObjectURL(u); }); if (io) io.disconnect(); };
+
+    // Thumbnails load as they scroll into view (an export can hold hundreds of stories).
+    var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+      es.forEach(function (en) { if (en.isIntersecting) { io.unobserve(en.target); loadThumb(en.target); } });
+    }, { root: $('.nx-body', d), rootMargin: '300px' }) : null;
+    function loadThumb(el) {
+      var s = st.byKey[el.getAttribute('data-k')];
+      if (!s || el.getAttribute('data-loaded')) return;
+      el.setAttribute('data-loaded', '1');
+      if (s.thumbUrl) { el.innerHTML = '<img src="' + esc(s.thumbUrl) + '" alt="" loading="lazy">'; return; }
+      s.entry.blob().then(function (b) {
+        var u = URL.createObjectURL(b); urls.push(u); s.localUrl = u;
+        el.innerHTML = s.kind === 'video' ? '<video src="' + esc(u) + '#t=0.1" muted playsinline preload="metadata"></video>' : '<img src="' + esc(u) + '" alt="">';
+      }).catch(function () { el.innerHTML = '<span class="nx-thumb-err">Can\'t open</span>'; });
+    }
+
+    function tile(s) {
+      var on = !!st.sel[s.key];
+      var dt = s.when.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + (s.approx ? '' : ' · ' + s.when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
+      return '<li><button type="button" class="nx-stile' + (on ? ' is-on' : '') + '" data-skey="' + esc(s.key) + '" aria-pressed="' + on + '" aria-label="Story from ' + esc(dt) + (s.kind === 'video' ? ', video' : '') + '">' +
+        '<span class="nx-stile-img" data-k="' + esc(s.key) + '"></span>' +
+        (s.kind === 'video' ? '<span class="nx-thumb-kind">' + IC.video + '</span>' : '') +
+        '<span class="nx-stile-check" aria-hidden="true"></span>' +
+        '<span class="nx-stile-date">' + esc(s.approx ? s.when.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) + ' (approx.)' : dt) + '</span>' +
+      '</button></li>';
+    }
+    function groupsHtml(list) {
+      list.forEach(function (s) { st.byKey[s.key] = s; });
+      return storyGroups(list).map(function (g, gi) {
+        return '<section class="nx-sgroup">' +
+          '<header class="nx-sgroup-head"><strong>' + (g.highlight ? IC.circle : '') + esc(g.title) + '</strong><small>' + g.items.length + (g.items.length === 1 ? ' story' : ' stories') + (g.highlight ? ' · a highlight on Instagram' : '') + '</small>' +
+          '<button type="button" class="ig-link-btn" data-sgroup="' + gi + '">Select all</button></header>' +
+          '<ul class="nx-sgrid">' + g.items.map(tile).join('') + '</ul></section>';
+      }).join('');
+    }
+    var groupCache = {};
+    function renderPane(which) {
+      var list = which === 'saved' ? st.saved : st.exp;
+      var box = which === 'saved' ? $('[data-spane="saved"]', d) : $('[data-exp-list]', d);
+      if (which === 'saved') {
+        if (st.savedErr) { box.innerHTML = '<p class="nx-warn">' + esc(st.savedErr) + '</p>'; return; }
+        if (!list) { box.innerHTML = '<p class="ig-muted">Loading…</p>'; return; }
+        if (!list.length) {
+          box.innerHTML = '<p>No stories saved yet. Once Instagram is connected (Import from Instagram), the website saves each new story from @lincolnacms within the hour, while it\'s still live, so it can go into a highlight later.</p>' +
+            '<p class="nx-hint">For older stories, use the “From your Instagram download” tab.</p>';
+          return;
+        }
+      } else if (!list) { box.innerHTML = ''; return; }
+      groupCache[which] = storyGroups(list);
+      box.innerHTML = (which === 'export' ? '<p class="nx-hint">' + esc(st.expName) + ': ' + list.length + (list.length === 1 ? ' story' : ' stories') + ' found.</p>' : '') + groupsHtml(list);
+      $$('[data-k]', box).forEach(function (el) { if (io) io.observe(el); else loadThumb(el); });
+    }
+    function updateCount() {
+      var n = Object.keys(st.sel).length;
+      $('[data-count]', d).textContent = n ? n + (n === 1 ? ' story selected' : ' stories selected') : 'Tap stories to choose them';
+      $('[data-sgo]', d).disabled = !n;
+      $('[data-sgo]', d).textContent = (opts.onAdd ? 'Add ' : 'Make a highlight from ') + (n ? n + ' ' : '') + (n === 1 ? 'story' : 'stories');
+    }
+
+    function loadSaved() {
+      run(sb().from('news_story_archive').select('*').order('posted_at', { ascending: false }).limit(1000)).then(function (rows) {
+        st.saved = (rows || []).map(function (r) {
+          return { key: 's:' + r.id, kind: r.kind, when: new Date(r.posted_at), approx: false, caption: '', groups: [], thumbUrl: A.publicUrl(r.thumb_path),
+            entry: { blob: function () { return fetch(A.publicUrl(r.storage_path)).then(function (x) { if (!x.ok) throw new Error('download'); return x.blob(); }); } },
+            name: r.storage_path.split('/').pop() };
+        });
+        renderPane('saved');
+      }).catch(function (e) {
+        st.savedErr = /news_story_archive|relation|schema cache/i.test((e && e.message) || '') ?
+          'Saving stories automatically needs a one-off setup step: run db/migrations/149-news-story-archive.sql in Supabase (README section 194). You can still use the “From your Instagram download” tab.' : A.friendlyError(e);
+        renderPane('saved');
+      });
+    }
+    function openExport(entriesPromise, label) {
+      setBusy(d, true, 'Reading ' + label + '…');
+      st.exp = null; renderPane('export');
+      entriesPromise.then(parseExport).then(function (r) {
+        setBusy(d, false);
+        st.expName = label; st.exp = r.stories;
+        renderPane('export');
+      }).catch(function (e) { fail(d, e); });
+    }
+    $('[data-zip]', d).addEventListener('change', function (e) {
+      var f = e.target.files[0]; e.target.value = '';
+      if (f) openExport(readZip(f), f.name);
+    });
+    $('[data-dir]', d).addEventListener('change', function (e) {
+      var fs = e.target.files;
+      if (fs && fs.length) openExport(Promise.resolve(folderEntries(fs)), (fs[0].webkitRelativePath || '').split('/')[0] || 'the folder');
+      e.target.value = '';
+    });
+
+    d.addEventListener('click', function (e) {
+      var b;
+      if ((b = e.target.closest('[data-stab]'))) {
+        st.tab = b.getAttribute('data-stab');
+        $$('[data-stab]', d).forEach(function (t) { var on = t === b; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on); });
+        $$('[data-spane]', d).forEach(function (p) { p.hidden = p.getAttribute('data-spane') !== st.tab; });
+      } else if ((b = e.target.closest('[data-skey]'))) {
+        var k = b.getAttribute('data-skey');
+        if (st.sel[k]) delete st.sel[k]; else st.sel[k] = true;
+        $$('[data-skey="' + k + '"]', d).forEach(function (x) { x.classList.toggle('is-on', !!st.sel[k]); x.setAttribute('aria-pressed', !!st.sel[k]); });
+        updateCount();
+      } else if ((b = e.target.closest('[data-sgroup]'))) {
+        var pane = b.closest('[data-spane]').getAttribute('data-spane');
+        var g = groupCache[pane][+b.getAttribute('data-sgroup')];
+        var all = g.items.every(function (s) { return st.sel[s.key]; });
+        g.items.forEach(function (s) { if (all) delete st.sel[s.key]; else st.sel[s.key] = true; });
+        g.items.forEach(function (s) { $$('[data-skey="' + s.key + '"]', d).forEach(function (x) { x.classList.toggle('is-on', !all); x.setAttribute('aria-pressed', !all); }); });
+        b.textContent = all ? 'Select all' : 'Clear';
+        updateCount();
+      } else if ((b = e.target.closest('[data-sgo]'))) go();
+    });
+
+    function go() {
+      var chosen = Object.keys(st.sel).map(function (k) { return st.byKey[k]; }).filter(Boolean).sort(function (a, b) { return a.when - b.when; });
+      if (!chosen.length) return;
+      // A title when everything chosen comes from one Instagram highlight.
+      var common = chosen[0].groups && chosen[0].groups.filter(function (g) { return chosen.every(function (s) { return (s.groups || []).indexOf(g) !== -1; }); })[0];
+      var n = 0;
+      setBusy(d, true, 'Getting 1 of ' + chosen.length + '…', 0.02);
+      inParallel(chosen, 3, function (s) {
+        return s.entry.blob().then(function (b) {
+          n++; setBusy(d, true, n < chosen.length ? 'Getting ' + (n + 1) + ' of ' + chosen.length + '…' : 'Preparing…', n / chosen.length);
+          var type = b.type || mimeFor(s.name) || (s.kind === 'video' ? 'video/mp4' : 'image/jpeg');
+          var file;
+          try { file = new File([b], s.name || ('story.' + (s.kind === 'video' ? 'mp4' : 'jpg')), { type: type }); } catch (er) { file = b; file.name = s.name; }
+          return { file: file, when: s.when.toISOString(), caption: s.caption || '' };
+        });
+      }).then(function (items) {
+        setBusy(d, false);
+        d._dirty = function () { return false; };
+        d.close();
+        if (opts.onAdd) opts.onAdd(items);
+        else openHighlightEditor(null, { title: common || '', items: items });
+      }).catch(function (e) { fail(d, e); });
+    }
+
+    updateCount();
+    loadSaved();
+    renderPane('saved');
+  }
+
   // ---- Highlights --------------------------------------------------------------------------------------------------------------
-  function openHighlightEditor(h) {
+  // prefill (optional, new highlights only): { title, items: [{ file, when, caption }] } from Import stories.
+  function openHighlightEditor(h, prefill) {
     var isNew = !h;
     var st = {
       items: h ? h.items.map(function (it) {
@@ -871,13 +1201,16 @@
         '<button type="button" class="nx-hl-cover" data-cover aria-label="Choose a cover"><span class="ig-hl-ring"><span class="ig-hl-img" data-cover-img></span></span><small>Change cover</small></button>' +
         '<input type="file" accept="image/*" hidden data-cover-file>' +
         '<div class="nx-hl-fields">' +
-          '<label class="nx-field"><span>Highlight name</span><input type="text" data-h="title" maxlength="30" required placeholder="e.g. Gala 2026" value="' + esc(h ? h.title : '') + '"></label>' +
+          '<label class="nx-field"><span>Highlight name</span><input type="text" data-h="title" maxlength="30" required placeholder="e.g. Gala 2026" value="' + esc(h ? h.title : (prefill && prefill.title) || '') + '"></label>' +
           toggle('is_active', 'Show on the website', h ? h.is_active : true) +
         '</div>' +
       '</div>' +
       '<h3 class="nx-sub">Stories <small>in the order they play</small></h3>' +
       '<ol class="nx-stories" data-stories></ol>' +
-      '<label class="nx-drop" data-drop tabindex="0">' + IC.upload + '<span><strong>Add stories</strong><br><small>Photos or videos (up to 50 MB). Saved stories from Instagram are 9:16.</small></span><input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
+      '<div class="nx-hl-add">' +
+        '<button type="button" class="nx-drop nx-drop--ig" data-simport>' + IC.ig + '<span><strong>Import stories from Instagram</strong><br><small>Stories the website saved, or from Instagram\'s download of the account. Keeps each story\'s real date.</small></span></button>' +
+        '<label class="nx-drop" data-drop tabindex="0">' + IC.upload + '<span><strong>Add photos or videos</strong><br><small>From this device (videos up to 50 MB). Stories are 9:16.</small></span><input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
+      '</div>' +
       '<div class="nx-row nx-row--end"><label class="nx-field"><span>Date posted for new stories</span><input type="date" data-h="newdate" value="' + toInputs().date + '"></label></div>';
     var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
       (isNew ? '' : '<button type="button" class="btn btn-outline nx-danger" data-hl-delete>Delete highlight</button>' +
@@ -933,9 +1266,22 @@
       var when = fromInputs($('[data-h="newdate"]', d).value, '12:00') || new Date().toISOString();
       setBusy(d, true, 'Reading ' + (files.length === 1 ? '1 file' : files.length + ' files') + '…');
       var errors = [];
-      inParallel(files, 3, function (file) { return readForPreview(file).catch(function (e) { errors.push(e.message || String(e)); return null; }); }).then(function (list) {
+      inParallel(files, 3, function (f) {
+        var file = f.file || f;
+        return readForPreview(file).then(function (it) {
+          it.caption = (f.caption || '').slice(0, 300); it.link_url = ''; it.link_label = ''; it.posted_at = f.when || when;
+          return it;
+        }).catch(function (e) { errors.push(e.message || String(e)); return null; });
+      }).then(function (list) {
         setBusy(d, false);
-        list.filter(Boolean).forEach(function (it) { it.caption = ''; it.link_url = ''; it.link_label = ''; it.posted_at = when; st.items.push(it); });
+        list.filter(Boolean).forEach(function (it) { st.items.push(it); });
+        // Stories imported with their real dates play oldest first, after the ones already saved.
+        if (files[0] && files[0].when) {
+          var kept = st.items.filter(function (i) { return i.id; }), added = st.items.filter(function (i) { return !i.id; });
+          added.sort(function (x, y) { return new Date(x.posted_at) - new Date(y.posted_at); });
+          st.items = kept.concat(added);
+          st.coverFromItem = null; st.open = -1;
+        }
         if (errors.length) A.toast(esc(errors.join(' ')), true);
         renderItems();
       });
@@ -971,6 +1317,7 @@
     d.addEventListener('click', function (e) {
       var b;
       if ((b = e.target.closest('[data-cover]'))) coverInput.click();
+      else if ((b = e.target.closest('[data-simport]'))) openStoryImport({ onAdd: addFiles });
       else if ((b = e.target.closest('[data-open]'))) { var oi = +b.getAttribute('data-open'); st.open = st.open === oi ? -1 : oi; renderItems(); var f1 = $('[data-s="caption"][data-i="' + oi + '"]', d); if (f1) f1.focus(); }
       else if ((b = e.target.closest('[data-smove]'))) {
         var i = +b.getAttribute('data-smove'), j = i + (+b.getAttribute('data-dir'));
@@ -1089,6 +1436,7 @@
 
     renderItems();
     initial = snap();
+    if (prefill && prefill.items && prefill.items.length) addFiles(prefill.items);
     setTimeout(function () { $('[data-h="title"]', d).focus(); }, 30);
   }
 
@@ -1166,7 +1514,7 @@
         '<h3 class="nx-sub">Daily refresh</h3>' +
         toggle('auto_sync', 'Refresh likes, comments and captions every day', st.auto_sync !== false) +
         (st.cron ? '' : '<p class="nx-warn">The automatic refresh isn\'t switched on in Supabase yet (pg_cron and pg_net). Until it is, use Refresh now. See README section 193.</p>') +
-        '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
+        '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.stories ? ', ' + res.stories + ' new ' + (res.stories === 1 ? 'story' : 'stories') + ' saved' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
         (st.last_error ? '<p class="nx-error">Last problem' + (st.last_error_at ? ' (' + esc(A.shortAgo(st.last_error_at)) + ')' : '') + ': ' + esc(st.last_error) + '</p>' : '') +
         '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>';
 
@@ -1252,6 +1600,7 @@
     bar.innerHTML =
       '<button type="button" class="btn btn-primary" data-admin="new-post">' + IC.post + 'New post</button>' +
       '<button type="button" class="btn btn-outline" data-admin="new-highlight">' + IC.circle + 'New highlight</button>' +
+      '<button type="button" class="btn btn-outline" data-admin="import-stories">' + IC.upload + 'Import stories</button>' +
       '<button type="button" class="btn btn-outline" data-admin="instagram">' + IC.ig + 'Import from Instagram</button>' +
       ((hidden || sched) ? '<p class="ig-manage-note">' + [hidden ? hidden + ' hidden' : '', sched ? sched + ' scheduled' : ''].filter(Boolean).join(', ') + ' (only the committee can see ' + (hidden + sched === 1 ? 'it' : 'them') + ').</p>' : '') +
       (gone ? '<p class="ig-manage-note">' + gone + (gone === 1 ? ' post was' : ' posts were') + ' deleted or archived on Instagram. ' + (gone === 1 ? 'It\'s' : 'They\'re') + ' still shown here, marked “Not on Instagram”. Remove ' + (gone === 1 ? 'it' : 'them') + ' from the ⋯ menu if you want.</p>' : '');
@@ -1288,6 +1637,7 @@
       if (name === 'new-post') openPostEditor(null);
       else if (name === 'new-highlight') openHighlightEditor(null);
       else if (name === 'instagram') openInstagram();
+      else if (name === 'import-stories') openStoryImport();
       else if (name === 'edit-highlight') {
         var h = A.S.highlights.filter(function (x) { return x.id === id; })[0];
         if (h) openHighlightEditor(h);

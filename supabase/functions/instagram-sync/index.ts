@@ -13,7 +13,11 @@
 //   import_missing { max? }       import Instagram posts that aren't on the website yet, newest first, for as long as
 //                                 time allows; the page calls it again until { done: true }.
 //   sync         { post_id? }     refresh one post now, or (no post_id) the batch of linked posts that haven't been
-//                                 refreshed for 20 hours. The hourly cron job (migration 148) calls this.
+//                                 refreshed for 20 hours. The hourly cron job (migration 148) calls this, and it also
+//                                 saves any live stories (see capture_stories).
+//   capture_stories               save the stories that are live on Instagram right now into the story archive
+//                                 (migration 149), so they can be put into highlights later. Instagram only shares
+//                                 stories for the 24 hours they're live, so the hourly job does this automatically.
 //
 // Who can call it: the committee (president, or Hub Access "News feed: post and edit"), checked with their own
 // login via news_can_manage(); or the hourly job, which sends the private cron secret stored in the database.
@@ -266,6 +270,58 @@ async function upload(admin: SupabaseClient, path: string, bytes: Uint8Array, ty
   if (error) throw error;
 }
 
+// ---- Story archive (migration 149) -----------------------------------------------------------------------------------
+type IgStory = { id: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp: string };
+
+// Saves each live story once: the photo, or the video plus its still frame, into news-media/archive/.
+async function captureStories(admin: SupabaseClient, token: string, started: number) {
+  // deno-lint-ignore no-explicit-any
+  const body: any = await ig(ACCOUNT + '/stories', token, { fields: 'id,media_type,media_url,thumbnail_url,permalink,timestamp', limit: '100' });
+  const live: IgStory[] = body.data || [];
+  if (!live.length) return { live: 0, saved: 0 };
+  const { data: have, error } = await admin.from('news_story_archive').select('instagram_media_id').in('instagram_media_id', live.map((s) => s.id));
+  if (error) throw new Friendly('The story archive isn\'t set up yet: run db/migrations/149-news-story-archive.sql in Supabase.');
+  const known = new Set((have || []).map((r: { instagram_media_id: string }) => r.instagram_media_id));
+  let saved = 0;
+  for (const st of live) {
+    if (known.has(st.id) || Date.now() - started > TIME_BUDGET_MS) continue;
+    const base = 'archive/' + crypto.randomUUID();
+    const files: string[] = [];
+    try {
+      const isVideo = st.media_type === 'VIDEO';
+      let main = '', thumb = '', kind: 'image' | 'video' = isVideo ? 'video' : 'image';
+      let size: { w: number; h: number } | null = null;
+      const still = isVideo ? st.thumbnail_url : st.media_url;
+      if (!still) continue;
+      const im = await download(still);
+      size = imageSize(im.bytes);
+      const [ix, it] = extFor(im.type, 'image');
+      thumb = base + (isVideo ? '-thumb.' : '.') + ix;
+      await upload(admin, thumb, im.bytes, it); files.push(thumb);
+      main = thumb;
+      if (isVideo && st.media_url) {
+        try {
+          const v = await download(st.media_url);
+          const [vx, vt] = extFor(v.type, 'video');
+          main = base + '.' + vx;
+          await upload(admin, main, v.bytes, vt); files.push(main);
+        } catch (e) { if (!(e instanceof Friendly && e.message === 'too-big')) throw e; }
+      }
+      if (main === thumb) kind = 'image';
+      const r = await admin.from('news_story_archive').insert({
+        instagram_media_id: st.id, kind, storage_path: main, thumb_path: thumb,
+        width: size?.w || 1080, height: size?.h || 1920, posted_at: st.timestamp, permalink: st.permalink || null
+      });
+      if (r.error) throw r.error;
+      saved++;
+    } catch (e) {
+      if (files.length) await admin.storage.from(BUCKET).remove(files);
+      if (e instanceof BadToken) throw e;
+    }
+  }
+  return { live: live.length, saved };
+}
+
 // ---- Sync -----------------------------------------------------------------------------------------------------------
 async function syncComments(admin: SupabaseClient, token: string, postId: string, mediaId: string, expected?: number) {
   const list = await allComments(token, mediaId);
@@ -443,6 +499,10 @@ Deno.serve(async (req) => {
       return json({ ok: true, imported, scanned, done, warnings });
     }
 
+    if (action === 'capture_stories') {
+      return json({ ok: true, ...(await captureStories(admin, token, started)) });
+    }
+
     if (action === 'sync') {
       if (body.post_id) {
         const { data: p } = await admin.from('news_posts').select('id, instagram_media_id').eq('id', String(body.post_id)).maybeSingle();
@@ -455,6 +515,10 @@ Deno.serve(async (req) => {
         .order('ig_synced_at', { ascending: true, nullsFirst: true }).limit(200);
       let synced = 0, failed = 0, missing = 0;
       let lastErr = '';
+      // Stories first: they disappear from Instagram after 24 hours, posts don't.
+      let stories: number | null = null;
+      try { stories = (await captureStories(admin, token, started)).saved; }
+      catch (e) { if (e instanceof BadToken) throw e; if (!/archive isn't set up/.test((e as Error).message || '')) lastErr = 'Saving stories: ' + ((e as Error).message || String(e)); }
       for (const p of due || []) {
         if (Date.now() - started > TIME_BUDGET_MS) break;
         try { await syncPost(admin, token, p.id, p.instagram_media_id); synced++; }
@@ -466,7 +530,7 @@ Deno.serve(async (req) => {
           await admin.from('news_posts').update({ ig_synced_at: new Date().toISOString() }).eq('id', p.id);
         }
       }
-      const result = { synced, failed, missing, waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
+      const result = { synced, failed, missing, stories, waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
       await admin.from('instagram_connection').update({
         last_sync_at: new Date().toISOString(), last_sync_result: result,
         ...(lastErr ? { last_error: lastErr, last_error_at: new Date().toISOString() } : { last_error: null, last_error_at: null })

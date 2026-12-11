@@ -2377,3 +2377,13 @@ It uses the official Instagram API with our own account, so nothing is scraped a
 **The daily refresh** is an hourly job (`lacms-instagram-sync` in pg_cron) that refreshes the posts that haven't been updated in the last 20 hours, so every post is refreshed about once a day however many there are. Turn it off or on with the switch in the window; **Refresh now** runs it straight away; each post's ⋯ menu also has **Refresh from Instagram now**. The window shows when it last ran and any problem.
 
 **What Instagram doesn't share** (add these by hand in Edit post if you want them): location, collaborators and story highlights (Instagram's API only shares stories while they're live, so highlights stay manual). A video with licensed music, or over 50 MB, comes over as its preview image. Imported comments appear with an Instagram mark and are public, like the ones you copy over by hand; comments written on the website stay members-only.
+
+## 194. Story highlights from Instagram (migration 149)
+
+Instagram's API doesn't share highlights, and only shares a story for the 24 hours it's live. So highlights come onto the News page two ways, both from **Import stories** (on the News page manage bar, or **Import stories from Instagram** inside any highlight):
+
+1. **Saved automatically** (new stories): run `db/migrations/149-news-story-archive.sql` in the Supabase SQL Editor, and redeploy `supabase/functions/instagram-sync/index.ts` (paste it in again). After that, the hourly job saves every live story from @lincolnacms (photo or video, with its date) into a private archive. Pick them into a highlight any time later.
+2. **From Instagram's download** (older stories): in Instagram, Settings → Accounts Centre → Your information and permissions → Download your information → Download or transfer information → lincolnacms → Some of your information → tick **Stories** → Download to device, All time, **JSON**, High quality. When Instagram emails, download the .zip and choose it in Import stories (or unzip it and choose the folder). Every story shows with its real date and time, grouped by month (and by highlight, if Instagram includes a highlights list). The .zip is read in the browser piece by piece and never uploaded whole; only the stories you pick are uploaded.
+
+Pick stories, then **Make a highlight** (or **Add**): they go into the highlight editor in date order with their dates filled in, ready for a name, cover and captions before saving.
+
