@@ -315,7 +315,7 @@
   function loadAdmin() {
     if (window.LACMSNewsAdmin) { window.LACMSNewsAdmin.init(API); return; }
     var s = document.createElement('script');
-    s.src = 'js/news-admin.js?v=20261211-2';
+    s.src = 'js/news-admin.js?v=20261211-3';
     s.onload = function () { if (window.LACMSNewsAdmin) window.LACMSNewsAdmin.init(API); };
     s.onerror = function () { toast('Couldn\'t load the editing tools. Reload the page to try again.', true); };
     document.body.appendChild(s);

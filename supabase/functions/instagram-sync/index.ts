@@ -1,7 +1,9 @@
 // Supabase Edge Function: instagram-sync (migration 148, README section 193)
 //
 // Brings LACMS's own Instagram posts onto the News page and keeps them up to date, using the official
-// Instagram API (Instagram API with Instagram Login, graph.instagram.com).
+// Instagram API. Works with either kind of token Meta hands out:
+//   * IGAA... tokens (API setup with Instagram login, graph.instagram.com): last 60 days, refreshed weekly here.
+//   * EAA... tokens (API setup with Unified login / business system-user tokens, graph.facebook.com): don't expire.
 //
 // Actions (POST JSON { action, ... }):
 //   connect      { token }        save the access token after checking it works (committee)
@@ -28,7 +30,12 @@ import { createClient, SupabaseClient } from 'https://esm.sh/@supabase/supabase-
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const GRAPH = 'https://graph.instagram.com';
+const IG_GRAPH = 'https://graph.instagram.com';
+const FB_GRAPH = 'https://graph.facebook.com';
+// Instagram-login tokens start IG...; everything else (EAA...) is a Facebook Graph business token.
+const isIgToken = (token: string) => /^IG/.test(token);
+// Path of the connected account: /me on graph.instagram.com, /<instagram account id> on graph.facebook.com.
+let ACCOUNT = '/me';
 const BUCKET = 'news-media';
 const MAX_FILE = 50 * 1024 * 1024;
 const TIME_BUDGET_MS = 110_000;      // stay well inside the Edge Function wall-clock limit
@@ -45,6 +52,8 @@ const json = (body: unknown, status = 200) =>
 class Friendly extends Error {}
 // The post is gone from Instagram (deleted or archived). The website copy is kept until the committee removes it.
 class Missing extends Friendly {}
+// The token is expired, revoked or not a token at all.
+class BadToken extends Friendly {}
 
 // ---- Instagram API --------------------------------------------------------------------------------------------
 type IgMedia = {
@@ -58,19 +67,43 @@ const MEDIA_FIELDS = 'id,caption,media_type,media_url,thumbnail_url,permalink,sh
 const COMMENT_FIELDS = 'id,text,timestamp,username,like_count,hidden,replies{id,text,timestamp,username,like_count,hidden}';
 
 async function ig(path: string, token: string, params: Record<string, string> = {}) {
-  const u = new URL(path.startsWith('http') ? path : GRAPH + path);
+  const u = new URL(path.startsWith('http') ? path : (isIgToken(token) ? IG_GRAPH : FB_GRAPH) + path);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   if (!u.searchParams.has('access_token')) u.searchParams.set('access_token', token);
   const r = await fetch(u.toString());
   const body = await r.json().catch(() => ({}));
   if (!r.ok || body.error) {
     const e = body.error || {};
-    if (e.code === 190) throw new Friendly('The Instagram connection has expired or was revoked. Reconnect it with a new token (News page -> Import from Instagram).');
+    if (e.code === 190) throw new BadToken('The Instagram connection has expired or was revoked. Reconnect it with a new token (News page -> Import from Instagram).');
     if (e.code === 100 && (e.error_subcode === 33 || /does not exist|not exist|cannot be loaded/i.test(e.message || ''))) throw new Missing('This post is no longer on Instagram (deleted or archived). It stays on the website until you remove it.');
     if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) throw new Friendly('Instagram is limiting requests right now. Try again in an hour.');
     throw new Friendly('Instagram said: ' + (e.message || r.statusText || 'unknown error'));
   }
   return body;
+}
+
+// For a business (EAA...) token, find the Instagram account it was generated for: the id typed on the News page if
+// given, otherwise the Instagram account the token is scoped to (debug_token), otherwise any Page-linked account.
+async function businessAccountId(token: string, typed: string): Promise<string> {
+  const t = typed.replace(/\D/g, '');
+  if (t.length >= 5) return t;
+  try {
+    // deno-lint-ignore no-explicit-any
+    const dbg: any = await ig('/debug_token', token, { input_token: token });
+    const ids = new Set<string>();
+    for (const g of (dbg.data && dbg.data.granular_scopes) || []) {
+      if (/^instagram/.test(g.scope)) for (const id of g.target_ids || []) ids.add(String(id));
+    }
+    for (const id of ids) {
+      try { const a = await ig('/' + id, token, { fields: 'id,username' }); if (a.username) return String(a.id); } catch (e) { if (e instanceof BadToken) throw e; }
+    }
+  } catch (e) { if (e instanceof BadToken) throw e; }
+  try {
+    // deno-lint-ignore no-explicit-any
+    const pages: any = await ig('/me/accounts', token, { fields: 'instagram_business_account' });
+    for (const p of pages.data || []) if (p.instagram_business_account && p.instagram_business_account.id) return String(p.instagram_business_account.id);
+  } catch (e) { if (e instanceof BadToken) throw e; }
+  throw new Friendly('Couldn\'t tell which Instagram account this token is for. Type the account id too (the long number under lincolnacms in the Meta app, starting 1784).');
 }
 
 function shortcodeFrom(url: string): string | null {
@@ -83,7 +116,7 @@ async function findMedia(token: string, shortcode: string): Promise<string | nul
   let next: string | null = null;
   for (let page = 0; page < 40; page++) {
     // deno-lint-ignore no-explicit-any
-    const body: any = next ? await ig(next, token) : await ig('/me/media', token, { fields: 'id,shortcode,permalink', limit: '100' });
+    const body: any = next ? await ig(next, token) : await ig(ACCOUNT + '/media', token, { fields: 'id,shortcode,permalink', limit: '100' });
     for (const m of body.data || []) {
       if (m.shortcode === shortcode || (m.permalink && m.permalink.includes('/' + shortcode))) return m.id;
     }
@@ -300,6 +333,13 @@ async function syncPost(admin: SupabaseClient, token: string, postId: string, me
 async function freshToken(admin: SupabaseClient) {
   const { data: c } = await admin.from('instagram_connection').select('*').eq('id', 1).single();
   if (!c || !c.access_token) throw new Friendly('Instagram isn\'t connected yet. Open Import from Instagram on the News page to connect it.');
+  if (!isIgToken(c.access_token)) {
+    // Business tokens don't expire and are used with the account id rather than /me.
+    if (!c.ig_user_id) throw new Friendly('The Instagram connection is missing its account id. Disconnect and connect again.');
+    ACCOUNT = '/' + c.ig_user_id;
+    return c.access_token as string;
+  }
+  ACCOUNT = '/me';
   const age = c.token_refreshed_at ? Date.now() - new Date(c.token_refreshed_at).getTime() : Infinity;
   if (age > 7 * 864e5) {
     try {
@@ -352,11 +392,14 @@ Deno.serve(async (req) => {
   try {
     if (action === 'connect') {
       const token = String(body.token || '').trim();
-      if (!/^[A-Za-z0-9_\-|.]{40,}$/.test(token)) throw new Friendly('That doesn\'t look like an Instagram access token. Copy the whole token from the Meta developer dashboard.');
-      const me = await ig('/me', token, { fields: 'user_id,username,account_type' });
+      if (!/^[A-Za-z0-9_\-|.]{40,}$/.test(token)) throw new Friendly('That doesn\'t look like an access token. Use the Copy button in the Meta developer dashboard so you get all of it.');
+      let me: { id?: string; user_id?: string; username?: string; account_type?: string };
+      if (isIgToken(token)) me = await ig('/me', token, { fields: 'user_id,username,account_type' });
+      else me = await ig('/' + (await businessAccountId(token, String(body.account_id || ''))), token, { fields: 'id,username' });
+      if (!me.username) throw new Friendly('That token works, but it isn\'t linked to an Instagram account. Generate it from the Instagram account row in the Meta app.');
       await admin.from('instagram_connection').update({
         access_token: token, ig_user_id: me.user_id || me.id, ig_username: me.username, connected_by: userId,
-        token_refreshed_at: new Date().toISOString(), token_expires_at: new Date(Date.now() + 60 * 864e5).toISOString(),
+        token_refreshed_at: new Date().toISOString(), token_expires_at: isIgToken(token) ? new Date(Date.now() + 60 * 864e5).toISOString() : null,
         last_error: null, last_error_at: null, updated_at: new Date().toISOString()
       }).eq('id', 1);
       return json({ ok: true, username: me.username, account_type: me.account_type || null });
@@ -385,7 +428,7 @@ Deno.serve(async (req) => {
       const warnings: string[] = [];
       outer: for (let page = 0; page < 40; page++) {
         // deno-lint-ignore no-explicit-any
-        const pg: any = next ? await ig(next, token) : await ig('/me/media', token, { fields: 'id', limit: '100' });
+        const pg: any = next ? await ig(next, token) : await ig(ACCOUNT + '/media', token, { fields: 'id', limit: '100' });
         for (const m of pg.data || []) {
           scanned++;
           if (known.has(m.id)) continue;

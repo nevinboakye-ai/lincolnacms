@@ -1132,15 +1132,16 @@
         box.innerHTML =
           '<p>Connect the LACMS Instagram account once, then paste any of our post links here to bring the photos, caption, date, likes and comments over. Likes and comments then refresh every day.</p>' +
           '<ol class="nx-steps"><li>The <strong>@lincolnacms</strong> account must be a Professional account (Business or Creator).</li>' +
-          '<li>In the Meta developer app for LACMS, open <strong>Instagram → API setup with Instagram login</strong>, add the account and press <strong>Generate token</strong>.</li>' +
-          '<li>Paste the token below. It\'s kept privately in the database and renews itself.</li></ol>' +
+          '<li>In the Meta developer app for LACMS, open <strong>Use cases → Customise → API setup with Unified login</strong> (or Instagram login), add the account and press <strong>Generate token</strong>.</li>' +
+          '<li>Paste the token below. It\'s kept privately in the database; it either never expires or renews itself.</li></ol>' +
           '<p class="nx-hint">Step-by-step guide: README-members-setup.md, section 193.</p>' +
-          '<form data-connect><label class="nx-field"><span>Instagram access token</span><textarea data-token rows="3" spellcheck="false" autocomplete="off" required placeholder="IGAA…"></textarea></label>' +
+          '<form data-connect><label class="nx-field"><span>Instagram access token</span><textarea data-token rows="3" spellcheck="false" autocomplete="off" required placeholder="EAA… or IGAA…"></textarea></label>' +
+          '<label class="nx-field"><span>Instagram account id <small>(optional, only if asked)</small></span><input data-account inputmode="numeric" autocomplete="off" placeholder="1784…"></label>' +
           '<button type="submit" class="btn btn-primary">Connect Instagram</button></form>';
         $('[data-connect]', d).addEventListener('submit', function (e) {
           e.preventDefault();
           setBusy(d, true, 'Checking the token with Instagram…');
-          callIg({ action: 'connect', token: $('[data-token]', d).value.trim() }).then(function (r) {
+          callIg({ action: 'connect', token: $('[data-token]', d).value.trim(), account_id: $('[data-account]', d).value.trim() }).then(function (r) {
             setBusy(d, false);
             A.toast('Connected to @' + esc(r.username || 'instagram'));
             load();
@@ -1151,7 +1152,7 @@
       var res = st.last_sync_result || {};
       box.innerHTML =
         '<div class="nx-postref nx-ig-conn"><span class="nx-ig-dot" aria-hidden="true"></span><div><strong>Connected to @' + esc(st.username || 'instagram') + '</strong>' +
-          '<small>' + st.linked_posts + ' imported ' + (st.linked_posts === 1 ? 'post' : 'posts') + (st.missing_posts ? ' (' + st.missing_posts + ' since deleted or archived on Instagram, still kept here)' : '') + (st.token_expires_at ? ' · access renews itself (next due by ' + esc(A.longDate(st.token_expires_at)) + ')' : '') + '</small></div>' +
+          '<small>' + st.linked_posts + ' imported ' + (st.linked_posts === 1 ? 'post' : 'posts') + (st.missing_posts ? ' (' + st.missing_posts + ' since deleted or archived on Instagram, still kept here)' : '') + (st.token_expires_at ? ' · access renews itself (next due by ' + esc(A.longDate(st.token_expires_at)) + ')' : ' · access doesn\'t expire') + '</small></div>' +
           '<button type="button" class="ig-link-btn nx-danger" data-disconnect>Disconnect</button></div>' +
         '<form data-import class="nx-import">' +
           '<label class="nx-field"><span>Link to one of our Instagram posts or reels</span><input type="url" data-url required inputmode="url" placeholder="https://www.instagram.com/p/…" autocomplete="off"></label>' +
