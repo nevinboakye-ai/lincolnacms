@@ -12317,6 +12317,30 @@ html.fb-embed main { padding-top: var(--space-3); }
   .intro-card--unity, .intro-card-icon--ball, .ucp-ball, .ucp-glow, .intro-card-badge i, .ucp-badge i { animation: none; }
 }
 
+/* Events page: "Relive semester one", the Unity Cup and Winter Social portals after the events */
+.relive { padding-block: var(--space-6) 0; }
+.relive-head { max-width: 62ch; margin-bottom: var(--space-4); }
+.relive-head h2 { margin: 6px 0 0; font-family: var(--font-display); font-size: clamp(1.6rem, 3.6vw, 2.3rem); line-height: 1.1; }
+.relive-head h2 em { font-style: normal; color: var(--color-gold, #d4a62b); }
+.relive-head p { margin-top: 8px; color: var(--color-text-muted); }
+.relive-grid { display: grid; gap: var(--space-4); }
+.relive-grid .ucp { grid-template-columns: auto 1fr; align-content: start; }
+.relive-grid .ucp-go { grid-column: 1 / -1; justify-self: start; }
+.relive-grid .ucp-ball { width: clamp(60px, 7vw, 84px); align-self: start; }
+.ucp--winter { background: radial-gradient(90% 140% at 0% 0%, #6e1015, #1f0507 62%); border-color: rgba(232, 199, 103, 0.45); }
+.ucp--winter .ucp-badge { background: #1e7a46; }
+.ucp--winter .ucp-title em { background: linear-gradient(100deg, #f4d784, #ef5a5f, #f4d784); -webkit-background-clip: text; background-clip: text; }
+.ucp--winter .ucp-glow { background: conic-gradient(from 200deg at 50% 0%, transparent 40%, rgba(239, 90, 95, 0.22) 50%, transparent 60%); }
+.ucp--winter .ucp-ball { color: #f4d784; animation-name: ucp-gift; }
+@keyframes ucp-gift { 50% { transform: translateY(-5px) rotate(-6deg); } }
+.ucp-snow { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0.5;
+  background-image: radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 20%, #fff, transparent), radial-gradient(2px 2px at 85% 65%, #fff, transparent), radial-gradient(1.5px 1.5px at 40% 80%, #fff, transparent), radial-gradient(1px 1px at 55% 45%, #fff, transparent);
+  background-size: 220px 220px; animation: ucp-snowfall 14s linear infinite; }
+@keyframes ucp-snowfall { to { background-position: 0 220px; } }
+@media (min-width: 900px) { .relive-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 760px) { .relive-grid .ucp { grid-template-columns: 1fr; } .relive-grid .ucp-go { justify-self: stretch; } .relive-grid .ucp-ball { width: 56px; } }
+@media (prefers-reduced-motion: reduce) { .ucp-snow, .ucp--winter .ucp-ball { animation: none; } }
+
 /* Hub Access: people who have no login yet (added to the Network by the committee, not signed up) */
 .hub-row--noaccount .hub-matrix-name { font-style: italic; }
 .hub-row--noaccount .hub-matrix-name::after { content: 'no account yet'; margin-left: 8px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--color-border-strong); font: 600 0.62rem var(--font-body); font-style: normal; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-faint); vertical-align: middle; }

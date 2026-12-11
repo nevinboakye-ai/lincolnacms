@@ -39,6 +39,7 @@
   WS.phase = function () {
     var s = st();
     var pv = WS.preview && WS.preview(); if (pv) return pv;
+    if (WS.recap()) return 'after';
     if (s.phase) return s.phase;
     var n = FX.now();
     if (n < ms(s.hunt_opens_at)) return 'promo';
@@ -48,6 +49,14 @@
     return 'after';
   };
   WS.settings = st;
+  // After the social (and once js/winter-recap-data.js says so), the whole portal becomes a look-back (winter-recap.js).
+  // A committee test run can still preview the earlier days.
+  WS.recap = function () {
+    var R = window.WS_RECAP;
+    if (!R || !R.over || !window.WSRecap) return false;
+    if (WS.preview && WS.preview()) return false;
+    return FX.now() >= ms(st().event_ends_at) + 30 * 60000;
+  };
   // Wednesday's games and LACMS Wrapped stay "coming soon" until the day of the social.
   WS.wedSoon = function () {
     var ph = WS.phase();
@@ -62,7 +71,7 @@
   // Announcing the winner (HQ -> The hunt -> "Announce the winner"). Off by default.
   // While it's off, nothing on the portal says the treasure has been found or who found it.
   // The database already holds this back (migration 144); this is a second line, and covers the time before 144 is run.
-  WS.announced = function () { return !!st().announce_winner; };
+  WS.announced = function () { return !!st().announce_winner || WS.recap(); };
   WS.tidyMe = function (m) {
     if (m && m.finished_at && m.beaten == null && m.position) m.beaten = m.position > 1; // before migration 145
     if (m && !WS.announced() && m.position !== 1) m.position = null;
@@ -70,6 +79,7 @@
   };
   function tidy(d) {
     if (!d || (d.settings && d.settings.announce_winner)) return d;
+    if (WS.recap()) return d; // the winner has been announced on Instagram; the database still holds back the race board itself
     if (d.hunt) { d.hunt.claimed = null; d.hunt.finished = null; }
     if (d.race) d.race.forEach(function (r) {
       if (!r.me) { r.stage = Math.min(r.stage, 5); r.pos = null; } else if (r.pos !== 1) r.pos = null;
@@ -106,7 +116,7 @@
   function schedule() {
     window.clearTimeout(pollT);
     var fast = WS.tab === 'games' || WS.tab === 'hunt' || WS.phase() === 'live' || WS.phase() === 'hunt';
-    var wait = (fast ? 7000 : 20000) * Math.min(4, 1 + failCount);
+    var wait = WS.recap() ? 90000 : (fast ? 7000 : 20000) * Math.min(4, 1 + failCount);
     pollT = window.setTimeout(function () { if (document.visibilityState === 'visible') WS.load().then(schedule); else schedule(); }, wait);
   }
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') WS.load().then(schedule); });
@@ -124,6 +134,8 @@
     var host = document.getElementById('view-' + name);
     if (!host) return;
     var fn = { home: homeHtml, games: gamesHtml, give: giveHtml, say: sayHtml }[name];
+    if (WS.recap() && name === 'home') fn = window.WSRecap.home;
+    if (WS.recap() && name === 'games') fn = function () { return window.WSRecap.games(gameCard); };
     if (!fn) return;
     if (name === 'say' && sayState.step > 0 && !sayState.done) return; // never redraw a form someone is filling in
     var out = fn();
@@ -134,6 +146,7 @@
     if (WS.tab === name) window.scrollTo(0, y);
     FX.reveal(host);
     if (name === 'games') animateBars(host);
+    if (WS.recap()) window.WSRecap.after(host);
     ticker();
   }
   WS.renderView = renderView;
@@ -571,10 +584,12 @@
   // ---------------------------------------------------------------------
   // GIVE
   function giveHtml() {
+    var recap = WS.recap();
     var hearts = '';
     for (var i = 0; i < 7; i++) hearts += '<span class="ws-heart" aria-hidden="true" style="left:' + (8 + i * 13) + '%;bottom:-10px;animation-delay:' + (i * 0.55) + 's">' + (i % 2 ? '❤️' : '💛') + '</span>';
-    return '<div class="ws-donate ws-rv">' + hearts + '<span class="ws-kicker" style="color:#ffe3a6">All proceeds go to charity</span><h3>Give a little warmth</h3>' +
-      '<p>Every ticket from the Winter Social goes to The Sickle Cell Society. Can&rsquo;t make it, or want to give a bit more? Our JustGiving page takes a minute.</p>' +
+    return '<div class="ws-donate ws-rv">' + hearts + '<span class="ws-kicker" style="color:#ffe3a6">' + (recap ? 'Thank you for giving' : 'All proceeds go to charity') + '</span><h3>' + (recap ? 'You kept someone warm' : 'Give a little warmth') + '</h3>' +
+      (recap ? '<p>Every entry donation from the Winter Social went to The Sickle Cell Society, and every tin to Lincoln Foodbank. Our JustGiving page is still open if you&rsquo;d like to give a little more.</p>'
+        : '<p>Every ticket from the Winter Social goes to The Sickle Cell Society. Can&rsquo;t make it, or want to give a bit more? Our JustGiving page takes a minute.</p>') +
       '<a class="ws-btn ws-btn--light ws-btn--block ws-shine" href="' + JUSTGIVING + '" target="_blank" rel="noopener">' + ICON.heart + 'Donate on JustGiving</a></div>' +
 
       '<section class="ws-sec"><div class="ws-sec-head ws-rv"><div><span class="ws-kicker">Our charity partners</span><h2 class="ws-h2">Who you&rsquo;re <span class="ws-script">helping</span></h2></div></div>' +
@@ -592,9 +607,9 @@
         '<div class="ws-why"><b>Why we&rsquo;re backing them:</b> this is our city. Winter is the hardest time of year for many households in Lincoln, students included. A tin from your cupboard is a free ticket in for members, and a warm meal for someone nearby.</div>' +
       '</div></article></section>' +
 
-      '<section class="ws-sec ws-rv"><div class="ws-sec-head"><div><span class="ws-kicker">Bring along</span><h2 class="ws-h2">Food that helps most</h2><p class="ws-p">Packaged or tinned, in date and unopened.</p></div></div>' +
+      '<section class="ws-sec ws-rv"><div class="ws-sec-head"><div><span class="ws-kicker">' + (recap ? 'Still want to help?' : 'Bring along') + '</span><h2 class="ws-h2">Food that helps most</h2><p class="ws-p">' + (recap ? 'Lincoln Foodbank takes donations all year, at its drop-off points and in supermarket collection baskets around the city.' : 'Packaged or tinned, in date and unopened.') + '</p></div></div>' +
       '<div class="ws-bring">' + ['🥫 Tinned meat or fish', '🍅 Tinned tomatoes', '🍝 Pasta & pasta sauce', '🍚 Rice', '🥣 Cereal', '🫘 Tinned beans & veg', '☕ Tea & coffee', '🧃 Long-life juice & milk'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
-      '<p class="ws-small" style="margin-top:10px">Bringing food? Members get in free, and non-members pay &pound;3.50 instead of &pound;5.</p></section>';
+      (recap ? '' : '<p class="ws-small" style="margin-top:10px">Bringing food? Members get in free, and non-members pay &pound;3.50 instead of &pound;5.</p>') + '</section>';
   }
 
   // ---------------------------------------------------------------------
@@ -698,15 +713,16 @@
     var seen = FX.ss.get('ws-welcomed');
     if (seen && from !== 'door') return Promise.resolve();
     FX.ss.set('ws-welcomed', '1');
-    var short = from !== 'door' && WS.phase() !== 'live';
-    var sub = from === 'door' ? 'Grab a drink, find a brush, and make yourself at home.' : from === 'poster' ? 'The Winter Treasure Hunt starts here.' : 'The final event of semester one.';
+    var recap = WS.recap();
+    var short = recap || (from !== 'door' && WS.phase() !== 'live');
+    var sub = recap ? 'Thank you for a wonderful week. Here&rsquo;s how it all went.' : from === 'door' ? 'Grab a drink, find a brush, and make yourself at home.' : from === 'poster' ? 'The Winter Treasure Hunt starts here.' : 'The final event of semester one.';
     var el = document.createElement('div');
     el.className = 'ws-welcome' + (short ? ' is-short' : '');
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Welcome to the LACMS Winter Social');
     var bulbs = ''; for (var i = 0; i < 9; i++) bulbs += '<i style="--i:' + i + '"></i>';
     el.innerHTML = '<div class="ws-bulbs" aria-hidden="true">' + bulbs + '</div><div class="ws-wl-inner"><img class="ws-wl-crest" src="Media/ACMS%20Branding/logo.png" alt="" width="92" height="92">' +
-      '<div class="ws-wl-small">Welcome to</div><h1 class="ws-wl-title"><span>The LACMS</span><span>Winter</span><span>Social</span></h1>' +
-      '<div class="ws-wl-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="ws-wl-sub">' + esc(sub) + '</p></div><div class="ws-wl-tap">Tap to come in</div>';
+      '<div class="ws-wl-small">' + (recap ? 'Relive' : 'Welcome to') + '</div><h1 class="ws-wl-title"><span>The LACMS</span><span>Winter</span><span>Social</span></h1>' +
+      '<div class="ws-wl-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div><p class="ws-wl-sub">' + (recap ? sub : esc(sub)) + '</p></div><div class="ws-wl-tap">Tap to come in</div>';
     document.body.appendChild(el);
     FX.lock();
     return new Promise(function (resolve) {
