@@ -79,7 +79,8 @@
   background: var(--color-bg-alt);
   box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px rgba(var(--gold-rgb), 0.7);
 }
-.ff-who-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.ff-who-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; white-space: nowrap; }
+.ff-who-text > * { overflow: hidden; text-overflow: ellipsis; }
 .ff-handle { font-weight: 600; color: var(--color-text); text-decoration: none; }
 .ff-handle:hover { text-decoration: underline; }
 .ff-date { font-size: 0.8rem; color: var(--color-text-faint); }
@@ -116,7 +117,6 @@
 }
 .ff-chev { transition: transform 0.3s var(--ease-standard); }
 .ff-toggle[aria-expanded="true"] .ff-chev { transform: rotate(180deg); }
-.ff-show-sm { display: none; }
 
 .ff-caption {
   margin: var(--space-2) var(--space-4) 0;
@@ -206,6 +206,17 @@ a.ff-name:hover { text-decoration: underline; }
 .ff-cmt-skel span:nth-child(2) { width: 82%; }
 .ff-cmt-skel span:nth-child(3) { width: 64%; }
 
+/* Link to the post on Instagram, at the foot of the panel */
+.ff-panel-ig {
+  display: flex; align-items: center; justify-content: center; gap: 0.45rem;
+  padding: 0.8rem var(--space-3);
+  border-top: 1px solid var(--color-border);
+  font-size: 0.85rem; font-weight: 600;
+  color: var(--color-text-muted); text-decoration: none;
+}
+.ff-panel-ig .icon { width: 16px; height: 16px; }
+.ff-panel-ig:hover { color: var(--color-gold-light); }
+
 /* Composer */
 .ff-compose { padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--color-border); }
 .ff-form-row { display: flex; align-items: flex-end; gap: var(--space-2); }
@@ -244,9 +255,10 @@ a.ff-name:hover { text-decoration: underline; }
   .ff-play svg { width: 28px; height: 28px; }
   .ff-bar { padding: var(--space-2) var(--space-3) 0; }
   .ff-caption { margin-inline: var(--space-3); }
-  .ff-ghost { padding: 0; width: 42px; justify-content: center; }
-  .ff-hide-sm { display: none; }
-  .ff-show-sm { display: inline; }
+  .ff-crest { width: 32px; height: 32px; }
+  .ff-ghost { display: none; }
+  .ff-toggle { padding: 0 0.85rem; }
+  .ff-chev { display: none; }
   .ff-comments { padding: var(--space-3); max-height: 55vh; }
   .ff-compose { padding: var(--space-2) var(--space-3) var(--space-3); }
   .ff-replies-toggle, .ff-replies { margin-left: 2.4rem; }

@@ -54,7 +54,7 @@
   }
   function longDate(iso) {
     var d = new Date(iso);
-    return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+    return isNaN(d) ? '' : d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear();
   }
   // Links, #tags (to the News page) and @handles (to Instagram), everything else escaped.
   function richText(text) {
@@ -161,7 +161,7 @@
           '</div>' +
         '</div>' +
         '<div class="ff-actions">' +
-          (igUrl ? '<a class="ff-ghost" href="' + esc(igUrl) + '" target="_blank" rel="noopener">' + ICON.ig + '<span class="ff-hide-sm">View on Instagram</span><span class="visually-hidden ff-show-sm">View on Instagram</span></a>' : '') +
+          (igUrl ? '<a class="ff-ghost" href="' + esc(igUrl) + '" target="_blank" rel="noopener">' + ICON.ig + '<span>View on Instagram</span></a>' : '') +
           '<button type="button" class="ff-toggle" data-ff-toggle aria-expanded="false" aria-controls="ff-comments">' +
             ICON.comment + '<span>Comments</span>' + (count ? '<span class="ff-count" data-ff-count>' + nf(count) + '</span>' : '<span class="ff-count" data-ff-count hidden></span>') + ICON.chevron +
           '</button>' +
@@ -173,6 +173,7 @@
           '<div class="ff-panel-body">' +
             '<div class="ff-comments" data-ff-list aria-live="polite"></div>' +
             '<div class="ff-compose" data-ff-compose></div>' +
+            (igUrl ? '<a class="ff-panel-ig" href="' + esc(igUrl) + '" target="_blank" rel="noopener">' + ICON.ig + '<span>See this post on Instagram</span></a>' : '') +
           '</div>' +
         '</div>' +
       '</div>';
