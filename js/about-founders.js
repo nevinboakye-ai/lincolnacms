@@ -167,7 +167,10 @@
           '</button>' +
         '</div>' +
       '</div>' +
-      (caption ? '<p class="ff-caption"><span class="visually-hidden">Caption: </span>' + richText(caption) + '</p>' : '') +
+      (caption ? '<div class="ff-caption">' +
+        '<p class="ff-caption-short" data-ff-cap-short>' + richText(title) + (caption.length > title.length ? ' <button type="button" class="ff-link ff-more" data-ff-more aria-expanded="false">more</button>' : '') + '</p>' +
+        '<p class="ff-caption-full" data-ff-cap-full hidden>' + richText(caption) + '</p>' +
+      '</div>' : '') +
       '<div class="ff-panel" id="ff-comments" data-ff-panel role="region" aria-label="Comments on The Founders" inert>' +
         '<div class="ff-panel-inner">' +
           '<div class="ff-panel-body">' +
@@ -369,6 +372,11 @@
   root.addEventListener('click', function (e) {
     var t = e.target.closest('button');
     if (!t || !root.contains(t)) return;
+    if (t.hasAttribute('data-ff-more')) {
+      $('[data-ff-cap-short]').hidden = true;
+      $('[data-ff-cap-full]').hidden = false;
+      return;
+    }
     if (t.hasAttribute('data-ff-toggle')) { setOpen(t.getAttribute('aria-expanded') !== 'true'); return; }
     if (t.hasAttribute('data-ff-replies')) {
       var id = t.getAttribute('data-ff-replies');

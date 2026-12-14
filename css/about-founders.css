@@ -124,8 +124,11 @@
   color: var(--color-text-muted);
   font-size: 0.93rem;
   line-height: 1.55;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.ff-caption p { margin: 0; overflow-wrap: anywhere; }
+.ff-caption-full { animation: ff-fade 0.3s var(--ease-standard); }
+@keyframes ff-fade { from { opacity: 0; } to { opacity: 1; } }
+.ff-more { font-weight: 500; }
 .ff-caption a { color: var(--color-gold-light); text-decoration: none; }
 .ff-caption a:hover { text-decoration: underline; }
 
