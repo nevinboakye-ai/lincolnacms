@@ -4,6 +4,10 @@
 // a full-screen viewer with swipe / arrow keys / slideshow / download / share, links
 // straight to a photo (#photo-<id>), and "More event albums" underneath.
 //
+// Likes and comments (js/photo-social.js, migration 152): everyone sees the counts on each
+// tile and in the viewer; LACMS members can like (button, L key, or double-tap the photo)
+// and open the comments (button or C key) in a side panel, or a sheet on phones.
+//
 // Committee (Events or Gallery section in Hub Access):
 //   * Add photos: drop or pick many at once. Each photo is resized in the browser
 //     (full size up to 2560px plus an 800px thumbnail), stripped of location data and
@@ -20,6 +24,8 @@
   var A = window.LACMSAlbums;
   if (!A) return;
   var esc = A.esc;
+  var PS = window.LACMSPhotoSocial || null;
+  function evPhoto(p) { return { kind: 'event', id: p.id }; }
 
   var hero = document.querySelector('[data-ea-hero]');
   var titleEl = document.querySelector('[data-ea-title]');
@@ -139,6 +145,7 @@
           if (manager) toast(friendlyError(pr.error), true);
           photos = [];
         } else photos = pr.data || [];
+        if (PS) PS.loadCounts(photos.map(evPhoto));
         renderHero();
         renderGrid();
         if (manager) renderManage();
@@ -207,7 +214,7 @@
     if (manager && editing && !p.in_main_gallery) flags += '<span class="ea-chip">' + I.gallery + 'Not in Gallery</span>';
     return '<figure class="ea-tile' + (p.is_active ? '' : ' is-hidden') + (sel ? ' is-selected' : '') + '" style="--r:' + ratio(p).toFixed(4) + '" data-id="' + esc(p.id) + '"' + (editing ? ' draggable="true"' : '') + '>' +
       '<i aria-hidden="true"></i>' +
-      '<button type="button" class="ea-tile-btn" data-ea-open="' + i + '" aria-label="' + esc(editing ? (sel ? 'Deselect' : 'Select') + ' photo ' + (i + 1) : 'Open photo ' + (i + 1) + ' of ' + total) + '"' + (editing ? ' aria-pressed="' + sel + '"' : '') + '>' +
+      '<button type="button" class="ea-tile-btn" data-ea-open="' + i + '" aria-label="' + esc(editing ? (sel ? 'Deselect' : 'Select') + ' photo ' + (i + 1) : 'Open photo ' + (i + 1) + ' of ' + total + socialLabel(p)) + '"' + (editing ? ' aria-pressed="' + sel + '"' : '') + '>' +
         '<img src="' + esc(A.publicUrl(p.thumb_path)) + '" alt="' + esc(altText(p, i)) + '" loading="' + (i < 8 ? 'eager' : 'lazy') + '" decoding="async" width="' + p.width + '" height="' + p.height + '">' +
       '</button>' +
       (flags ? '<span class="ea-tile-flags">' + flags + '</span>' : '') +
@@ -218,8 +225,28 @@
           '<button type="button" class="ea-tool" data-ea-move="1" aria-label="Move later"' + (i === total - 1 ? ' disabled' : '') + '>' + I.right + '</button>' +
         '</span>' : '') +
       (p.caption && !editing ? '<figcaption class="ea-tile-cap">' + esc(p.caption) + '</figcaption>' : '') +
+      (PS && !editing ? '<span class="ps-chips" data-ps-chips aria-hidden="true">' + PS.chipsHtml(evPhoto(p)) + '</span>' : '') +
     '</figure>';
   }
+  function socialLabel(p) {
+    var t = PS ? PS.chipsLabel(evPhoto(p)) : '';
+    return t ? ' (' + t + ')' : '';
+  }
+  // Keep the like / comment chips on the tiles in step with the counts (loaded, liked, commented...).
+  if (PS) PS.onChange(function (key) {
+    if (editing || key.indexOf('event:') !== 0) return;
+    var id = key.slice(6);
+    var tile = grid.querySelector('.ea-tile[data-id="' + id + '"]');
+    if (!tile) return;
+    var chips = tile.querySelector('[data-ps-chips]');
+    if (chips) chips.innerHTML = PS.chipsHtml({ kind: 'event', id: id });
+    var btn = tile.querySelector('[data-ea-open]');
+    var p = photos.filter(function (x) { return x.id === id; })[0];
+    if (btn && p) {
+      var list = visiblePhotos(), i = list.indexOf(p);
+      if (i !== -1) btn.setAttribute('aria-label', 'Open photo ' + (i + 1) + ' of ' + list.length + socialLabel(p));
+    }
+  });
 
   function renderGrid() {
     var list = visiblePhotos();
@@ -609,6 +636,7 @@
   // ---- Viewer (lightbox) ---------------------------------------------------------------------
   var swiped = false; // a swipe ends with a click on the stage, which shouldn't close the viewer
   var vb = null, vIndex = 0, vList = [], playing = false, playTimer = null, lastFocus = null, loadToken = 0;
+  var social = null; // likes and comments for the photo on screen (js/photo-social.js)
 
   function buildViewer() {
     vb = document.createElement('div');
@@ -634,15 +662,34 @@
       '<button type="button" class="ea-v-nav ea-v-prev" data-v-prev aria-label="Previous photo">' + I.prev + '</button>' +
       '<button type="button" class="ea-v-nav ea-v-next" data-v-next aria-label="Next photo">' + I.next + '</button>' +
       '<div class="ea-v-bottom">' +
+        '<div class="ea-v-social" data-v-social></div>' +
         '<p class="ea-v-cap" data-v-cap></p>' +
         '<form class="ea-v-capedit" data-v-capform hidden><label class="visually-hidden" for="ea-v-capinput">Caption</label>' +
           '<input id="ea-v-capinput" type="text" maxlength="300" placeholder="Add a caption (optional)" data-v-capinput>' +
           '<button type="submit" class="btn btn-primary ea-small">Save</button></form>' +
         '<div class="ea-v-bar" aria-hidden="true"><span data-v-bar></span></div>' +
-      '</div>';
+      '</div>' +
+      '<aside class="ea-v-panel" data-v-panel></aside>';
     document.body.appendChild(vb);
 
+    if (PS) {
+      social = PS.createPanel({
+        bar: vb.querySelector('[data-v-social]'),
+        thread: vb.querySelector('[data-v-panel]'),
+        variant: 'dark',
+        onToggle: function (on) {
+          vb.classList.toggle('has-panel', on);
+          if (on) stopPlay();
+        }
+      });
+    }
+
     vb.addEventListener('click', function (e) {
+      if (e.target.closest('[data-v-panel]') || e.target.closest('[data-v-social]')) return; // the likes / comments panel handles its own clicks
+      // With comments open, a tap on the photo's background closes the comments, not the viewer.
+      // On phones the comments are a sheet over the photo, so a tap on the photo itself closes them too.
+      if (social && social.isOpen() && !swiped && (e.target === vb || e.target.hasAttribute('data-v-stage') ||
+          (e.target.hasAttribute('data-v-img') && window.matchMedia('(max-width: 900px)').matches))) { social.close(); swiped = false; return; }
       if (e.target.closest('[data-v-close]')) closeViewer();
       else if (e.target.closest('[data-v-prev]')) { go(-1); stopPlay(); }
       else if (e.target.closest('[data-v-next]')) { go(1); stopPlay(); }
@@ -668,14 +715,24 @@
     document.addEventListener('keydown', function (e) {
       if (!vb || vb.hidden) return;
       var typing = e.target && /INPUT|TEXTAREA/.test(e.target.tagName);
-      if (e.key === 'Escape') { e.preventDefault(); closeViewer(); return; }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (social && social.handleEscape()) return; // closes the comments first
+        closeViewer();
+        return;
+      }
+      if (e.key === 'Tab') { trap(e); return; }
       if (typing) return;
+      if (e.target && e.target.closest && e.target.closest('[data-v-panel]') && e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (social && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (e.key === 'l' || e.key === 'L') { e.preventDefault(); social.toggleLike(); return; }
+        if (e.key === 'c' || e.key === 'C') { e.preventDefault(); social.toggle(); return; }
+      }
       if (e.key === 'ArrowLeft') { go(-1); stopPlay(); }
       else if (e.key === 'ArrowRight') { go(1); stopPlay(); }
       else if (e.key === ' ' || e.key === 'k') { e.preventDefault(); if (playing) stopPlay(); else startPlay(); }
       else if (e.key === 'Home') show(0);
       else if (e.key === 'End') show(vList.length - 1);
-      else if (e.key === 'Tab') trap(e);
     });
 
     // Swipe left / right on phones (vertical scrolling and pinch zoom still work).
@@ -691,10 +748,27 @@
       else if (dy > 110 && Math.abs(dy) > Math.abs(dx) * 1.5) closeViewer(); // swipe down to close
     });
     stage.addEventListener('pointercancel', function () { sx = null; });
+
+    // Double-click (mouse) or double-tap (touch) on the photo likes it, with a heart burst.
+    var lastTap = 0, lastTapX = 0, lastTapY = 0, lastTouchLike = 0;
+    var imgEl = vb.querySelector('[data-v-img]');
+    imgEl.addEventListener('dblclick', function (e) {
+      if (!social || Date.now() - lastTouchLike < 600) return;
+      e.preventDefault();
+      social.likeFromGesture(stage, e.clientX, e.clientY);
+    });
+    imgEl.addEventListener('pointerup', function (e) {
+      if (!social || e.pointerType === 'mouse' || swiped) return;
+      var now = Date.now();
+      if (now - lastTap < 320 && Math.abs(e.clientX - lastTapX) < 40 && Math.abs(e.clientY - lastTapY) < 40) {
+        lastTap = 0; lastTouchLike = now;
+        social.likeFromGesture(stage, e.clientX, e.clientY);
+      } else { lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY; }
+    });
   }
 
   function trap(e) {
-    var f = Array.prototype.filter.call(vb.querySelectorAll('button, a[href], input'), function (el) { return !el.disabled && el.offsetParent !== null; });
+    var f = Array.prototype.filter.call(vb.querySelectorAll('button, a[href], input, textarea, [tabindex]:not([tabindex="-1"])'), function (el) { return !el.disabled && el.offsetParent !== null; });
     if (!f.length) return;
     var first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -717,6 +791,7 @@
   function closeViewer() {
     if (!vb || vb.hidden) return;
     stopPlay();
+    if (social) social.close();
     vb.classList.remove('is-open');
     document.documentElement.classList.remove('ea-lock');
     setTimeout(function () { vb.hidden = true; }, 200);
@@ -757,6 +832,7 @@
     [1, -1, 2].forEach(function (d) { var q = vList[(vIndex + d + n) % n]; if (q) { var x = new Image(); x.src = A.publicUrl(q.storage_path); } });
 
     vb.querySelector('[data-v-count]').textContent = (vIndex + 1) + ' / ' + n + (p.is_active ? '' : ' · hidden');
+    if (social) social.setPhoto(evPhoto(p));
     var cap = vb.querySelector('[data-v-cap]');
     cap.textContent = p.caption || '';
     cap.hidden = !p.caption || manager;
@@ -782,13 +858,14 @@
   }
   function startPlay() {
     if (vList.length < 2) return;
+    if (social && social.isOpen()) social.close(); // the slideshow gets the whole screen
     playing = true;
     var btn = vb.querySelector('[data-v-play]');
     btn.innerHTML = I.pause; btn.setAttribute('aria-label', 'Pause slideshow');
     vb.classList.add('is-playing');
     restartBar();
     clearInterval(playTimer);
-    playTimer = setInterval(function () { if (!document.hidden) go(1); }, 3000);
+    playTimer = setInterval(function () { if (!document.hidden && !(social && social.isBusy())) go(1); }, 3000);
   }
   function stopPlay() {
     if (!playing) return;
