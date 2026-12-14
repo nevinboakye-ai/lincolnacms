@@ -1,0 +1,223 @@
+/* The banner across the top of an event page for an event that had its own event-day portal (js/event-portal-banner.js):
+   the main numbers and highlights from the day, and a big button into the full portal.
+
+   One layout, a colour theme per event (.evb--unity, .evb--winter). The banner is always dark, in both site themes,
+   because it sits on the event's own photos.
+     wide screens   [mark + title + lede]                     (full width)
+                    [stat] [stat] [stat] [stat]               (one row)
+                    [highlights.................] [portal button]
+     phones         everything stacks: stats in a 2 x 2 grid, highlights as a list, the button full width. */
+
+.evb-wrap { margin-top: var(--space-4); }
+.evb-wrap[hidden] { display: none; }
+
+.evb {
+  --evb-bg: #0b0e10;
+  --evb-tint: rgba(11, 14, 16, 0.9);
+  --evb-accent: #e8c767;
+  --evb-accent-2: #d4a62b;
+  --evb-accent-rgb: 232, 199, 103;
+  --evb-text: #f5f1e6;
+  --evb-muted: rgba(245, 241, 230, 0.78);
+  --evb-line: rgba(245, 241, 230, 0.16);
+  --evb-glass: rgba(255, 255, 255, 0.06);
+  position: relative; isolation: isolate; overflow: hidden;
+  border-radius: var(--radius-lg, 18px);
+  color: var(--evb-text);
+  background: var(--evb-bg);
+  border: 1px solid rgba(var(--evb-accent-rgb), 0.4);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Unity Cup: floodlit pitch green, gold and the society red */
+.evb--unity {
+  --evb-bg: #08110c;
+  --evb-tint: rgba(6, 16, 10, 0.86);
+  --evb-accent: #f1d77f;
+  --evb-accent-2: #d4a62b;
+  --evb-accent-rgb: 241, 215, 127;
+  --evb-pop: #6ee09b;
+  --evb-kicker-bg: #c1272d;
+}
+/* Winter Social: oxblood night, warm cream and gold, as on the portal (css/winter-social.css) */
+.evb--winter {
+  --evb-bg: #1f0507;
+  --evb-tint: rgba(36, 6, 9, 0.86);
+  --evb-accent: #e8c767;
+  --evb-accent-2: #d4a62b;
+  --evb-accent-rgb: 232, 199, 103;
+  --evb-pop: #ef5a5f;
+  --evb-kicker-bg: #1e7a46;
+  --evb-text: #fbf3e6;
+  --evb-muted: rgba(251, 243, 230, 0.8);
+}
+
+/* ---- Background: the event's photos, slowly crossfading, under a tinted shade ---- */
+.evb-bg { position: absolute; inset: 0; z-index: -1; }
+.evb-bg-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%;
+  opacity: 0; transform: scale(1.06); filter: saturate(1.05);
+  transition: opacity 1.6s ease, transform 9s linear;
+}
+.evb-bg-img.is-on { opacity: 1; transform: scale(1); }
+.evb-bg-shade {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(var(--evb-accent-rgb), 0.16), transparent 55%),
+    linear-gradient(90deg, var(--evb-bg) 0%, var(--evb-tint) 42%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(0deg, var(--evb-bg) 0%, transparent 70%);
+}
+/* Unity: faint pitch markings. Winter: a light fall of snow. Both static, so they cost nothing. */
+.evb-bg-fx { position: absolute; inset: 0; pointer-events: none; opacity: 0.5; }
+.evb--unity .evb-bg-fx {
+  background:
+    radial-gradient(circle at 78% 50%, transparent 0 74px, rgba(255, 255, 255, 0.09) 75px 76px, transparent 77px),
+    linear-gradient(90deg, transparent calc(78% - 1px), rgba(255, 255, 255, 0.08) calc(78% - 1px) calc(78% + 1px), transparent calc(78% + 1px)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 60px, transparent 60px 120px);
+}
+.evb--winter .evb-bg-fx {
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 18%, #fff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 32% 72%, #fff 50%, transparent 52%),
+    radial-gradient(2px 2px at 58% 28%, #fff 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 74% 62%, #fff 50%, transparent 52%),
+    radial-gradient(1.8px 1.8px at 88% 14%, #fff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 46% 90%, #fff 50%, transparent 52%),
+    radial-gradient(1.6px 1.6px at 94% 84%, #fff 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 6% 60%, #fff 50%, transparent 52%);
+  opacity: 0.55;
+}
+
+/* ---- Content ---- */
+.evb-inner { position: relative; display: grid; gap: clamp(1rem, 2.4vw, 1.6rem); padding: clamp(1.25rem, 3.4vw, 2.4rem); }
+
+.evb-head { display: flex; align-items: flex-start; gap: clamp(0.85rem, 2vw, 1.25rem); }
+.evb-mark {
+  flex: none; display: grid; place-items: center; width: clamp(48px, 7vw, 64px); aspect-ratio: 1; border-radius: 16px;
+  font-size: clamp(1.6rem, 3.6vw, 2.1rem); line-height: 1;
+  background: var(--evb-glass); border: 1px solid var(--evb-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.evb-head-text { display: grid; gap: 8px; min-width: 0; }
+.evb-kicker {
+  justify-self: start; display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 4px 12px; border-radius: 999px; background: var(--evb-kicker-bg, #c1272d); color: #fff;
+  font: 700 0.72rem/1.4 var(--font-body); letter-spacing: 0.09em; text-transform: uppercase;
+}
+.evb-kicker i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+.evb-kicker-date { font-weight: 600; opacity: 0.9; }
+.evb-title {
+  margin: 0; font-family: var(--font-display); font-weight: 700; color: var(--evb-text);
+  font-size: clamp(1.55rem, 4.2vw, 2.55rem); line-height: 1.06; letter-spacing: -0.01em; text-wrap: balance;
+}
+.evb-title em {
+  font-style: normal;
+  background: linear-gradient(100deg, var(--evb-accent), var(--evb-accent-2) 55%, var(--evb-pop, var(--evb-accent)));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.evb-lede { margin: 0; max-width: 64ch; color: var(--evb-muted); font-size: clamp(0.95rem, 1.6vw, 1.04rem); line-height: 1.55; }
+
+/* The numbers */
+.evb-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.evb-stat {
+  display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.035));
+  border: 1px solid var(--evb-line);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.evb-stat-n {
+  display: flex; align-items: baseline; font-family: var(--font-display); font-weight: 700; color: var(--evb-accent);
+  font-size: clamp(1.7rem, 4vw, 2.35rem); line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+}
+.evb-stat-l { color: var(--evb-muted); font-size: 0.84rem; font-weight: 600; line-height: 1.3; }
+
+/* Highlights and the portal button */
+.evb-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: clamp(0.85rem, 2vw, 1.4rem); }
+.evb-hls { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.evb-hl {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 14px 8px 8px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28); border: 1px solid var(--evb-line);
+}
+.evb-hl-ico { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(var(--evb-accent-rgb), 0.16); font-size: 1.05rem; }
+.evb-hl-body { display: grid; min-width: 0; line-height: 1.25; }
+.evb-hl-body small { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--evb-muted); }
+.evb-hl-body b { font-size: 0.93rem; font-weight: 700; color: var(--evb-text); overflow-wrap: anywhere; }
+.evb-hl-body em { font-style: normal; font-size: 0.8rem; color: var(--evb-accent); }
+
+.evb-cta {
+  display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px 10px 14px; border-radius: 16px;
+  text-decoration: none; color: #17130a;
+  background: linear-gradient(180deg, var(--evb-accent), var(--evb-accent-2));
+  box-shadow: 0 10px 28px rgba(var(--evb-accent-rgb), 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.2s var(--ease-standard, ease), box-shadow 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.evb-cta:hover { transform: translateY(-2px); box-shadow: 0 16px 36px rgba(var(--evb-accent-rgb), 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.evb-cta:active { transform: translateY(0) scale(0.99); }
+.evb-cta:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.evb-cta-ico { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: rgba(23, 19, 10, 0.12); }
+.evb-cta-ico .icon { width: 22px; height: 22px; }
+.evb-cta-text { display: grid; line-height: 1.25; }
+.evb-cta-text b { font-size: 1rem; font-weight: 800; }
+.evb-cta-text small { font-size: 0.78rem; font-weight: 600; opacity: 0.78; }
+.evb-cta-go { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #17130a; color: var(--evb-accent); transition: transform 0.2s; }
+.evb-cta-go .icon { width: 18px; height: 18px; }
+.evb-cta:hover .evb-cta-go { transform: translateX(3px); }
+
+/* The "Event-day portal" link among the page's "On this page" links */
+.ev-subnav-link--portal { border-color: rgba(var(--gold-rgb), 0.6); background: rgba(var(--gold-rgb), 0.1); }
+
+/* ---- Entrance: content rises in once the banner is on screen ---- */
+.evb .evb-head, .evb .evb-stat, .evb .evb-foot { opacity: 0; transform: translateY(10px); transition: opacity 0.55s ease, transform 0.55s var(--ease-standard, ease); }
+.evb.is-in .evb-head, .evb.is-in .evb-stat, .evb.is-in .evb-foot { opacity: 1; transform: none; }
+.evb.is-in .evb-stat { transition-delay: calc(0.08s + var(--i, 0) * 0.07s); }
+.evb.is-in .evb-foot { transition-delay: 0.36s; }
+
+/* ---- Tablets ---- */
+@media (max-width: 900px) {
+  .evb-foot { grid-template-columns: 1fr; align-items: stretch; }
+  .evb-cta { width: 100%; }
+  .evb-cta-text { flex: 1; }
+}
+
+/* ---- Phones ---- */
+@media (max-width: 600px) {
+  /* Keep the banner near the top of the screen: a shorter page header above it */
+  .has-evb .ea-hero { padding-block: var(--space-4) var(--space-3); }
+  .has-evb .ea-hero .page-hero-title { font-size: clamp(1.7rem, 8vw, 2.1rem); }
+  .evb-wrap { margin-top: var(--space-3); padding-inline: 12px; }
+  .evb { border-radius: 18px; }
+  .evb-bg-img { object-position: center 30%; }
+  .evb-bg-shade {
+    background:
+      radial-gradient(120% 70% at 0% 0%, rgba(var(--evb-accent-rgb), 0.16), transparent 60%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.35) 0%, var(--evb-tint) 38%, var(--evb-bg) 100%);
+  }
+  .evb-inner { gap: 1rem; padding: 1.1rem 1rem 1rem; }
+  .evb-head { gap: 0.8rem; }
+  .evb-mark { display: none; }
+  .evb-kicker { font-size: 0.66rem; padding: 3px 10px; }
+  .evb-kicker-date { display: none; }
+  .evb-title { font-size: clamp(1.45rem, 7vw, 1.8rem); }
+  .evb-lede { font-size: 0.93rem; }
+  .evb-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .evb-stat { padding: 12px 13px; border-radius: 12px; }
+  .evb-stat-n { font-size: 1.75rem; }
+  .evb-stat-l { font-size: 0.8rem; }
+  /* Highlights become a tidy list rather than wrapping pills */
+  .evb-hls { display: grid; gap: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--evb-line); background: rgba(0, 0, 0, 0.28); }
+  .evb-hl { border: 0; border-radius: 0; background: none; padding: 10px 12px; }
+  .evb-hl + .evb-hl { border-top: 1px solid var(--evb-line); }
+  .evb-cta { min-height: 60px; padding: 10px 10px 10px 12px; }
+  .evb-cta-text b { font-size: 0.98rem; }
+}
+@media (max-width: 360px) {
+  .evb-stat-n { font-size: 1.5rem; }
+  .evb-cta-ico { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evb-bg-img { transition: none; transform: none; }
+  .evb .evb-head, .evb .evb-stat, .evb .evb-foot { opacity: 1; transform: none; transition: none; }
+  .evb-cta, .evb-cta-go { transition: none; }
+}

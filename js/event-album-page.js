@@ -99,6 +99,20 @@
   // ---- Loading -------------------------------------------------------------------
   function notFound(message) {
     hero.removeAttribute('aria-busy');
+    // An event with its own portal (js/event-portal-data.js) still gets its page: the banner and a way into the portal,
+    // even before its row is in site_events (migration 151).
+    var portal = window.LACMSPortals && slug ? window.LACMSPortals.forEvent({ slug: slug }) : null;
+    if (portal) {
+      titleEl.textContent = portal.name;
+      metaEl.innerHTML = '<span>' + esc(portal.dateText) + '</span>';
+      document.title = portal.name + ' - LACMS';
+      grid.innerHTML = '';
+      emptyEl.hidden = false;
+      emptyEl.innerHTML = '<span class="ea-empty-icon" aria-hidden="true">' + I.camera + '</span><p>Photos, Instagram stories and the write-up from the day are on their way.</p>';
+      document.dispatchEvent(new CustomEvent('lacms:event-page-missing', { detail: { slug: slug } }));
+      loadMore();
+      return;
+    }
     titleEl.textContent = 'Album not found';
     metaEl.textContent = message || 'This event doesn\'t exist, or isn\'t on the website any more.';
     grid.innerHTML = '';
@@ -152,7 +166,8 @@
     var d = niceDate(event);
     if (d) bits.push('<span>' + esc(d) + '</span>');
     if (event.venue) bits.push('<span>' + esc(event.venue) + '</span>');
-    bits.push('<span data-ea-count>' + esc(countText(vis)) + '</span>');
+    // "0 photos" says nothing to a visitor; the committee still sees the count (and the Add photos box underneath).
+    if (vis || manager) bits.push('<span data-ea-count>' + esc(countText(vis)) + '</span>');
     metaEl.innerHTML = bits.join('<span class="ea-meta-dot" aria-hidden="true">&middot;</span>') +
       (event.is_active ? '' : ' <span class="ea-flag">Event hidden from the website</span>');
     var html = '';
