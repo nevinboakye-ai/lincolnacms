@@ -2429,3 +2429,19 @@ At the top of each of these event pages is a banner with the main numbers and hi
 **Set up (once):** Supabase → SQL Editor → New query, paste `db/migrations/151-portal-event-pages.sql`, Run. It adds a site_events row for each event that isn't in the table yet (an event the committee already added under another slug is found by name and left alone). Safe to run again. Until it's run, the card's photo still opens the portal, and the event page shows the banner with a note that photos are on their way.
 
 **Changing the numbers:** the banner reads the saved results, `js/unity-results-data.js` and `js/winter-recap-data.js` (fill in `raised` there once the charity totals are confirmed and they appear on the banner). The wording, the fallback numbers and the portal links live in `js/event-portal-data.js`, which is also where a future event with a portal is added.
+
+## 197. Likes and comments on Gallery photos (migration 152)
+
+Every photo in the **Gallery** slideshow and in each **event album** now has a like button and comments.
+
+**Who can do what:**
+- **Everyone** sees how many likes and comments a photo has.
+- **LACMS members** (signed in with a members account) can like a photo (the heart, or double-tap / double-click the photo), see who liked it, read the comments, comment, edit or delete their own comments, and report someone else's. Names stay inside the society: a visitor who isn't signed in sees only the numbers and a **Log in** button that brings them back to the same photo.
+- **Moderators** (the president, the Executive Committee, and anyone with the **Gallery** or **Events** dashboard section in Hub Access) can **Hide**, **Restore** or **Delete** any comment from the comment's ⋯ menu, and see how many times it was reported.
+- A comment **reported by 3 different members** is hidden straight away until a moderator restores or deletes it. The person who wrote it still sees it, marked as hidden.
+- Comments are 1-500 characters. Each person can post at most 5 a minute and 100 a day, and can't post the same comment on a photo twice within two minutes.
+- When a photo, an event or a member account is deleted, its likes and comments go with it.
+
+**Where:** on the Gallery page the heart and comment buttons sit under the photo; opening the comments pauses the slideshow, and each photo now has its own link (`gallery.html#photo-g-…` or `#photo-e-…`). Event-album photos show their caption and a **From <event>** link. In an event album, each tile shows its like and comment count, and the full-screen viewer has the buttons under the photo with the comments in a side panel (a sheet on phones). Keyboard: **L** likes, **C** opens the comments, **Esc** closes them. An event photo that's also in the main Gallery has the same likes and comments in both places.
+
+**Set up (once):** Supabase → SQL Editor → New query, paste `db/migrations/152-gallery-photo-likes-comments.sql`, Run. Needs migrations 029/030 and 146. Safe to run again. Until it has been run, the Gallery and albums work exactly as before and the buttons stay hidden.

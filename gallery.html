@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
 <link rel="stylesheet" href="css/christmas.css?v=20261207-3">
 <link rel="stylesheet" href="css/event-albums.css?v=20261211-1">
+<link rel="stylesheet" href="css/photo-social.css?v=20261214-1">
 </head>
 <body>
 
@@ -87,7 +88,7 @@
   <section class="page-hero container">
     <span class="eyebrow">Gallery</span>
     <h1 class="page-hero-title">Moments from the community</h1>
-    <p class="page-hero-lede">A look back at LACMS socials, mentorship sessions, outreach days and the people who make it all happen.</p>
+    <p class="page-hero-lede">A look back at LACMS socials, mentorship sessions, outreach days and the people who make it all happen. Members can like and comment on every photo.</p>
     <div class="tricolor-bar tricolor-bar--sm" aria-hidden="true"><span></span><span></span><span></span></div>
   </section>
 
@@ -104,14 +105,20 @@
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
           </button>
         </div>
+        <p class="gallery-stage-caption" data-gallery-caption></p>
         <div class="gallery-controls-row">
-          <span class="gallery-counter" data-gallery-counter>&nbsp;</span>
-          <button type="button" class="btn btn-outline" data-gallery-shuffle>
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-            Shuffle
-          </button>
+          <div data-gallery-social></div>
+          <span class="gallery-controls-right">
+            <span class="gallery-paused" data-gallery-paused hidden>Paused</span>
+            <span class="gallery-counter" data-gallery-counter>&nbsp;</span>
+            <button type="button" class="btn btn-outline" data-gallery-shuffle>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+              Shuffle
+            </button>
+          </span>
         </div>
       </div>
+      <div class="gallery-thread" data-gallery-thread hidden></div>
     </div>
   </section>
 
@@ -238,6 +245,7 @@
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-183"></script>
 <script src="js/event-albums.js?v=20261208-2"></script>
+<script src="js/photo-social.js?v=20261214-1"></script>
 
 <script>
   (function () {
@@ -248,16 +256,29 @@
     // resolved to a real URL depending on where it actually lives:
     // is_static_asset rows are a plain site-relative path, everything
     // else is an upload living in the public gallery-photos bucket.
+    //
+    // Likes and comments (js/photo-social.js, migration 152): the bar under
+    // the photo shows the counts to everyone; LACMS members can like (button,
+    // or double-tap / double-click the photo) and comment. The slideshow
+    // pauses while the comments are open, and #photo-g-<id> / #photo-e-<id>
+    // links straight to a photo.
     var root = document.querySelector('[data-gallery]');
     if (!root) return;
 
+    var stage = root.querySelector('.gallery-stage');
     var stageImg = root.querySelector('[data-gallery-img]');
     var loading = root.querySelector('[data-gallery-loading]');
     var counter = root.querySelector('[data-gallery-counter]');
+    var captionEl = root.querySelector('[data-gallery-caption]');
+    var pausedEl = root.querySelector('[data-gallery-paused]');
     var prevBtn = root.querySelector('[data-gallery-prev]');
     var nextBtn = root.querySelector('[data-gallery-next]');
     var shuffleBtn = root.querySelector('[data-gallery-shuffle]');
     var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var PS = window.LACMSPhotoSocial || null;
+    var social = null;
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
     function shuffle(arr) {
       var a = arr.slice();
@@ -281,57 +302,126 @@
       root.appendChild(empty);
     }
 
-    function init(urls) {
-      if (!urls.length) {
+    function hashFor(item) { return '#photo-' + (item.kind === 'gallery' ? 'g' : 'e') + '-' + item.id; }
+
+    function init(items) {
+      if (!items.length) {
         showEmptyState();
         return;
       }
-      var order = shuffle(urls);
+      var order = shuffle(items);
       var index = 0;
       var timer = null;
+      var hovering = false;
+      var held = false; // someone picked a photo from a link: don't move on by itself
+
+      // A link to one photo (#photo-g-<id> or #photo-e-<id>) opens on that photo, held still.
+      var m = /^#photo-([ge])-([0-9a-f-]{36})$/i.exec(window.location.hash);
+      if (m) {
+        var kind = m[1].toLowerCase() === 'g' ? 'gallery' : 'event';
+        for (var k = 0; k < order.length; k++) {
+          if (order[k].kind === kind && order[k].id === m[2].toLowerCase()) { index = k; held = true; break; }
+        }
+      }
+
+      if (PS) {
+        social = PS.createPanel({
+          bar: root.querySelector('[data-gallery-social]'),
+          thread: document.querySelector('[data-gallery-thread]'),
+          variant: 'site',
+          onToggle: function () { resetTimer(); }
+        });
+        PS.loadCounts(items.map(function (it) { return { kind: it.kind, id: it.id }; }));
+      }
+
+      function playing() {
+        return !reduceMotion && !hovering && !held && order.length > 1 &&
+          !(social && (social.isOpen() || social.isBusy()));
+      }
 
       function show(i) {
         index = (i + order.length) % order.length;
+        var item = order[index];
         loading.classList.add('is-visible');
         stageImg.classList.remove('is-visible');
         var next = new Image();
         next.onload = function () {
+          if (order[index] !== item) return; // moved on while it was loading
           stageImg.src = next.src;
-          stageImg.alt = 'A photo from an LACMS event';
+          stageImg.alt = item.caption || (item.event ? 'A photo from ' + item.event.name : 'A photo from an LACMS event');
           loading.classList.remove('is-visible');
           stageImg.classList.add('is-visible');
         };
         next.onerror = function () {
           loading.textContent = 'Photo unavailable';
         };
-        next.src = order[index];
+        next.src = item.url;
         counter.textContent = (index + 1) + ' / ' + order.length;
+        var bits = [];
+        if (item.caption) bits.push(esc(item.caption));
+        if (item.event && item.event.slug) {
+          bits.push('From <a href="event-album.html?event=' + encodeURIComponent(item.event.slug) + '#photo-' + esc(item.id) + '">' + esc(item.event.name || 'the event album') + '</a>');
+        }
+        captionEl.innerHTML = bits.join(' &middot; ');
+        if (social) social.setPhoto({ kind: item.kind, id: item.id });
+        try { history.replaceState(null, '', window.location.pathname + window.location.search + hashFor(item)); } catch (e) { /* ignore */ }
+        // Warm up the next photo so it appears straight away.
+        var ahead = order[(index + 1) % order.length];
+        if (ahead && ahead !== item) { var w = new Image(); w.src = ahead.url; }
       }
 
       function resetTimer() {
-        if (reduceMotion) return;
         window.clearInterval(timer);
-        timer = window.setInterval(function () { show(index + 1); }, 5000);
+        timer = null;
+        var on = playing();
+        pausedEl.hidden = on || reduceMotion || order.length < 2 || hovering;
+        if (!on) return;
+        timer = window.setInterval(function () {
+          if (document.hidden || !playing()) return;
+          show(index + 1);
+        }, 5000);
       }
 
-      prevBtn.addEventListener('click', function () { show(index - 1); resetTimer(); });
-      nextBtn.addEventListener('click', function () { show(index + 1); resetTimer(); });
+      prevBtn.addEventListener('click', function () { held = false; show(index - 1); resetTimer(); });
+      nextBtn.addEventListener('click', function () { held = false; show(index + 1); resetTimer(); });
       shuffleBtn.addEventListener('click', function () {
-        order = shuffle(urls);
+        order = shuffle(items);
+        held = false;
         show(0);
         resetTimer();
       });
 
       root.addEventListener('keydown', function (e) {
+        if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
         if (e.key === 'ArrowLeft') { show(index - 1); resetTimer(); }
         if (e.key === 'ArrowRight') { show(index + 1); resetTimer(); }
       });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && social && social.isOpen() && social.handleEscape()) e.preventDefault();
+      });
 
-      root.addEventListener('mouseenter', function () { window.clearInterval(timer); });
-      root.addEventListener('mouseleave', resetTimer);
+      root.addEventListener('mouseenter', function () { hovering = true; resetTimer(); });
+      root.addEventListener('mouseleave', function () { hovering = false; resetTimer(); });
 
-      show(0);
+      // Double-click (mouse) or double-tap (touch) the photo to like it.
+      var lastTap = 0, lastX = 0, lastY = 0, lastTouchLike = 0;
+      stage.addEventListener('dblclick', function (e) {
+        if (!social || e.target.closest('button') || Date.now() - lastTouchLike < 600) return;
+        e.preventDefault();
+        social.likeFromGesture(stage, e.clientX, e.clientY);
+      });
+      stage.addEventListener('pointerup', function (e) {
+        if (!social || e.pointerType === 'mouse' || e.target.closest('button')) return;
+        var now = Date.now();
+        if (now - lastTap < 320 && Math.abs(e.clientX - lastX) < 40 && Math.abs(e.clientY - lastY) < 40) {
+          lastTap = 0; lastTouchLike = now;
+          social.likeFromGesture(stage, e.clientX, e.clientY);
+        } else { lastTap = now; lastX = e.clientX; lastY = e.clientY; }
+      });
+
+      show(index);
       resetTimer();
+      if (held) root.scrollIntoView({ block: 'center' });
     }
 
     if (typeof supabaseClient === 'undefined' || !supabaseClient) {
@@ -344,35 +434,52 @@
     // migration hasn't been run yet, the gallery works exactly as before.
     var galleryReq = supabaseClient
       .from('gallery_photos')
-      .select('storage_path, is_static_asset')
+      .select('id, storage_path, is_static_asset, caption')
       .eq('is_active', true)
       .order('display_order', { ascending: true })
       .order('created_at', { ascending: false });
-    var eventReq = supabaseClient
-      .from('event_photos')
-      .select('storage_path')
-      .eq('is_active', true)
-      .eq('in_main_gallery', true)
-      .order('created_at', { ascending: false })
-      .limit(1000);
+    function eventQuery(cols) {
+      return supabaseClient
+        .from('event_photos')
+        .select(cols)
+        .eq('is_active', true)
+        .eq('in_main_gallery', true)
+        .order('created_at', { ascending: false })
+        .limit(1000);
+    }
+    // With the event's name and link where possible; without, if that join isn't available.
+    var eventReq = eventQuery('id, storage_path, caption, site_events(slug, name)').then(function (res) {
+      return res.error ? eventQuery('id, storage_path, caption') : res;
+    });
 
     Promise.all([galleryReq, eventReq]).then(function (results) {
         var result = results[0], eventResult = results[1];
-        var urls = (result.error || !result.data ? [] : result.data).map(function (row) {
-          return row.is_static_asset
-            ? encodeURI(row.storage_path)
-            : supabaseClient.storage.from('gallery-photos').getPublicUrl(row.storage_path).data.publicUrl;
+        var items = (result.error || !result.data ? [] : result.data).map(function (row) {
+          return {
+            kind: 'gallery',
+            id: row.id,
+            caption: row.caption || '',
+            url: row.is_static_asset
+              ? encodeURI(row.storage_path)
+              : supabaseClient.storage.from('gallery-photos').getPublicUrl(row.storage_path).data.publicUrl
+          };
         });
         if (!eventResult.error && eventResult.data) {
           eventResult.data.forEach(function (row) {
-            urls.push(supabaseClient.storage.from('event-photos').getPublicUrl(row.storage_path).data.publicUrl);
+            items.push({
+              kind: 'event',
+              id: row.id,
+              caption: row.caption || '',
+              event: row.site_events || null,
+              url: supabaseClient.storage.from('event-photos').getPublicUrl(row.storage_path).data.publicUrl
+            });
           });
         }
-        if (!urls.length) {
+        if (!items.length) {
           showEmptyState();
           return;
         }
-        init(urls);
+        init(items);
       }, function () { showEmptyState(); });
   })();
 </script>
