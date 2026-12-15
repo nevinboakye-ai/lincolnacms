@@ -2818,6 +2818,8 @@
       return;
     }
     track.innerHTML = rows.map(renderMotmArchiveCard).join('');
+    // On a phone the archive is a swipe deck; rebuild its dots now the cards are in.
+    if (window.lacmsDecks) window.lacmsDecks.refresh();
   }
 
   function renderMotmArchiveCard(row) {

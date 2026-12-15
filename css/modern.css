@@ -604,3 +604,137 @@ html.gsheet-open .consent-banner { visibility: hidden; }
 .gallery-stage { cursor: grab; -webkit-user-select: none; user-select: none; }
 .gallery-stage.is-swiping { cursor: grabbing; }
 .gallery-stage-img { -webkit-user-drag: none; will-change: transform; }
+.home-motm[hidden] { display: none !important; }
+
+/* =========================================================
+   Member of the Semester page on a phone
+   One clean column: intro, a full-width winner card, then a
+   swipeable row of past honourees, a short timeline of how the
+   selection works and the nomination box.
+   ========================================================= */
+@media (max-width: 960px) {
+  /* Grid tracks must never grow past the screen (the placeholder's
+     min-height + aspect-ratio used to push it to 450px wide). */
+  .motm-hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .motm-hero-grid > * { min-width: 0; }
+  .motm-hero-media .img-placeholder { min-width: 0; }
+}
+
+@media (max-width: 760px) {
+  .motm-hero { padding-block: var(--space-2) var(--space-6); }
+  .motm-hero-grid { gap: var(--space-4); }
+
+  .motm-hero-top .eyebrow { margin-bottom: 6px; }
+  .motm-intro-title { font-size: clamp(1.75rem, 8.4vw, 2.1rem); line-height: 1.08; margin-bottom: var(--space-2); }
+  .motm-intro-lede { font-size: 0.98rem; line-height: 1.55; margin-bottom: var(--space-3); }
+  .motm-hero-top .tricolor-bar { width: 96px; height: 3px; margin-bottom: var(--space-5); }
+  .motm-name { font-size: clamp(1.6rem, 7.6vw, 2rem); line-height: 1.12; margin-bottom: 4px; overflow-wrap: anywhere; }
+  .motm-role { font-size: 0.92rem; margin-bottom: 0; }
+
+  /* The photo: full width, portrait, with the semester badge sitting inside it. */
+  .motm-hero-media { display: flex; flex-direction: column; }
+  .motm-hero-media img,
+  .motm-hero-media .img-placeholder {
+    display: block;
+    width: 100%;
+    margin: 0;
+    aspect-ratio: 4 / 5;
+    max-height: min(70svh, 520px);
+    object-fit: cover;
+    border: 1px solid rgba(var(--gold-rgb), 0.55);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.65);
+  }
+  .motm-hero-media .img-placeholder { aspect-ratio: 16 / 10; min-height: 0; display: flex; }
+  .motm-hero-media .motm-month-badge {
+    top: 12px;
+    left: 12px;
+    padding: 6px 12px;
+    font-size: 0.74rem;
+    border-radius: 999px;
+    box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.6);
+  }
+
+  /* The quote becomes a small card under the photo. */
+  .motm-hero-media .motm-quote {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 18px);
+    max-width: none;
+    border-radius: var(--radius-md);
+    border: 1px solid rgba(var(--gold-rgb), 0.28);
+    background: rgba(var(--gold-rgb), 0.07);
+  }
+  .motm-hero-media .motm-quote-mark { left: 12px; top: 6px; font-size: 2.4rem; opacity: 0.7; }
+  .motm-quote p { font-size: 1.02rem; line-height: 1.45; }
+
+  .motm-bio { font-size: 0.98rem; line-height: 1.6; margin-bottom: var(--space-4); max-width: none; }
+  .motm-tags { gap: 6px; margin-bottom: var(--space-4); }
+  .motm-tag { padding: 5px 11px; font-size: 0.78rem; gap: 6px; }
+  .motm-tag-dot { width: 6px; height: 6px; }
+
+  .motm-hero-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .motm-hero-actions .btn { width: 100%; justify-content: center; white-space: normal; }
+
+  /* Past honourees: a swipe row of portrait cards (dots and arrows come from the deck). */
+  #archive .section-head { margin-bottom: var(--space-4); }
+  #archive .carousel-wrap { display: block; }
+  #archive .carousel-wrap:not(:has(.motm-archive-card)) { display: none; }
+  #motm-archive-track.is-deck > .motm-archive-card { flex-basis: 68%; max-width: 280px; }
+  .motm-archive-card { padding: var(--space-2); gap: 2px; border-radius: var(--radius-lg); }
+  .motm-archive-photo { aspect-ratio: 4 / 5; margin-bottom: var(--space-2); border-radius: calc(var(--radius-lg) - 6px); min-height: 0; }
+  .motm-archive-photo img { display: block; }
+  .motm-archive-photo .motm-month-badge--sm { top: 8px; left: 8px; border-radius: 999px; padding: 4px 10px; font-size: 0.68rem; }
+  .motm-archive-name { font-size: 1.08rem; line-height: 1.2; padding-inline: 4px; overflow-wrap: anywhere; }
+  .motm-archive-course { font-size: 0.8rem; padding: 0 4px 4px; }
+  #motm-archive-empty { margin-top: 0 !important; }
+
+  /* Selection process: a short vertical timeline, then the button. */
+  .motm-process-row { gap: var(--space-4); }
+  .motm-process-row > .btn { display: flex; order: 0; width: 100%; justify-content: center; }
+  .motm-process-steps { flex-direction: column; gap: 0; }
+  .motm-process-step {
+    position: relative;
+    flex: none;
+    gap: var(--space-3);
+    padding: 0 0 var(--space-4);
+    border: 0;
+    background: none;
+  }
+  .motm-process-step:last-child { padding-bottom: 0; }
+  .motm-process-step:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 19px;
+    top: 44px;
+    bottom: 4px;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(rgba(var(--gold-rgb), 0.6), rgba(var(--gold-rgb), 0.12));
+  }
+  .motm-process-icon { width: 40px; height: 40px; background: var(--color-bg); }
+  .motm-process-icon .icon { width: 18px; height: 18px; }
+  .motm-process-step > div { padding-top: 8px; min-width: 0; }
+  .motm-process-step h3 { font-size: 1rem; margin-bottom: 2px; }
+  .motm-process-step p { font-size: 0.9rem; line-height: 1.5; color: var(--color-text-muted); }
+
+  /* Nominate */
+  #nominate .section-head { margin-bottom: var(--space-4); }
+  #nominate .form-note { align-items: flex-start; }
+}
+.motm-archive-photo.img-placeholder { min-height: 0; height: auto; }
+
+/* Gallery: the photo underneath the current one, uncovered by a swipe. */
+.gallery-stage-peek {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--color-bg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  transform: scale(0.92);
+}
+.gallery-stage-peek.is-on { visibility: visible; }

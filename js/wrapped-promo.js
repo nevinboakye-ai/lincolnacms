@@ -32,7 +32,7 @@
       each('[data-wr-go]', function (el) { el.innerHTML = 'See results &rarr;'; });
       each('[data-wr-go2]', function (el) { el.innerHTML = 'See the results <span aria-hidden="true">&rarr;</span>'; });
     }
-    if (d.ballots >= 20) each('[data-wr-count]', function (el) { el.textContent = d.ballots + ' votes so far'; el.hidden = false; });
+    // Turnout is deliberately not shown to members (it stays on the president dashboard).
     Array.prototype.forEach.call(els, function (el) { el.hidden = false; });
   }, function () { /* offline: the promos just stay hidden */ });
 })();

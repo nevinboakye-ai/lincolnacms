@@ -10,7 +10,7 @@
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
 <link rel="stylesheet" href="css/christmas.css?v=20261215-2">
-<link rel="stylesheet" href="css/modern.css?v=20261215-4">
+<link rel="stylesheet" href="css/modern.css?v=20261215-5">
 <link rel="stylesheet" href="css/event-albums.css?v=20261211-1">
 <link rel="stylesheet" href="css/photo-social.css?v=20261215-1">
 </head>
@@ -242,7 +242,7 @@
 <script src="js/vendor/supabase-js-2.118.0.min.js"></script>
 <script src="js/view-as.js?v=20261211-news"></script>
 <script src="js/supabase-client.js"></script>
-<script src="js/members.js?v=20261211-news"></script>
+<script src="js/members.js?v=20261215-1"></script>
 <script src="js/notifications.js?v=20261211-hdr"></script>
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-183"></script>
@@ -341,23 +341,116 @@
           !(social && (social.isOpen() || social.isBusy()));
       }
 
-      function show(i) {
+      // Every photo is fetched and decoded once, and the ones either side of the current photo are always
+      // fetched ahead, so moving on (swipe, arrows or autoplay) never shows an empty stage.
+      var cache = {};
+      function warm(item) {
+        if (!item) return null;
+        var c = cache[item.url];
+        if (c) return c;
+        var im = new Image();
+        im.decoding = 'async';
+        c = cache[item.url] = { ok: false };
+        c.p = new Promise(function (resolve, reject) {
+          im.onload = function () {
+            (im.decode ? im.decode() : Promise.resolve()).catch(function () {}).then(function () { c.ok = true; resolve(); });
+          };
+          im.onerror = function () { delete cache[item.url]; reject(); };
+        });
+        c.p.catch(function () {});
+        im.src = item.url;
+        c.img = im;
+        return c;
+      }
+      function near(d) { return order.length > 1 ? order[(index + d + order.length) % order.length] : null; }
+      function warmAround() { warm(near(1)); warm(near(-1)); warm(near(2)); }
+
+      // The next and previous photos sit underneath the current one, already decoded and painted, so a swipe
+      // uncovers a real photo from the very first pixel.
+      function makePeek() {
+        var im = document.createElement('img');
+        im.className = 'gallery-stage-peek';
+        im.alt = '';
+        im.setAttribute('aria-hidden', 'true');
+        im.draggable = false;
+        im.decoding = 'sync';
+        stage.insertBefore(im, stageImg);
+        return im;
+      }
+      var peeks = { '1': makePeek(), '-1': makePeek() };
+      var peek = peeks['1']; // the layer in use right now
+      function load(im, item) {
+        if (!item || im.getAttribute('src') === item.url) return;
+        im.src = item.url;
+        if (im.decode) im.decode().catch(function () {});
+      }
+      function arm() { load(peeks['1'], near(1)); load(peeks['-1'], near(-1)); }
+      function peekAt(item, side) {
+        var want = peeks[side] || (peeks['1'].getAttribute('src') === item.url ? peeks['1'] : peeks['-1'].getAttribute('src') === item.url ? peeks['-1'] : peeks['1']);
+        if (want !== peek) peekOff();
+        peek = want;
+        load(peek, item);
+      }
+      function peekOff() {
+        [peeks['1'], peeks['-1']].forEach(function (im) {
+          im.style.transition = '';
+          im.style.transform = '';
+          im.style.opacity = '';
+          im.classList.remove('is-on');
+        });
+      }
+      function peekShowing() { return peeks['1'].classList.contains('is-on') || peeks['-1'].classList.contains('is-on'); }
+
+      var fadeTimer = 0;
+      function show(i, how) {
         index = (i + order.length) % order.length;
         var item = order[index];
-        loading.classList.add('is-visible');
-        stageImg.classList.remove('is-visible');
-        var next = new Image();
-        next.onload = function () {
+        var c = warm(item);
+        var alt = item.caption || (item.event ? 'A photo from ' + item.event.name : 'A photo from an LACMS event');
+        window.clearTimeout(fadeTimer);
+        function place() {
           if (order[index] !== item) return; // moved on while it was loading
-          stageImg.src = next.src;
-          stageImg.alt = item.caption || (item.event ? 'A photo from ' + item.event.name : 'A photo from an LACMS event');
+          // If the photo is waiting underneath, the top layer stays see-through until the swap is painted.
+          var covered = peekShowing();
+          stageImg.style.transition = 'none';
+          stageImg.style.transform = '';
+          stageImg.style.opacity = covered ? '0' : '';
+          stageImg.src = item.url;
+          stageImg.alt = alt;
           loading.classList.remove('is-visible');
+          loading.textContent = 'Loading…';
           stageImg.classList.add('is-visible');
-        };
-        next.onerror = function () {
-          loading.textContent = 'Photo unavailable';
-        };
-        next.src = item.url;
+          // Keep the photo underneath until the new one is painted, then tidy up.
+          (stageImg.decode ? stageImg.decode() : Promise.resolve()).catch(function () {}).then(function () {
+            if (order[index] !== item) return;
+            stageImg.style.opacity = '';
+            requestAnimationFrame(function () { requestAnimationFrame(function () {
+              if (order[index] !== item) return;
+              stageImg.style.transition = '';
+              peekOff();
+              arm(); // line up the new neighbours underneath
+            }); });
+          });
+        }
+        if (c.ok) {
+          if (how === 'fade' && !reduceMotion && stageImg.classList.contains('is-visible')) {
+            // Cross-fade: the new photo is already underneath, the old one fades off the top.
+            peekAt(item, null);
+            peek.style.transition = 'none';
+            peek.style.transform = 'none';
+            peek.style.opacity = '1';
+            peek.classList.add('is-on');
+            stageImg.style.transition = 'opacity 280ms ease';
+            stageImg.style.opacity = '0';
+            fadeTimer = window.setTimeout(place, 290);
+          } else {
+            place();
+          }
+        } else {
+          loading.classList.add('is-visible');
+          stageImg.classList.remove('is-visible');
+          c.p.then(place, function () { if (order[index] === item) loading.textContent = 'Photo unavailable'; });
+        }
         counter.textContent = (index + 1) + ' / ' + order.length;
         var bits = [];
         if (item.caption) bits.push(esc(item.caption));
@@ -367,9 +460,7 @@
         captionEl.innerHTML = bits.join(' &middot; ');
         if (social) social.setPhoto({ kind: item.kind, id: item.id });
         try { history.replaceState(null, '', window.location.pathname + window.location.search + hashFor(item)); } catch (e) { /* ignore */ }
-        // Warm up the next photo so it appears straight away.
-        var ahead = order[(index + 1) % order.length];
-        if (ahead && ahead !== item) { var w = new Image(); w.src = ahead.url; }
+        warmAround();
       }
 
       function resetTimer() {
@@ -380,23 +471,23 @@
         if (!on) return;
         timer = window.setInterval(function () {
           if (document.hidden || !playing()) return;
-          show(index + 1);
+          show(index + 1, 'fade');
         }, 5000);
       }
 
-      prevBtn.addEventListener('click', function () { held = false; show(index - 1); resetTimer(); });
-      nextBtn.addEventListener('click', function () { held = false; show(index + 1); resetTimer(); });
+      prevBtn.addEventListener('click', function () { held = false; show(index - 1, 'fade'); resetTimer(); });
+      nextBtn.addEventListener('click', function () { held = false; show(index + 1, 'fade'); resetTimer(); });
       shuffleBtn.addEventListener('click', function () {
         order = shuffle(items);
         held = false;
-        show(0);
+        show(0, 'fade');
         resetTimer();
       });
 
       root.addEventListener('keydown', function (e) {
         if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-        if (e.key === 'ArrowLeft') { show(index - 1); resetTimer(); }
-        if (e.key === 'ArrowRight') { show(index + 1); resetTimer(); }
+        if (e.key === 'ArrowLeft') { show(index - 1, 'fade'); resetTimer(); }
+        if (e.key === 'ArrowRight') { show(index + 1, 'fade'); resetTimer(); }
       });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && social && social.isOpen() && social.handleEscape()) e.preventDefault();
@@ -422,18 +513,25 @@
       });
 
       // Swipe (or drag with the mouse) side to side to move through the photos, like the homepage card stack. The
-      // photo follows your finger, tilts a little, and flies off; the next one slides in from the other side.
-      // Vertical swipes still scroll the page, and the arrow buttons work as before.
+      // photo follows your finger and tilts a little, and the next (or previous) photo is already waiting underneath,
+      // growing into place as you drag. Let go past the line and the top photo flies off. Vertical swipes still
+      // scroll the page, and the arrow buttons work as before.
       (function swipe() {
-        var sx = 0, sy = 0, dx = 0, t0 = 0, mode = '', pid = null, settling = false;
+        var sx = 0, sy = 0, dx = 0, t0 = 0, mode = '', pid = null, settling = false, side = 0;
+        var EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
         stage.style.touchAction = 'pan-y';
         function set(tf, anim) {
-          stageImg.style.transition = anim ? 'opacity 500ms ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+          stageImg.style.transition = anim ? 'transform 0.42s ' + EASE : 'none';
           stageImg.style.transform = tf;
+        }
+        function under(p, anim) {
+          peek.style.transition = anim ? 'transform 0.42s ' + EASE + ', opacity 0.3s ease' : 'none';
+          peek.style.transform = 'scale(' + (0.92 + 0.08 * p) + ')';
+          peek.style.opacity = String(0.55 + 0.45 * p);
         }
         stage.addEventListener('pointerdown', function (e) {
           if (settling || order.length < 2 || e.button > 0 || e.target.closest('button, a')) return;
-          sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now(); mode = 'maybe'; pid = e.pointerId;
+          sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now(); mode = 'maybe'; pid = e.pointerId; side = 0;
         });
         stage.addEventListener('pointermove', function (e) {
           if (!mode || e.pointerId !== pid) return;
@@ -443,10 +541,14 @@
             if (Math.abs(my) > Math.abs(mx)) { mode = ''; return; }
             mode = 'drag';
             window.clearInterval(timer); timer = null; // no autoplay step mid-swipe
+            window.clearTimeout(fadeTimer);
             stage.classList.add('is-swiping');
             try { stage.setPointerCapture(pid); } catch (err) { /* ignore */ }
           }
           dx = mx;
+          var s = dx < 0 ? 1 : -1; // dragging left uncovers the next photo
+          if (s !== side) { side = s; peekAt(near(s), String(s)); peek.classList.add('is-on'); }
+          under(Math.min(1, Math.abs(dx) / (stage.offsetWidth * 0.6)), false);
           set('translate3d(' + dx + 'px,0,0) rotate(' + (dx / 40) + 'deg)', false);
         });
         function end() {
@@ -455,19 +557,23 @@
           stage.classList.remove('is-swiping');
           lastTap = 0; // a swipe is never half of a double-tap like
           var w = stage.offsetWidth, fast = Math.abs(dx) > 40 && Date.now() - t0 < 260;
-          if (Math.abs(dx) < w * 0.22 && !fast) { set('', true); resetTimer(); return; }
+          if (Math.abs(dx) < w * 0.22 && !fast) {
+            set('', true);
+            under(0, true);
+            window.setTimeout(function () { if (!mode && !settling) peekOff(); }, 420);
+            resetTimer();
+            return;
+          }
           var dir = dx < 0 ? 1 : -1; // swipe left = next photo
           settling = true;
-          set('translate3d(' + (-dir * w * 1.1) + 'px,0,0) rotate(' + (-dir * 10) + 'deg)', true);
+          under(1, true);
+          set('translate3d(' + (-dir * w * 1.15) + 'px,0,0) rotate(' + (-dir * 12) + 'deg)', true);
           window.setTimeout(function () {
             held = false;
-            set('translate3d(' + (dir * w * 0.35) + 'px,0,0)', false);
-            show(index + dir);
+            show(index + dir); // already loaded and sitting underneath, so it swaps in place
             resetTimer();
-            void stageImg.offsetWidth;
-            set('', true);
             settling = false;
-          }, reduceMotion ? 0 : 220);
+          }, reduceMotion ? 0 : 260);
         }
         stage.addEventListener('pointerup', end);
         stage.addEventListener('pointercancel', end);
