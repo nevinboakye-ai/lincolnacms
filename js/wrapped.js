@@ -345,7 +345,7 @@
       var r = R[c.key]; if (!r) return;
       if (c.kind === 'rating') {
         if (r.avg == null) return;
-        h += '<li class="wr-res"><h3>' + esc(c.title) + '</h3><div class="wr-res-avg"><b>' + Number(r.avg).toFixed(1) + '</b><span>out of 10, from ' + r.answered + ' vote' + (r.answered === 1 ? '' : 's') + '</span></div></li>';
+        h += '<li class="wr-res"><h3>' + esc(c.title) + '</h3><div class="wr-res-avg"><b>' + Number(r.avg).toFixed(1) + '</b><span>out of 10</span></div></li>';
         return;
       }
       var items = (r.items || []); if (!items.length) return;
@@ -354,7 +354,7 @@
         items.map(function (it) { return '<li><strong>' + esc(it.label) + '</strong><b>' + it.votes + '</b><i style="--w:' + Math.max(4, Math.round(it.votes / top * 100)) + '%"></i></li>'; }).join('') + '</ol></li>';
     });
     return '<p class="wr-kicker">' + (S.data.campaign.open ? 'So far' : 'Final tally') + '</p><h1 class="wr-q" data-focus>The results</h1>' +
-      '<p class="wr-sub">' + S.data.campaign.ballots + ' people voted. Here is what ' + (S.data.campaign.open ? 'is leading' : 'came out on top') + '.</p>' +
+      '<p class="wr-sub">Here is what ' + (S.data.campaign.open ? 'is leading' : 'came out on top') + '.</p>' +
       (h ? '<ul class="wr-results">' + h + '</ul>' : '<p class="wr-sub">No votes to show yet.</p>') +
       '<div class="wr-actions"><a class="wr-btn wr-btn--main" href="index.html">Back to the website</a></div>';
   }
