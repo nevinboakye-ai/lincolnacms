@@ -182,22 +182,7 @@
     }
   }
 
-  function chipText() {
-    var d = new Date(), m = d.getMonth();
-    if ((m === 11 && d.getDate() === 31) || m === 0) return '<strong>Happy New Year</strong> from LACMS';
-    return '<strong>Happy holidays</strong> from LACMS';
-  }
-
-  function decorateChips() {
-    var spots = [];
-    var homeHero = document.querySelector('.hero .hero-text');
-    if (homeHero) spots.push([homeHero, homeHero.firstElementChild]);
-    spots.forEach(function (s) {
-      if (s[0].querySelector('.xmas-chip')) return;
-      var chip = el('p', 'xmas-chip', '<span class="xmas-chip-icon">' + ICON_FLAKE.replace('<path class="xmas-slash" d="M3 3l18 18" stroke-width="2.2"/>', '') + '</span><span>' + chipText() + '</span>');
-      s[0].insertBefore(chip, s[1] || null);
-    });
-  }
+  // The "Happy holidays from LACMS" chip (home hero, Members Hub) was removed by request in December 2026.
 
   function decorateFooter() {
     var footer = document.querySelector('.site-footer');
@@ -374,7 +359,6 @@
     if (!document.body) return;
     decorateHeader();
     decorateHeroes();
-    decorateChips();
     decorateFooter();
     decorateIntro();
     decorateCards(0);
