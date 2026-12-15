@@ -192,15 +192,6 @@
     var spots = [];
     var homeHero = document.querySelector('.hero .hero-text');
     if (homeHero) spots.push([homeHero, homeHero.firstElementChild]);
-    // Members Hub (and the hub's other pages): top of the first page hero.
-    if (/member-|mmg-hub/.test(location.pathname)) {
-      var ph = document.querySelector('main .page-hero');
-      if (ph) {
-        var target = ph.querySelector('.container') || ph;
-        var first = target.querySelector('.eyebrow, h1, .page-hero-title');
-        spots.push([first ? first.parentNode : target, first]);
-      }
-    }
     spots.forEach(function (s) {
       if (s[0].querySelector('.xmas-chip')) return;
       var chip = el('p', 'xmas-chip', '<span class="xmas-chip-icon">' + ICON_FLAKE.replace('<path class="xmas-slash" d="M3 3l18 18" stroke-width="2.2"/>', '') + '</span><span>' + chipText() + '</span>');
