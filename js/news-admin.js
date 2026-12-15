@@ -287,8 +287,9 @@
   function fail(d, err) {
     setBusy(d, false);
     var st = $('[data-nx-status]', d);
-    if (st) { st.hidden = false; st.innerHTML = '<span class="nx-error">' + esc(A.friendlyError(err)) + '</span>'; }
-    else A.toast(A.friendlyError(err), true);
+    var msg = err && err.shownAsIs ? err.message : A.friendlyError(err);
+    if (st) { st.hidden = false; st.innerHTML = '<span class="nx-error">' + esc(msg) + '</span>'; }
+    else A.toast(esc(msg), true);
   }
 
   // ---- Post editor ---------------------------------------------------------------------------------------------------------
@@ -1537,15 +1538,17 @@
   }
 
   // ---- Import from Instagram (migration 148 + Edge Function instagram-sync) ----------------------------------------------
+  // Errors from the Edge Function are already written for people, so they're shown word for word.
+  function igError(msg) { var e = new Error(msg); e.shownAsIs = true; return e; }
   function callIg(body) {
     return Promise.resolve(sb().functions.invoke('instagram-sync', { body: body })).then(function (r) {
       if (!r.error) {
-        if (r.data && r.data.error) throw new Error(r.data.error);
+        if (r.data && r.data.error) throw igError(r.data.error);
         return r.data;
       }
       var e = r.error;
       if (e.context && typeof e.context.json === 'function') {
-        return e.context.json().then(function (j) { throw new Error((j && j.error) || e.message); }, function () { throw e; });
+        return e.context.json().then(function (j) { if (j && j.error) throw igError(j.error); throw e; }, function () { throw e; });
       }
       if (/Failed to send|FunctionsFetchError|404/i.test(e.message || '')) throw new Error('The instagram-sync Edge Function isn\'t deployed yet (README-members-setup.md, section 193).');
       throw e;
@@ -1569,6 +1572,27 @@
         }
         render(r.data || {});
       });
+    }
+
+    // Story saving: is it set up, when did it last check, what did it find, and what went wrong.
+    function storiesHtml(st, res) {
+      var probs = [];
+      if (st.archive_ready === false) probs.push('Story saving isn\'t set up yet: run <code>db/migrations/149-news-story-archive.sql</code> in Supabase.');
+      if (st.cron === false) probs.push('The hourly job can\'t run: turn on <strong>pg_cron</strong> and <strong>pg_net</strong> in Supabase (Database → Extensions), then run <code>db/migrations/153-instagram-sync-health.sql</code>.');
+      else if (st.cron_job === false) probs.push('The hourly job isn\'t scheduled, so nothing runs by itself: run <code>db/migrations/153-instagram-sync-health.sql</code> in Supabase.');
+      if (st.auto_sync === false) probs.push('The daily refresh is switched off above, so stories aren\'t saved by themselves.');
+      if (st.cron_last_status && st.cron_last_status !== 'succeeded') probs.push('The hourly job\'s last run failed: ' + esc(st.cron_last_message || st.cron_last_status) + '.');
+      if (st.auto_sync !== false && st.cron_job && st.last_sync_at && Date.now() - new Date(st.last_sync_at).getTime() > 3 * 3600e3) probs.push('The hourly job is scheduled but the website hasn\'t heard back from it for ' + esc(A.shortAgo(st.last_sync_at)) + '. Check the instagram-sync function is deployed with “Enforce JWT verification” turned off.');
+      if (res.stories_error) probs.push('Last story check: ' + esc(res.stories_error));
+      var line = res.stories_checked_at ?
+        'Last checked ' + (A.shortAgo(res.stories_checked_at) === 'now' ? 'just now' : esc(A.shortAgo(res.stories_checked_at)) + ' ago') +
+          (res.stories_live != null ? ': ' + res.stories_live + ' live on Instagram' + (res.stories ? ', ' + res.stories + ' new saved' : '') : '') + '.' :
+        'Not checked yet' + (st.cron_job === undefined ? ' (or this site\'s database is missing migration 153, which reports it).' : '.');
+      return '<h3 class="nx-sub">Stories</h3>' +
+        '<p class="nx-hint">Instagram only shares a story while it\'s live (24 hours), so the website checks every hour and keeps a copy of each new one for highlights (Import stories → Saved automatically).</p>' +
+        '<p class="nx-hint nx-ig-last">' + line + (st.archived_stories != null ? ' ' + st.archived_stories + ' saved so far' + (st.last_story_at ? ', newest from ' + esc(A.longDate(st.last_story_at)) : '') + '.' : '') + '</p>' +
+        probs.map(function (p) { return '<p class="nx-warn">' + p + '</p>'; }).join('') +
+        '<button type="button" class="btn btn-outline" data-stories-now>Check for new stories now</button>';
     }
 
     function render(st) {
@@ -1609,10 +1633,11 @@
         '<button type="button" class="btn btn-outline" data-import-all>Import all missing posts</button>' +
         '<h3 class="nx-sub">Daily refresh</h3>' +
         toggle('auto_sync', 'Refresh likes, comments and captions every day', st.auto_sync !== false) +
-        (st.cron ? '' : '<p class="nx-warn">The automatic refresh isn\'t switched on in Supabase yet (pg_cron and pg_net). Until it is, use Refresh now. See README section 193.</p>') +
+        
         '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.stories ? ', ' + res.stories + ' new ' + (res.stories === 1 ? 'story' : 'stories') + ' saved' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
         (st.last_error ? '<p class="nx-error">Last problem' + (st.last_error_at ? ' (' + esc(A.shortAgo(st.last_error_at)) + ')' : '') + ': ' + esc(st.last_error) + '</p>' : '') +
-        '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>';
+        '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>' +
+        storiesHtml(st, res);
 
       $('[data-import]', d).addEventListener('submit', function (e) {
         e.preventDefault();
@@ -1643,6 +1668,14 @@
           });
         };
         step().catch(function (er) { fail(d, er); if (total) changed = true; });
+      });
+      $('[data-stories-now]', d).addEventListener('click', function () {
+        setBusy(d, true, 'Checking Instagram for live stories…');
+        callIg({ action: 'capture_stories' }).then(function (r) {
+          setBusy(d, false);
+          A.toast(!r.live ? 'No stories are live on Instagram right now' : (r.saved ? 'Saved ' + r.saved + ' new ' + (r.saved === 1 ? 'story' : 'stories') : 'All ' + r.live + ' live ' + (r.live === 1 ? 'story was' : 'stories were') + ' already saved'));
+          load();
+        }).catch(function (er) { fail(d, er); load(); });
       });
       $('[data-sync-all]', d).addEventListener('click', function () {
         setBusy(d, true, 'Refreshing from Instagram…');
