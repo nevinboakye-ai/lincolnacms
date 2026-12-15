@@ -1,4 +1,4 @@
-/* "The Founders" film on the About page (js/about-founders.js).
+/* "The Founders" film on the homepage (js/about-founders.js).
    A 16:9 video with a Comments button; the comments slide open underneath the video. */
 
 .founders-film .section-head { margin-bottom: var(--space-4); }

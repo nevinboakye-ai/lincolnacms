@@ -10,6 +10,10 @@
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
 <link rel="stylesheet" href="css/christmas.css?v=20261207-3">
+<link rel="stylesheet" href="css/modern.css?v=20261215-1">
+<link rel="stylesheet" href="css/home-deck.css?v=20261215-1">
+<script>try{if(window.matchMedia&&matchMedia('(max-width: 760px)').matches)document.documentElement.classList.add('hdeck-on');}catch(e){}</script>
+<link rel="stylesheet" href="css/about-founders.css?v=20261215-home">
 </head>
 <body>
 
@@ -115,7 +119,7 @@
 
 <main id="main">
 
-  <section class="hero">
+  <section class="hero" data-hcard="hero">
     <img class="hero-bg" src="Media/ACMS%20Gallery/hero.jpg" alt="" aria-hidden="true">
     <div class="hero-scrim" aria-hidden="true"></div>
     <div class="hero-content">
@@ -137,7 +141,7 @@
     </div>
   </section>
 
-  <section class="wsb-wrap" aria-label="LACMS Winter Social" data-ws-banner>
+  <section class="wsb-wrap" aria-label="LACMS Winter Social" data-ws-banner data-hcard="winter">
     <div class="container">
       <a class="wsb" href="winter-social.html">
         <span class="wsb-ico" aria-hidden="true">🎄</span>
@@ -159,24 +163,21 @@
     <script>(function () { if (Date.now() > Date.parse('2026-12-11T00:00:00Z')) { var b = document.querySelector('[data-ws-banner]'); if (b) b.hidden = true; } })();</script>
   </section>
 
-  <section class="wrp-wrap wrp-wrap--slim" data-wr-promo aria-label="LACMS Wrapped" hidden>
+  <section class="section founders-film" id="founders" aria-labelledby="founders-title" data-hcard="founders">
     <div class="container">
-      <a class="wrp" href="wrapped.html">
-        <span class="wrp-glow" aria-hidden="true"></span>
-        <span class="wrp-bars" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="30" width="9" height="26" rx="4.5" fill="currentColor" stroke="none"/><rect x="22" y="14" width="9" height="42" rx="4.5" fill="currentColor" stroke="none"/><rect x="36" y="24" width="9" height="32" rx="4.5" fill="currentColor" stroke="none"/><rect x="50" y="8" width="9" height="48" rx="4.5" fill="currentColor" stroke="none"/></svg></span>
-        <span class="wrp-body">
-          <span class="wrp-badge"><i aria-hidden="true"></i><span data-wr-badge>Vote now</span></span>
-          <strong class="wrp-title">LACMS <em>Wrapped</em> <span data-wr-sub>Semester One</span></strong>
-          <span class="wrp-text" data-wr-text>Our Semester One look-back is coming, and you decide what goes in it. Vote for Member of the Semester, your favourite event, the song of the semester and more. Members and non-members, no account needed.</span>
-          <span class="wrp-short" data-wr-short>Vote for Member of the Semester, best event and song of the semester. Takes a minute.</span>
-          <span class="wrp-chips"><span>Takes about a minute</span><span>Every question optional</span><span data-wr-count hidden></span></span>
-        </span>
-        <span class="wrp-go" data-wr-go2>Have your say <span aria-hidden="true">&rarr;</span></span>
-      </a>
+      <div class="section-head">
+        <span class="eyebrow">Where it started</span>
+        <h2 id="founders-title">The Founders</h2>
+      </div>
+      <div class="ff-card" data-founders-film data-post-id="23ed75a6-e7d7-4235-9f81-b23b13043bca" data-caption-match="the founders" aria-busy="true">
+        <div class="ff-frame">
+          <div class="ff-skeleton" aria-hidden="true"></div>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="launch-countdown">
+  <section class="launch-countdown" data-hcard="launch">
     <div class="container launch-countdown-inner">
       <div class="launch-countdown-text">
         <span class="launch-countdown-eyebrow">We’ve launched</span>
@@ -186,7 +187,7 @@
     </div>
   </section>
 
-  <section class="section">
+  <section class="section home-wwa" data-hcard="who">
     <div class="container">
       <div class="hero-grid">
         <a class="hero-media wwa-carousel" style="order:2;" href="gallery.html" aria-label="View the LACMS photo gallery">
@@ -244,7 +245,7 @@
     </div>
   </section>
 
-  <section class="section section--muted carousel-section">
+  <section class="section section--muted carousel-section" data-hcard="events">
     <div class="container">
       <div class="section-head">
         <span class="eyebrow">This year at LACMS</span>
@@ -339,7 +340,7 @@
     </div>
   </section>
 
-  <section class="section impact-section">
+  <section class="section impact-section impact-section--stats" data-hcard="impact">
     <div class="container">
       <div class="impact-grid">
 
@@ -366,6 +367,11 @@
 
 
       </div>
+    </div>
+  </section>
+
+  <section class="section impact-section impact-section--features" data-hcard="features" aria-label="What LACMS offers">
+    <div class="container">
       <div class="impact-grid impact-grid--deck" data-deck="tablet">
 
         <a class="impact-card impact-card--perks" href="member-login.html" id="perks-impact-card">
@@ -461,7 +467,7 @@
     </div>
   </section>
 
-  <section class="section section--muted">
+  <section class="section section--muted home-motm" data-hcard="motm">
     <div class="container">
       <a class="motm-teaser" href="motm.html">
         <div class="motm-teaser-top">
@@ -486,11 +492,11 @@
     </div>
   </section>
 
-  <div class="container">
+  <div class="container home-foot-note">
     <p class="section-foot-note rule-flanked" style="margin-block: var(--space-4);">Open to every course and background</p>
   </div>
 
-  <section class="cta-band">
+  <section class="cta-band" data-hcard="join">
     <div class="container">
       <span class="eyebrow">Join us</span>
       <h2>Ready to find your people?</h2>
@@ -570,14 +576,16 @@
 </footer>
 
 <script src="js/main.js?v=20261211-hdr"></script>
+<script src="js/glass-nav.js?v=20261215-1"></script>
 <script src="js/vendor/supabase-js-2.118.0.min.js"></script>
 <script src="js/view-as.js?v=20261211-news"></script>
 <script src="js/supabase-client.js"></script>
-<script src="js/wrapped-promo.js?v=20261207-1"></script>
 <script src="js/members.js?v=20261211-news"></script>
+<script src="js/about-founders.js?v=20261215-home"></script>
 <script src="js/notifications.js?v=20261211-hdr"></script>
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-186"></script>
 <script src="js/privacy.js?v=20261202-2"></script>
+<script src="js/home-deck.js?v=20261215-1"></script>
 </body>
 </html>

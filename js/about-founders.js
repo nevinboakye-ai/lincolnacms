@@ -1,4 +1,4 @@
-// "The Founders" film on the About page (about.html, below Our values).
+// "The Founders" film on the homepage (index.html, just above "We've launched"; it used to sit on the About page).
 //
 // Plays the video from our Instagram post captioned "THE FOUNDERS!" (imported into the News feed, migration 148) in a
 // 16:9 frame. A Comments button opens the post's comments in a panel that slides open underneath the video, not to
