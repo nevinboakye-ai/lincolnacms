@@ -21,6 +21,12 @@
 .ch-hero { padding-block: var(--space-3) var(--space-2); }
 .ch-hero .page-hero-title { font-size: clamp(1.5rem, 2.6vw, 2.1rem); }
 .ch-hero .ch-hero-actions { margin-top: 0.6rem; }
+/* "My membership" is a full-width banner across its own row. */
+.ch-hero .ch-card-btn { flex: 1 1 100%; width: 100%; gap: 0.9rem; padding: 0.7rem 1.1rem 0.7rem 0.7rem; border-radius: var(--radius-lg); background: linear-gradient(120deg, rgba(var(--gold-rgb), calc(0.14 * var(--tint-boost))), var(--color-surface) 60%); border-color: rgba(var(--gold-light-rgb), calc(0.35 * var(--tint-boost))); }
+.ch-hero .ch-card-btn-mini { width: 54px; height: 36px; }
+.ch-hero .ch-card-btn-text { flex: 1; }
+.ch-hero .ch-card-btn-text strong { font-size: 1rem; }
+.ch-hero .ch-card-btn::after { content: ''; width: 9px; height: 9px; margin-right: 6px; border-top: 2px solid var(--color-gold-light); border-right: 2px solid var(--color-gold-light); transform: rotate(45deg); flex-shrink: 0; }
 
 /* A course is open: give it the whole screen. */
 body.ch-focus .page-hero, body.ch-focus .back-nav, body.ch-focus .jy-section, body.ch-focus .motm-hub-top, body.ch-focus .wrp-wrap--hub, body.ch-focus #member-hub-mmg-section { display: none !important; }
