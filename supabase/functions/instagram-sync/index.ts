@@ -273,10 +273,33 @@ async function upload(admin: SupabaseClient, path: string, bytes: Uint8Array, ty
 // ---- Story archive (migration 149) -----------------------------------------------------------------------------------
 type IgStory = { id: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp: string };
 
+// Meta serves stories from different hosts depending on the kind of token and the app's permissions, and refuses some
+// combinations ("API access blocked", missing permission). Try each way in turn; explain clearly if all are refused.
+async function listStories(token: string) {
+  const params = { fields: 'id,media_type,media_url,thumbnail_url,permalink,timestamp', limit: '100' };
+  const id = ACCOUNT.replace(/^\//, '');
+  const tries = [ACCOUNT + '/stories'];
+  if (!isIgToken(token)) tries.push(IG_GRAPH + '/me/stories', IG_GRAPH + '/' + id + '/stories', FB_GRAPH + '/v21.0/' + id + '/stories');
+  const errors: string[] = [];
+  for (const path of tries) {
+    try {
+      // deno-lint-ignore no-explicit-any
+      return await ig(path, token, params) as any;
+    } catch (e) {
+      if (e instanceof BadToken && path === tries[0]) throw e;
+      errors.push((e as Error).message || String(e));
+    }
+  }
+  const said = errors[0] || 'unknown error';
+  throw new Friendly('Instagram won\'t let this app read stories (' + said.replace(/^Instagram said: /, '') + '). ' +
+    'Meta only shares stories with apps that have the instagram_basic and pages_read_engagement permissions (Facebook login, ' +
+    'with @lincolnacms linked to a Facebook Page) or an Instagram-login token. Posts, likes and comments keep working; ' +
+    'for stories, use Import stories -> From your Instagram download.');
+}
+
 // Saves each live story once: the photo, or the video plus its still frame, into news-media/archive/.
 async function captureStories(admin: SupabaseClient, token: string, started: number) {
-  // deno-lint-ignore no-explicit-any
-  const body: any = await ig(ACCOUNT + '/stories', token, { fields: 'id,media_type,media_url,thumbnail_url,permalink,timestamp', limit: '100' });
+  const body = await listStories(token);
   const live: IgStory[] = body.data || [];
   if (!live.length) return { live: 0, saved: 0, failed: 0, error: null };
   const { data: have, error } = await admin.from('news_story_archive').select('instagram_media_id').in('instagram_media_id', live.map((s) => s.id));
