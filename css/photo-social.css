@@ -66,22 +66,23 @@
 .ps-heart.is-pop { animation: ps-pop 420ms cubic-bezier(0.17, 0.89, 0.32, 1.49); }
 @keyframes ps-pop { 0% { transform: scale(1); } 30% { transform: scale(0.75); } 65% { transform: scale(1.3); } 100% { transform: scale(1); } }
 
-/* Big heart where someone double-tapped the photo */
-.ps-burst {
-  position: absolute; z-index: 5; width: 96px; height: 96px; margin: -48px 0 0 -48px;
-  color: #fff; pointer-events: none;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
-  animation: ps-burst 850ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
-}
-.ps-burst .icon { width: 100%; height: 100%; }
-.ps-burst path { fill: #fff; stroke: none; }
-@keyframes ps-burst {
-  0% { opacity: 0; transform: scale(0.3); }
-  18% { opacity: 1; transform: scale(1.15); }
-  32% { transform: scale(0.95); }
-  70% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.1) translateY(-24px); }
-}
+.ps-heart.is-unpop { animation: ps-unpop 260ms ease-out; }
+@keyframes ps-unpop { 0% { transform: scale(1); } 45% { transform: scale(0.7); } 100% { transform: scale(1); } }
+.ps-like .ps-num { display: inline-block; }
+
+/* ---------- Like effects (FX in js/photo-social.js) ----------
+   One fixed, click-through layer over the whole screen: a heart springs up where someone liked,
+   then floats off the top of the screen trailing little hearts. The pieces are positioned by
+   left/top once and then only transform and opacity move, so it stays on the compositor. */
+.ps-fx { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; contain: strict; }
+.ps-fx-p { position: absolute; display: block; pointer-events: none; will-change: transform, opacity; opacity: 0; }
+.ps-fx-p svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ps-fx-heart { filter: drop-shadow(0 10px 24px rgba(224, 36, 94, 0.45)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35)); }
+.ps-fx-glow { border-radius: 50%; background: radial-gradient(circle, rgba(255, 92, 134, 0.55) 0%, rgba(255, 92, 134, 0.18) 42%, rgba(255, 92, 134, 0) 70%); }
+.ps-fx-ring { box-sizing: border-box; border-radius: 50%; border: 6px solid #ff5c86; }
+.ps-fx-spark { border-radius: 50%; box-shadow: 0 0 8px rgba(255, 255, 255, 0.55); }
+.ps-fx-float { filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.28)); }
+@media (prefers-reduced-motion: reduce) { .ps-heart.is-unpop { animation: none; } }
 
 /* ---------- The thread ---------- */
 .ps-thread { display: flex; flex-direction: column; min-height: 0; color: var(--ps-text); }

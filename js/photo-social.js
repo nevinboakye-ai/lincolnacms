@@ -116,6 +116,179 @@
   }
 
   // ---------------------------------------------------------------------------------------------
+  // Like effects. Everything runs on one fixed, click-through layer over the whole screen, so the
+  // hearts can float right up and off the top of the page instead of being clipped by the photo.
+  // Only transform and opacity are animated (Web Animations API), so it stays smooth on phones.
+  //
+  //   FX.burst(x, y, big)   a heart springs in where someone liked, with a ring and sparks,
+  //                         then lifts off and floats away, trailing a stream of little hearts
+  //   FX.button(el)         a smaller version around the like button itself
+  //   FX.roll(el, up)       the like count rolls up (or down) to its new number
+  //
+  // Reduced motion: a plain heart fades in and out, nothing flies. Double-tapping again on a photo
+  // you already like still sends more hearts up, and a quick run of taps builds into a bigger
+  // stream, the way live-stream hearts do.
+  // ---------------------------------------------------------------------------------------------
+  var FX = (function () {
+    var canAnimate = typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function';
+    var PALETTE = ['#ff3d6e', '#ff5c86', '#ff8fab', '#ffb3c6', '#e8c767', '#ff2d55'];
+    var MAX_NODES = 140;           // never more than this many pieces on screen at once
+    var layer = null, live = 0, gid = 0, combo = 0, comboAt = 0;
+
+    function rand(a, b) { return a + Math.random() * (b - a); }
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+    // The layer lives in <body>; inside the full-screen album viewer it still sits on top (z-index).
+    function host() {
+      if (layer && layer.isConnected) return layer;
+      layer = document.createElement('div');
+      layer.className = 'ps-fx';
+      layer.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(layer);
+      return layer;
+    }
+    function heartSvg(fill) {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="' + fill + '" d="' +
+        'M12 21.2l-1.2-1.1C5.6 15.4 2.2 12.3 2.2 8.5 2.2 5.4 4.6 3 7.7 3c1.7 0 3.4.8 4.3 2.1C12.9 3.8 14.6 3 16.3 3c3.1 0 5.5 2.4 5.5 5.5 0 3.8-3.4 6.9-8.6 11.6L12 21.2z"/></svg>';
+    }
+    function gradHeart() {
+      var id = 'ps-hg-' + (++gid);
+      return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs>' +
+        '<linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1">' +
+        '<stop offset="0" stop-color="#ff8fab"/><stop offset="0.55" stop-color="#ff3d6e"/><stop offset="1" stop-color="#e0245e"/>' +
+        '</linearGradient></defs><path fill="url(#' + id + ')" stroke="#fff" stroke-width="1.1" stroke-linejoin="round" d="' +
+        'M12 21.2l-1.2-1.1C5.6 15.4 2.2 12.3 2.2 8.5 2.2 5.4 4.6 3 7.7 3c1.7 0 3.4.8 4.3 2.1C12.9 3.8 14.6 3 16.3 3c3.1 0 5.5 2.4 5.5 5.5 0 3.8-3.4 6.9-8.6 11.6L12 21.2z"/>' +
+        '<path d="M6.6 6.4c-1 .5-1.7 1.5-1.8 2.7" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.3" stroke-linecap="round"/></svg>';
+    }
+    // One piece: a centred box at (x, y) that removes itself when its animation ends.
+    function piece(cls, x, y, size, html, frames, timing) {
+      if (live >= MAX_NODES) return null;
+      var n = document.createElement('span');
+      n.className = 'ps-fx-p ' + cls;
+      n.style.left = x + 'px';
+      n.style.top = y + 'px';
+      n.style.width = n.style.height = size + 'px';
+      n.style.margin = (-size / 2) + 'px 0 0 ' + (-size / 2) + 'px';
+      if (html) n.innerHTML = html;
+      host().appendChild(n);
+      live++;
+      var done = false;
+      function end() { if (done) return; done = true; live--; n.remove(); }
+      if (!canAnimate) { setTimeout(end, 50); return n; }
+      var a = n.animate(frames, timing);
+      a.onfinish = end; a.oncancel = end;
+      setTimeout(end, (timing.duration || 0) + (timing.delay || 0) + 400); // belt and braces
+      return n;
+    }
+
+    function ring(x, y, size, color, dur) {
+      var n = piece('ps-fx-ring', x, y, size, '', [
+        { transform: 'scale(0.15)', opacity: 0.95, borderWidth: (size * 0.09) + 'px' },
+        { transform: 'scale(1)', opacity: 0, borderWidth: '1px' }
+      ], { duration: dur, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)', fill: 'forwards' });
+      if (n) n.style.borderColor = color;
+    }
+    function sparks(x, y, count, dist, size) {
+      var off = rand(0, 360);
+      for (var i = 0; i < count; i++) {
+        var ang = (off + (360 / count) * i + rand(-8, 8)) * Math.PI / 180;
+        var d = dist * rand(0.75, 1.15);
+        var dx = Math.cos(ang) * d, dy = Math.sin(ang) * d;
+        var s = size * rand(0.7, 1.2);
+        var n = piece('ps-fx-spark', x, y, s, '', [
+          { transform: 'translate(0,0) scale(0.4)', opacity: 1 },
+          { transform: 'translate(' + (dx * 0.8) + 'px,' + (dy * 0.8) + 'px) scale(1)', opacity: 1, offset: 0.55 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(0)', opacity: 0 }
+        ], { duration: rand(480, 620), easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'forwards', delay: 40 });
+        if (n) n.style.background = pick(PALETTE);
+      }
+    }
+    // A little heart that drifts up and sways from side to side, like a live-stream reaction.
+    function floater(x, y, size, rise, delay) {
+      var sway = rand(18, 46) * (Math.random() < 0.5 ? -1 : 1);
+      var tilt = rand(8, 22) * (sway < 0 ? -1 : 1);
+      var drift = rand(-30, 30);
+      piece('ps-fx-float', x + rand(-14, 14), y + rand(-8, 8), size, heartSvg(pick(PALETTE)), [
+        { transform: 'translate(0,0) scale(0.2) rotate(0deg)', opacity: 0 },
+        { transform: 'translate(' + (sway * 0.35) + 'px,' + (-rise * 0.12) + 'px) scale(1.1) rotate(' + (-tilt * 0.4) + 'deg)', opacity: 1, offset: 0.12 },
+        { transform: 'translate(' + sway + 'px,' + (-rise * 0.38) + 'px) scale(1) rotate(' + tilt + 'deg)', opacity: 1, offset: 0.4 },
+        { transform: 'translate(' + (-sway * 0.6 + drift) + 'px,' + (-rise * 0.7) + 'px) scale(0.9) rotate(' + (-tilt) + 'deg)', opacity: 0.85, offset: 0.72 },
+        { transform: 'translate(' + (sway * 0.3 + drift) + 'px,' + (-rise) + 'px) scale(0.7) rotate(' + (tilt * 0.5) + 'deg)', opacity: 0 }
+      ], { duration: rand(1500, 2100), delay: delay, easing: 'cubic-bezier(0.33, 0, 0.4, 1)', fill: 'both' });
+    }
+
+    function burst(x, y) {
+      var vw = window.innerWidth || 400;
+      var size = Math.round(Math.max(88, Math.min(150, vw * 0.28)));
+      if (reduceMotion || !canAnimate) {
+        piece('ps-fx-heart', x, y, size, gradHeart(), [
+          { opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }
+        ], { duration: 900, fill: 'forwards' });
+        return;
+      }
+      // Taps in quick succession build a bigger stream (up to a point).
+      var now = Date.now();
+      combo = now - comboAt < 1400 ? Math.min(combo + 1, 4) : 0;
+      comboAt = now;
+
+      var lift = y + size * 0.9 + 40;           // far enough to leave the top of the screen
+      var swayX = rand(-26, 26);
+      var spin = rand(-10, 10);
+      // The big heart: overshoots in, settles, takes a breath, then lifts off and floats away.
+      piece('ps-fx-heart', x, y, size, gradHeart(), [
+        { transform: 'translate(0,0) scale(0) rotate(' + (-spin) + 'deg)', opacity: 0, offset: 0 },
+        { transform: 'translate(0,0) scale(1.28) rotate(' + (spin * 0.5) + 'deg)', opacity: 1, offset: 0.13 },
+        { transform: 'translate(0,0) scale(0.9) rotate(0deg)', opacity: 1, offset: 0.22 },
+        { transform: 'translate(0,0) scale(1.04) rotate(0deg)', opacity: 1, offset: 0.3 },
+        { transform: 'translate(0,4px) scale(0.96, 1.04) rotate(0deg)', opacity: 1, offset: 0.4 },   // crouch before the lift
+        { transform: 'translate(' + (swayX * 0.6) + 'px,' + (-lift * 0.28) + 'px) scale(0.86) rotate(' + spin + 'deg)', opacity: 1, offset: 0.62 },
+        { transform: 'translate(' + (-swayX * 0.4) + 'px,' + (-lift * 0.62) + 'px) scale(0.7) rotate(' + (-spin * 0.6) + 'deg)', opacity: 0.9, offset: 0.82 },
+        { transform: 'translate(' + swayX + 'px,' + (-lift) + 'px) scale(0.5) rotate(' + spin + 'deg)', opacity: 0, offset: 1 }
+      ], { duration: 1850, easing: 'linear', fill: 'forwards' });
+      // A soft glow behind it, a shock ring and a spray of sparks as it lands.
+      piece('ps-fx-glow', x, y, size * 1.9, '', [
+        { transform: 'scale(0.3)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 0.85, offset: 0.25 },
+        { transform: 'scale(1.25)', opacity: 0 }
+      ], { duration: 750, easing: 'ease-out', fill: 'forwards' });
+      ring(x, y, size * 1.7, '#ff5c86', 560);
+      setTimeout(function () { ring(x, y, size * 2.3, 'rgba(255,255,255,0.7)', 650); }, 90);
+      sparks(x, y, 12, size * 0.85, Math.max(7, size * 0.07));
+      // The trail of little hearts, released as the big one lifts off.
+      var n = 6 + combo * 2;
+      for (var i = 0; i < n; i++) {
+        floater(x, y + size * 0.15, rand(16, 30), rand(Math.max(220, y * 0.55), Math.max(320, y + 60)), 520 + i * rand(55, 95));
+      }
+    }
+
+    function button(btn) {
+      if (reduceMotion || !canAnimate || !btn) return;
+      var icon = btn.querySelector('.ps-heart') || btn;
+      var r = icon.getBoundingClientRect();
+      if (!r.width) return;
+      var x = r.left + r.width / 2, y = r.top + r.height / 2;
+      ring(x, y, 54, '#ff5c86', 480);
+      sparks(x, y, 8, 30, 5);
+      for (var i = 0; i < 4; i++) floater(x, y - 6, rand(11, 18), rand(110, 190), 120 + i * 110);
+    }
+
+    // The count slides out and the new one slides in from below (or above when it goes down).
+    function roll(numEl, up) {
+      if (reduceMotion || !canAnimate || !numEl) return;
+      numEl.animate([
+        { transform: 'translateY(' + (up ? '70%' : '-70%') + ')', opacity: 0 },
+        { transform: 'translateY(0)', opacity: 1 }
+      ], { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1.2)' });
+    }
+
+    function buzz() {
+      try { if (coarse && navigator.vibrate) navigator.vibrate(12); } catch (e) { /* not available */ }
+    }
+
+    return { burst: burst, button: button, roll: roll, buzz: buzz };
+  })();
+
+  // ---------------------------------------------------------------------------------------------
   // Shared state: counts for every photo, who the viewer is, and the like queue
   // ---------------------------------------------------------------------------------------------
   var S = {
@@ -301,29 +474,42 @@
       if (!S.viewer.member) { nudge(); return; }
       var want = !counts(photo).liked;
       setLike(photo, want);
-      if (want) pop(bar.querySelector('.ps-heart'));
+      FX.roll(bar.querySelector('[data-ps-likes]'), want);
+      if (want) {
+        pop(bar.querySelector('.ps-heart'));
+        FX.button(bar.querySelector('[data-ps-like]'));
+        FX.buzz();
+      } else {
+        unpop(bar.querySelector('.ps-heart'));
+      }
       announce(want ? 'Liked' : 'Like removed');
+    }
+    function unpop(heartEl) {
+      if (reduceMotion || !heartEl) return;
+      heartEl.classList.remove('is-pop', 'is-unpop'); void heartEl.offsetWidth; heartEl.classList.add('is-unpop');
     }
     function pop(heartEl) {
       if (reduceMotion || !heartEl) return;
-      heartEl.classList.remove('is-pop'); void heartEl.offsetWidth; heartEl.classList.add('is-pop');
+      heartEl.classList.remove('is-pop', 'is-unpop'); void heartEl.offsetWidth; heartEl.classList.add('is-pop');
     }
-    // Double-tap / double-click on the photo: always likes (never unlikes), with a heart burst.
+    // Double-tap / double-click on the photo: always likes (never unlikes). A big heart springs up
+    // where the finger was and floats off the top of the screen; tapping again sends more hearts.
     function likeFromGesture(host, x, y) {
       if (!photo || S.disabled) return;
       if (!S.viewer.member) { nudge(); return; }
-      if (!counts(photo).liked) { setLike(photo, true); announce('Liked'); }
+      if (!counts(photo).liked) {
+        setLike(photo, true);
+        FX.roll(bar.querySelector('[data-ps-likes]'), true);
+        announce('Liked');
+      }
       pop(bar.querySelector('.ps-heart'));
-      if (reduceMotion || !host) return;
-      var r = host.getBoundingClientRect();
-      var b = document.createElement('span');
-      b.className = 'ps-burst';
-      b.innerHTML = svg(HEART, 0);
-      b.style.left = ((x == null ? r.left + r.width / 2 : x) - r.left) + 'px';
-      b.style.top = ((y == null ? r.top + r.height / 2 : y) - r.top) + 'px';
-      if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-      host.appendChild(b);
-      setTimeout(function () { b.remove(); }, 900);
+      FX.buzz();
+      var r = host ? host.getBoundingClientRect() : null;
+      if (x == null || y == null) {
+        if (!r) return;
+        x = r.left + r.width / 2; y = r.top + r.height / 2;
+      }
+      FX.burst(x, y);
     }
 
     bar.addEventListener('click', function (e) {
