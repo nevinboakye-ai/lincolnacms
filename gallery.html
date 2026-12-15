@@ -10,7 +10,7 @@
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
 <link rel="stylesheet" href="css/christmas.css?v=20261215-2">
-<link rel="stylesheet" href="css/modern.css?v=20261215-3">
+<link rel="stylesheet" href="css/modern.css?v=20261215-4">
 <link rel="stylesheet" href="css/event-albums.css?v=20261211-1">
 <link rel="stylesheet" href="css/photo-social.css?v=20261215-1">
 </head>
@@ -420,6 +420,60 @@
           social.likeFromGesture(stage, e.clientX, e.clientY);
         } else { lastTap = now; lastX = e.clientX; lastY = e.clientY; }
       });
+
+      // Swipe (or drag with the mouse) side to side to move through the photos, like the homepage card stack. The
+      // photo follows your finger, tilts a little, and flies off; the next one slides in from the other side.
+      // Vertical swipes still scroll the page, and the arrow buttons work as before.
+      (function swipe() {
+        var sx = 0, sy = 0, dx = 0, t0 = 0, mode = '', pid = null, settling = false;
+        stage.style.touchAction = 'pan-y';
+        function set(tf, anim) {
+          stageImg.style.transition = anim ? 'opacity 500ms ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+          stageImg.style.transform = tf;
+        }
+        stage.addEventListener('pointerdown', function (e) {
+          if (settling || order.length < 2 || e.button > 0 || e.target.closest('button, a')) return;
+          sx = e.clientX; sy = e.clientY; dx = 0; t0 = Date.now(); mode = 'maybe'; pid = e.pointerId;
+        });
+        stage.addEventListener('pointermove', function (e) {
+          if (!mode || e.pointerId !== pid) return;
+          var mx = e.clientX - sx, my = e.clientY - sy;
+          if (mode === 'maybe') {
+            if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+            if (Math.abs(my) > Math.abs(mx)) { mode = ''; return; }
+            mode = 'drag';
+            window.clearInterval(timer); timer = null; // no autoplay step mid-swipe
+            stage.classList.add('is-swiping');
+            try { stage.setPointerCapture(pid); } catch (err) { /* ignore */ }
+          }
+          dx = mx;
+          set('translate3d(' + dx + 'px,0,0) rotate(' + (dx / 40) + 'deg)', false);
+        });
+        function end() {
+          if (mode !== 'drag') { mode = ''; return; }
+          mode = '';
+          stage.classList.remove('is-swiping');
+          lastTap = 0; // a swipe is never half of a double-tap like
+          var w = stage.offsetWidth, fast = Math.abs(dx) > 40 && Date.now() - t0 < 260;
+          if (Math.abs(dx) < w * 0.22 && !fast) { set('', true); resetTimer(); return; }
+          var dir = dx < 0 ? 1 : -1; // swipe left = next photo
+          settling = true;
+          set('translate3d(' + (-dir * w * 1.1) + 'px,0,0) rotate(' + (-dir * 10) + 'deg)', true);
+          window.setTimeout(function () {
+            held = false;
+            set('translate3d(' + (dir * w * 0.35) + 'px,0,0)', false);
+            show(index + dir);
+            resetTimer();
+            void stageImg.offsetWidth;
+            set('', true);
+            settling = false;
+          }, reduceMotion ? 0 : 220);
+        }
+        stage.addEventListener('pointerup', end);
+        stage.addEventListener('pointercancel', end);
+        // A swipe that ends on the photo must not also count as a click.
+        stage.addEventListener('click', function (e) { if (Date.now() - t0 < 400 && Math.abs(dx) > 8) { e.preventDefault(); e.stopPropagation(); } }, true);
+      })();
 
       show(index);
       resetTimer();

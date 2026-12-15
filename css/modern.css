@@ -594,3 +594,13 @@ html.gsheet-open .consent-banner { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .is-stack > .impact-card { transition: none; }
 }
+
+/* Homepage Events carousel (and any [data-carousel-track]): side to side only. overflow-x: auto quietly made the
+   track scroll up and down a few pixels too (a lifted card on hover pokes out of it); that inner wobble is gone, and
+   a vertical swipe or wheel on the cards now just scrolls the page. */
+.carousel-track { overflow-y: hidden; overscroll-behavior-x: contain; padding-block: 6px; margin-block: -6px; }
+
+/* Gallery: the photo can be swiped (or dragged) side to side. */
+.gallery-stage { cursor: grab; -webkit-user-select: none; user-select: none; }
+.gallery-stage.is-swiping { cursor: grabbing; }
+.gallery-stage-img { -webkit-user-drag: none; will-change: transform; }
