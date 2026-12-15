@@ -9,10 +9,8 @@
 <meta name="description" content="LACMS is the student-led community for African and Caribbean heritage students pursuing medicine and healthcare careers at the University of Lincoln.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261211-hdr">
-<link rel="stylesheet" href="css/christmas.css?v=20261207-3">
-<link rel="stylesheet" href="css/modern.css?v=20261215-1">
-<link rel="stylesheet" href="css/home-deck.css?v=20261215-1">
-<script>try{if(window.matchMedia&&matchMedia('(max-width: 760px)').matches)document.documentElement.classList.add('hdeck-on');}catch(e){}</script>
+<link rel="stylesheet" href="css/christmas.css?v=20261215-1">
+<link rel="stylesheet" href="css/modern.css?v=20261215-2">
 <link rel="stylesheet" href="css/about-founders.css?v=20261215-home">
 </head>
 <body>
@@ -119,7 +117,7 @@
 
 <main id="main">
 
-  <section class="hero" data-hcard="hero">
+  <section class="hero">
     <img class="hero-bg" src="Media/ACMS%20Gallery/hero.jpg" alt="" aria-hidden="true">
     <div class="hero-scrim" aria-hidden="true"></div>
     <div class="hero-content">
@@ -141,7 +139,7 @@
     </div>
   </section>
 
-  <section class="wsb-wrap" aria-label="LACMS Winter Social" data-ws-banner data-hcard="winter">
+  <section class="wsb-wrap" aria-label="LACMS Winter Social" data-ws-banner>
     <div class="container">
       <a class="wsb" href="winter-social.html">
         <span class="wsb-ico" aria-hidden="true">🎄</span>
@@ -163,7 +161,9 @@
     <script>(function () { if (Date.now() > Date.parse('2026-12-11T00:00:00Z')) { var b = document.querySelector('[data-ws-banner]'); if (b) b.hidden = true; } })();</script>
   </section>
 
-  <section class="section founders-film" id="founders" aria-labelledby="founders-title" data-hcard="founders">
+  <!-- On desktop the Founders film and "We've launched" sit side by side (css/modern.css, .home-intro) -->
+  <div class="home-intro">
+  <section class="section founders-film" id="founders" aria-labelledby="founders-title">
     <div class="container">
       <div class="section-head">
         <span class="eyebrow">Where it started</span>
@@ -177,7 +177,7 @@
     </div>
   </section>
 
-  <section class="launch-countdown" data-hcard="launch">
+  <section class="launch-countdown">
     <div class="container launch-countdown-inner">
       <div class="launch-countdown-text">
         <span class="launch-countdown-eyebrow">We’ve launched</span>
@@ -186,8 +186,9 @@
       <div class="launch-countdown-timer" id="launch-countdown" aria-live="polite"><span class="launch-countdown-live">We’re officially live!</span></div>
     </div>
   </section>
+  </div>
 
-  <section class="section home-wwa" data-hcard="who">
+  <section class="section home-wwa">
     <div class="container">
       <div class="hero-grid">
         <a class="hero-media wwa-carousel" style="order:2;" href="gallery.html" aria-label="View the LACMS photo gallery">
@@ -245,7 +246,7 @@
     </div>
   </section>
 
-  <section class="section section--muted carousel-section" data-hcard="events">
+  <section class="section section--muted carousel-section">
     <div class="container">
       <div class="section-head">
         <span class="eyebrow">This year at LACMS</span>
@@ -340,7 +341,7 @@
     </div>
   </section>
 
-  <section class="section impact-section impact-section--stats" data-hcard="impact">
+  <section class="section impact-section impact-section--stats">
     <div class="container">
       <div class="impact-grid">
 
@@ -370,9 +371,9 @@
     </div>
   </section>
 
-  <section class="section impact-section impact-section--features" data-hcard="features" aria-label="What LACMS offers">
+  <section class="section impact-section impact-section--features" aria-label="What LACMS offers">
     <div class="container">
-      <div class="impact-grid impact-grid--deck" data-deck="tablet">
+      <div class="impact-grid impact-grid--deck" data-stack>
 
         <a class="impact-card impact-card--perks" href="member-login.html" id="perks-impact-card">
           <svg class="impact-illustration" viewBox="0 0 200 160" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -391,6 +392,27 @@
           <span class="impact-badge impact-badge--purple" id="perks-impact-badge">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
             LACMS members exclusive
+          </span>
+        </a>
+
+        <a class="impact-card impact-card--opportunity" href="sankofa.html">
+          <svg class="impact-illustration" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M60 120 C60 90 85 75 110 78 C135 81 150 100 148 122 C146 144 125 158 100 156 C78 154 60 142 60 120 Z"/>
+            <path d="M118 82 C130 60 120 35 95 30 C80 27 68 35 65 48"/>
+            <path d="M65 48 L48 44 L64 38 Z"/>
+            <circle cx="88" cy="38" r="3" fill="currentColor" stroke="none"/>
+            <path d="M92 156 L90 182"/>
+            <path d="M82 190 L90 182 L100 188"/>
+            <path d="M148 122 C168 112 182 118 190 132"/>
+            <path d="M146 132 C166 128 180 138 184 152"/>
+            <path d="M140 142 C158 144 168 158 168 170"/>
+          </svg>
+          <span class="impact-eyebrow">Featured Opportunity</span>
+          <h3 class="impact-title">Sankofa Mentorship</h3>
+          <hr class="impact-rule">
+          <p class="impact-desc">With an established network of 30+ senior Doctors, Pharmacists, Ward Managers, and other healthcare professionals, we provide direct access and opportunities for research, work placements, and expert guidance through our Sankofa Mentorship Programme.</p>
+          <span class="impact-badge impact-badge--green">
+            <span class="impact-badge-dot" aria-hidden="true"></span> Applications open
           </span>
         </a>
 
@@ -416,27 +438,6 @@
           <span class="impact-badge impact-badge--gold">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
             Date to be announced
-          </span>
-        </a>
-
-        <a class="impact-card impact-card--opportunity" href="sankofa.html">
-          <svg class="impact-illustration" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M60 120 C60 90 85 75 110 78 C135 81 150 100 148 122 C146 144 125 158 100 156 C78 154 60 142 60 120 Z"/>
-            <path d="M118 82 C130 60 120 35 95 30 C80 27 68 35 65 48"/>
-            <path d="M65 48 L48 44 L64 38 Z"/>
-            <circle cx="88" cy="38" r="3" fill="currentColor" stroke="none"/>
-            <path d="M92 156 L90 182"/>
-            <path d="M82 190 L90 182 L100 188"/>
-            <path d="M148 122 C168 112 182 118 190 132"/>
-            <path d="M146 132 C166 128 180 138 184 152"/>
-            <path d="M140 142 C158 144 168 158 168 170"/>
-          </svg>
-          <span class="impact-eyebrow">Featured Opportunity</span>
-          <h3 class="impact-title">Sankofa Mentorship</h3>
-          <hr class="impact-rule">
-          <p class="impact-desc">With an established network of 30+ senior Doctors, Pharmacists, Ward Managers, and other healthcare professionals, we provide direct access and opportunities for research, work placements, and expert guidance through our Sankofa Mentorship Programme.</p>
-          <span class="impact-badge impact-badge--green">
-            <span class="impact-badge-dot" aria-hidden="true"></span> Applications open
           </span>
         </a>
 
@@ -467,7 +468,7 @@
     </div>
   </section>
 
-  <section class="section section--muted home-motm" data-hcard="motm">
+  <section class="section section--muted home-motm">
     <div class="container">
       <a class="motm-teaser" href="motm.html">
         <div class="motm-teaser-top">
@@ -496,7 +497,7 @@
     <p class="section-foot-note rule-flanked" style="margin-block: var(--space-4);">Open to every course and background</p>
   </div>
 
-  <section class="cta-band" data-hcard="join">
+  <section class="cta-band">
     <div class="container">
       <span class="eyebrow">Join us</span>
       <h2>Ready to find your people?</h2>
@@ -586,6 +587,6 @@
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-186"></script>
 <script src="js/privacy.js?v=20261202-2"></script>
-<script src="js/home-deck.js?v=20261215-1"></script>
+<script src="js/impact-stack.js?v=20261215-1"></script>
 </body>
 </html>
