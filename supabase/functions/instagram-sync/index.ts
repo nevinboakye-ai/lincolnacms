@@ -278,11 +278,11 @@ async function captureStories(admin: SupabaseClient, token: string, started: num
   // deno-lint-ignore no-explicit-any
   const body: any = await ig(ACCOUNT + '/stories', token, { fields: 'id,media_type,media_url,thumbnail_url,permalink,timestamp', limit: '100' });
   const live: IgStory[] = body.data || [];
-  if (!live.length) return { live: 0, saved: 0 };
+  if (!live.length) return { live: 0, saved: 0, failed: 0, error: null };
   const { data: have, error } = await admin.from('news_story_archive').select('instagram_media_id').in('instagram_media_id', live.map((s) => s.id));
   if (error) throw new Friendly('The story archive isn\'t set up yet: run db/migrations/149-news-story-archive.sql in Supabase.');
   const known = new Set((have || []).map((r: { instagram_media_id: string }) => r.instagram_media_id));
-  let saved = 0;
+  let saved = 0, failed = 0, firstError = '';
   for (const st of live) {
     if (known.has(st.id) || Date.now() - started > TIME_BUDGET_MS) continue;
     const base = 'archive/' + crypto.randomUUID();
@@ -292,7 +292,7 @@ async function captureStories(admin: SupabaseClient, token: string, started: num
       let main = '', thumb = '', kind: 'image' | 'video' = isVideo ? 'video' : 'image';
       let size: { w: number; h: number } | null = null;
       const still = isVideo ? st.thumbnail_url : st.media_url;
-      if (!still) continue;
+      if (!still) { failed++; firstError = firstError || 'Instagram didn\'t share the picture for one story.'; continue; }
       const im = await download(still);
       size = imageSize(im.bytes);
       const [ix, it] = extFor(im.type, 'image');
@@ -317,9 +317,12 @@ async function captureStories(admin: SupabaseClient, token: string, started: num
     } catch (e) {
       if (files.length) await admin.storage.from(BUCKET).remove(files);
       if (e instanceof BadToken) throw e;
+      failed++;
+      firstError = firstError || ((e as { message?: string })?.message || String(e));
     }
   }
-  return { live: live.length, saved };
+  if (failed && !saved) throw new Friendly('Couldn\'t save ' + failed + (failed === 1 ? ' story' : ' stories') + ': ' + firstError);
+  return { live: live.length, saved, failed, error: failed ? firstError : null };
 }
 
 // ---- Sync -----------------------------------------------------------------------------------------------------------
@@ -500,7 +503,16 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'capture_stories') {
-      return json({ ok: true, ...(await captureStories(admin, token, started)) });
+      const { data: c0 } = await admin.from('instagram_connection').select('last_sync_result').eq('id', 1).single();
+      const prev = (c0 && c0.last_sync_result) || {};
+      try {
+        const r = await captureStories(admin, token, started);
+        await admin.from('instagram_connection').update({ last_sync_result: { ...prev, stories: r.saved, stories_live: r.live, stories_error: null, stories_checked_at: new Date().toISOString() } }).eq('id', 1);
+        return json({ ok: true, ...r });
+      } catch (e) {
+        if (!(e instanceof BadToken)) await admin.from('instagram_connection').update({ last_sync_result: { ...prev, stories_error: (e as Error).message || String(e), stories_checked_at: new Date().toISOString() } }).eq('id', 1);
+        throw e;
+      }
     }
 
     if (action === 'sync') {
@@ -516,9 +528,9 @@ Deno.serve(async (req) => {
       let synced = 0, failed = 0, missing = 0;
       let lastErr = '';
       // Stories first: they disappear from Instagram after 24 hours, posts don't.
-      let stories: number | null = null;
-      try { stories = (await captureStories(admin, token, started)).saved; }
-      catch (e) { if (e instanceof BadToken) throw e; if (!/archive isn't set up/.test((e as Error).message || '')) lastErr = 'Saving stories: ' + ((e as Error).message || String(e)); }
+      let stories: number | null = null, storiesLive: number | null = null, storiesError: string | null = null;
+      try { const c = await captureStories(admin, token, started); stories = c.saved; storiesLive = c.live; }
+      catch (e) { if (e instanceof BadToken) throw e; storiesError = (e as Error).message || String(e); }
       for (const p of due || []) {
         if (Date.now() - started > TIME_BUDGET_MS) break;
         try { await syncPost(admin, token, p.id, p.instagram_media_id); synced++; }
@@ -530,7 +542,7 @@ Deno.serve(async (req) => {
           await admin.from('news_posts').update({ ig_synced_at: new Date().toISOString() }).eq('id', p.id);
         }
       }
-      const result = { synced, failed, missing, stories, waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
+      const result = { synced, failed, missing, stories, stories_live: storiesLive, stories_error: storiesError, stories_checked_at: new Date().toISOString(), waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
       await admin.from('instagram_connection').update({
         last_sync_at: new Date().toISOString(), last_sync_result: result,
         ...(lastErr ? { last_error: lastErr, last_error_at: new Date().toISOString() } : { last_error: null, last_error_at: null })
