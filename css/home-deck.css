@@ -1,0 +1,243 @@
+/* =========================================================
+   Homepage card stack on phones (js/home-deck.js)
+
+   Everything is scoped to html.hdeck-on, which is only ever set on
+   index.html at 760px wide or narrower. Each [data-hcard] section becomes
+   a full-height card pinned under the header; the next card slides up over
+   it and the one underneath sinks back (--depth 0 to 2).
+   ========================================================= */
+
+html.hdeck-on {
+  --deck-gap: 16px;
+  --deck-top: calc(var(--header-h) + var(--deck-gap));
+  --card-h: calc(100vh - var(--deck-top) - var(--dock-clear) - 2px);
+  scroll-snap-type: y mandatory;
+  scroll-padding-top: calc(var(--deck-top) - var(--deck-gap));
+  scroll-padding-bottom: 0;
+}
+@supports (height: 100svh) {
+  html.hdeck-on { --card-h: calc(100svh - var(--deck-top) - var(--dock-clear) - 2px); }
+}
+
+/* The spacer before each card is also its snap point (see js/home-deck.js for why). */
+html.hdeck-on .hdeck-snap {
+  display: block;
+  height: var(--deck-gap);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  pointer-events: none;
+}
+html.hdeck-on .hdeck-snap--foot { height: 28px; }
+
+html.hdeck-on main > .hcard {
+  position: sticky;
+  top: var(--deck-top);
+  height: var(--card-h);
+  min-height: 0;
+  margin: 0 10px;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  scrollbar-width: none;
+  border-radius: 30px;
+  border: 1px solid var(--glass-border);
+  background-color: var(--color-surface);
+  box-shadow: 0 -18px 40px -26px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  transform-origin: 50% 0;
+  transform: translate3d(0, calc(var(--depth, 0) * -9px), 0) scale(calc(1 - var(--depth, 0) * 0.045));
+  will-change: transform;
+  isolation: isolate;
+}
+html.hdeck-on main > .hcard::-webkit-scrollbar { display: none; }
+html.hdeck-on[data-theme="light"] main > .hcard { box-shadow: 0 -14px 34px -24px rgba(60, 45, 10, 0.45), 0 1px 0 rgba(255, 255, 255, 0.9) inset; }
+html.hdeck-on main > .hcard.is-buried { visibility: hidden; }
+
+/* The shade that dims a card as it sinks into the stack. */
+html.hdeck-on .hcard-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border-radius: inherit;
+  background: #050507;
+  opacity: calc(var(--depth, 0) * 0.32);
+  pointer-events: none;
+}
+html.hdeck-on[data-theme="light"] .hcard-shade { background: #3b3324; opacity: calc(var(--depth, 0) * 0.18); }
+
+/* Inside a card: tighter spacing everywhere. */
+html.hdeck-on main > .hcard > .container,
+html.hdeck-on main > .hcard .launch-countdown-inner { width: 100%; padding-inline: 20px; }
+html.hdeck-on main > .hcard .section-head { margin-bottom: 18px; }
+html.hdeck-on main > .hcard .section-head h2 { font-size: 1.85rem; }
+html.hdeck-on main > .hcard .eyebrow { font-size: 0.7rem; margin-bottom: 8px; }
+html.hdeck-on .home-foot-note { display: none; }
+html.hdeck-on .scroll-progress { display: none; }
+html.hdeck-on .back-to-top { display: none; }
+html.hdeck-on .site-footer { scroll-snap-align: none; }
+
+/* ---------- 1. Hero ---------- */
+html.hdeck-on main > .hero.hcard { justify-content: flex-end; padding: 0 0 50px; background-color: #0a0a0c; }
+html.hdeck-on .hero .hero-bg { object-position: center 40%; }
+html.hdeck-on .hero .hero-scrim {
+  background: linear-gradient(180deg, rgba(10, 10, 12, 0.05) 0%, rgba(10, 10, 12, 0.35) 32%, rgba(10, 10, 12, 0.88) 62%, rgba(10, 10, 12, 0.97) 100%);
+}
+html.hdeck-on .hero .hero-content { padding-inline: 20px; }
+html.hdeck-on .hero .eyebrow { font-size: 0.64rem; letter-spacing: 0.14em; line-height: 1.5; color: var(--on-scrim-gold); }
+html.hdeck-on .hero-heading { font-size: clamp(2.1rem, 10vw, 2.7rem); margin-bottom: 12px; color: var(--on-scrim-text); }
+html.hdeck-on .hero .tricolor-bar { margin-block: 4px 10px; }
+html.hdeck-on .hero-courses-label { margin-top: 0; font-size: 0.64rem; }
+html.hdeck-on .hero-courses { font-size: 0.74rem; line-height: 1.5; margin-bottom: 0; color: var(--on-scrim-text-muted); }
+html.hdeck-on .hero-actions { margin-top: 18px !important; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+html.hdeck-on .hero-actions .btn { padding: 0.8rem 1rem; font-size: 0.9rem; color: var(--on-scrim-text); }
+html.hdeck-on .hero-actions .btn-primary { grid-column: 1 / -1; color: var(--color-on-gold); }
+html.hdeck-on .hero-actions .btn-outline { border-color: var(--on-scrim-border); background: rgba(255, 255, 255, 0.08); }
+html.hdeck-on .hero .xmas-chip, html.hdeck-on .hero [class*="xmas-chip"] { transform: scale(0.9); transform-origin: left center; margin-bottom: 6px; }
+@media (max-height: 700px) {
+  html.hdeck-on .hero-courses-label, html.hdeck-on .hero-courses { display: none; }
+}
+
+/* "Swipe up" nudge */
+.hdeck-hint {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: opacity 0.4s var(--ease-out-soft), transform 0.4s var(--ease-out-soft);
+}
+.hdeck-hint svg { width: 15px; height: 15px; animation: hdeck-nudge 1.8s var(--ease-out-soft) infinite; }
+.hdeck-hint.is-gone { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
+@keyframes hdeck-nudge { 0%, 100% { transform: translateY(2px); } 50% { transform: translateY(-3px); } }
+
+/* ---------- Winter Social banner (only while it is on) ---------- */
+html.hdeck-on main > .wsb-wrap.hcard { padding: 0; background: radial-gradient(120% 140% at 0% 0%, #b02a30, #5b1013 70%); }
+html.hdeck-on .wsb { flex-direction: column; align-items: flex-start; box-shadow: none; background: none; padding: 28px 22px; }
+html.hdeck-on .wsb-ico { font-size: 3rem; }
+html.hdeck-on .wsb-body strong { font-size: 1.6rem; font-family: var(--font-display); }
+html.hdeck-on .wsb-go { width: 100%; text-align: center; }
+
+/* ---------- The Founders ---------- */
+html.hdeck-on main > .founders-film.hcard {
+  background-image: radial-gradient(120% 70% at 50% 0%, rgba(var(--gold-rgb), calc(0.14 * var(--tint-boost))), transparent 70%);
+}
+html.hdeck-on .founders-film .container { padding-inline: 14px !important; }
+html.hdeck-on .founders-film .section-head { padding-inline: 6px; }
+html.hdeck-on .founders-film .ff-card { border-radius: 22px; box-shadow: none; }
+
+/* ---------- We've launched ---------- */
+html.hdeck-on main > .launch-countdown.hcard { border: 1px solid rgba(var(--gold-light-rgb), calc(0.3 * var(--tint-boost))); text-align: left; }
+html.hdeck-on .launch-countdown-inner { gap: 22px; }
+html.hdeck-on .launch-countdown-eyebrow { font-size: 0.72rem; }
+html.hdeck-on .launch-countdown-title { font-size: 2.1rem; line-height: 1.1; }
+html.hdeck-on .launch-countdown-live { font-size: 1.5rem; display: inline-flex; align-items: center; gap: 10px; }
+html.hdeck-on .launch-countdown-live::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #6fcf97; box-shadow: 0 0 0 5px rgba(111, 207, 151, 0.18); animation: member-nav-dot-pulse 2.4s ease-in-out infinite; }
+
+/* ---------- Who we are: photos on top, story underneath ---------- */
+html.hdeck-on main > .home-wwa.hcard { justify-content: flex-start; }
+html.hdeck-on .home-wwa > .container { padding: 0 !important; }
+html.hdeck-on .home-wwa .hero-grid { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+html.hdeck-on .home-wwa .hero-media {
+  order: -1 !important;
+  flex: none;
+  aspect-ratio: auto;
+  height: calc(var(--card-h) * 0.3);
+  min-height: 150px;
+  border-radius: 0;
+}
+html.hdeck-on .home-wwa .wwa-carousel-hint { opacity: 1; transform: none; left: 14px; bottom: 12px; font-size: 0.74rem; padding: 6px 12px; }
+html.hdeck-on .home-wwa .hero-grid > div { padding: 18px 20px 20px; }
+html.hdeck-on .home-wwa h2 { font-size: 1.55rem; margin-bottom: 8px; }
+html.hdeck-on .home-wwa p { font-size: 0.86rem; line-height: 1.5; margin-bottom: 0; }
+html.hdeck-on .home-wwa .stat-row { margin-top: 14px !important; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+html.hdeck-on .home-wwa .stat-row > div { padding: 10px; border-radius: 14px; background: rgba(var(--gold-rgb), calc(0.07 * var(--tint-boost))); border: 1px solid rgba(var(--gold-light-rgb), calc(0.16 * var(--tint-boost))); }
+html.hdeck-on .home-wwa .stat-row > div[style*="display:none"], html.hdeck-on .home-wwa .stat-row > div[style*="display: none"] { display: none; }
+html.hdeck-on .home-wwa:has([data-active-member-count-item]:not([style*="none"])) .stat-row { grid-template-columns: repeat(2, 1fr); }
+html.hdeck-on .home-wwa .stat-num { font-size: 1.35rem; }
+html.hdeck-on .home-wwa .stat-label { font-size: 0.6rem; letter-spacing: 0.06em; line-height: 1.3; }
+html.hdeck-on .home-wwa .wwa-links { display: flex; flex-wrap: wrap; flex-direction: row; gap: 6px; margin-top: 14px; }
+html.hdeck-on .home-wwa .wwa-links .card-link {
+  padding: 7px 12px; border-radius: 999px; font-size: 0.76rem;
+  border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.04);
+}
+html.hdeck-on .home-wwa .wwa-links .card-link .icon { width: 13px; height: 13px; }
+
+/* ---------- Events carousel ---------- */
+html.hdeck-on main > .carousel-section.hcard { background-image: radial-gradient(100% 60% at 100% 0%, rgba(var(--green-rgb), calc(0.12 * var(--tint-boost))), transparent 70%); }
+html.hdeck-on .carousel-section .carousel-wrap { margin-inline: -20px; }
+html.hdeck-on .carousel-section .carousel-slide { min-height: 0; }
+
+/* ---------- Our impact ---------- */
+html.hdeck-on main > .impact-section--stats.hcard { background-image: radial-gradient(110% 60% at 0% 0%, rgba(var(--red-rgb), calc(0.14 * var(--tint-boost))), transparent 70%); }
+html.hdeck-on .impact-section--stats .impact-card { border: 0; background: none; box-shadow: none; padding: 0; min-height: 0; overflow: visible; }
+html.hdeck-on .impact-section--stats .impact-card::before { display: none; }
+html.hdeck-on .impact-section--stats .impact-eyebrow { font-size: 0.72rem; margin-bottom: 14px; }
+html.hdeck-on .impact-section--stats .impact-stats-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+html.hdeck-on .impact-section--stats .impact-stat {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 16px 18px;
+  border-radius: 20px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.035); text-align: left;
+}
+html.hdeck-on .impact-section--stats .impact-stat .icon { order: -1; width: 26px; height: 26px; margin: 0; }
+html.hdeck-on .impact-section--stats .impact-stat-num { font-size: 2rem; order: 2; }
+html.hdeck-on .impact-section--stats .impact-stat-label { order: 1; font-size: 0.95rem; text-align: left; margin: 0; }
+
+/* ---------- What you get (its own sideways deck inside the card) ---------- */
+html.hdeck-on main > .impact-section--features.hcard { background-image: radial-gradient(110% 60% at 100% 0%, rgba(var(--purple-rgb), calc(0.14 * var(--tint-boost))), transparent 70%); }
+html.hdeck-on .impact-section--features .container { padding-inline: 16px; }
+html.hdeck-on .impact-section--features .impact-grid--deck.is-deck { margin-inline: -16px; padding-inline: 16px !important; scroll-padding-inline: 16px; }
+html.hdeck-on .impact-section--features .impact-card { min-height: calc(var(--card-h) - 120px); max-height: 470px; justify-content: flex-start; padding: 22px 20px; }
+html.hdeck-on .impact-section--features .impact-grid--deck.is-deck > .impact-card { flex-basis: 88%; }
+html.hdeck-on .impact-section--features .impact-desc { -webkit-line-clamp: 7 !important; font-size: 0.86rem; }
+html.hdeck-on .impact-section--features .impact-badge { margin-top: auto; align-self: flex-start; }
+
+/* ---------- Member of the Semester ---------- */
+html.hdeck-on main > .home-motm.hcard { background-image: radial-gradient(110% 60% at 50% 0%, rgba(var(--gold-rgb), calc(0.12 * var(--tint-boost))), transparent 70%); }
+html.hdeck-on .home-motm .container { padding-inline: 14px; }
+html.hdeck-on .home-motm .motm-teaser { box-shadow: none; }
+
+/* ---------- Join ---------- */
+html.hdeck-on main > .cta-band.hcard { border: 1px solid rgba(var(--gold-light-rgb), calc(0.3 * var(--tint-boost))); background-image: radial-gradient(120% 80% at 50% 0%, rgba(var(--gold-rgb), calc(0.22 * var(--tint-boost))), transparent 70%); }
+html.hdeck-on .cta-band h2 { font-size: 2.2rem; }
+html.hdeck-on .cta-band-actions { display: grid; gap: 8px; }
+
+/* ---------- Progress dots ---------- */
+.hdeck-dots {
+  position: fixed;
+  z-index: 96;
+  right: 3px;
+  top: calc(var(--deck-top) + var(--card-h) / 2);
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  transition: opacity 0.3s var(--ease-out-soft);
+}
+.hdeck-dots.is-away { opacity: 0; pointer-events: none; }
+.hdeck-dots button { display: grid; place-items: center; width: 14px; height: 16px; padding: 0; border: 0; background: none; cursor: pointer; }
+.hdeck-dots span { width: 4px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.32); transition: height 0.4s var(--ease-spring), background 0.3s; }
+html[data-theme="light"] .hdeck-dots span { background: rgba(23, 20, 10, 0.22); }
+.hdeck-dots .is-on span { height: 14px; background: var(--color-gold-light); }
+html:not(.hdeck-on) .hdeck-dots { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.hdeck-on main > .hcard { transform: none; }
+  .hdeck-hint svg { animation: none; }
+}

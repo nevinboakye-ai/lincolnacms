@@ -1,0 +1,479 @@
+/* =========================================================
+   LACMS — modern layer (December 2026 redesign)
+
+   Loaded after css/styles.css (and css/christmas.css) on every page with
+   the site header. It does three things:
+
+   1. A calmer, more modern finish for the whole site: softer, rounder
+      shapes, pill buttons, glass surfaces, a faint ambient glow behind the
+      page, tighter display type and smooth page-to-page transitions.
+   2. The glass navigation dock at the bottom of the screen and its More
+      sheet (built by js/glass-nav.js). The old links in the top right and
+      the old full-screen menu are retired.
+   3. Lifts every floating button, toast and banner that used to sit at the
+      bottom edge so it clears the dock.
+
+   The homepage's swipeable card stack on phones lives in css/home-deck.css.
+   ========================================================= */
+
+/* ---------- Tokens ---------- */
+:root {
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 26px;
+  --radius-xl: 32px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+
+  /* Glass recipe, dark */
+  --glass-bg: rgba(20, 20, 24, 0.58);
+  --glass-bg-solid: rgba(20, 20, 24, 0.94);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.8), 0 2px 10px -4px rgba(0, 0, 0, 0.5);
+  --glass-blur: blur(22px) saturate(170%);
+
+  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 40%);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 22px 48px -30px rgba(0, 0, 0, 0.9);
+
+  /* Dock geometry (js/glass-nav.js). --dock-clear is how far from the bottom
+     edge anything else floating has to sit to stay clear of it. */
+  --dock-h: 66px;
+  --dock-gap: 12px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --dock-clear: 0px;
+}
+html.has-gnav { --dock-clear: calc(var(--dock-h) + var(--dock-gap) + var(--safe-b) + 10px); }
+@media (min-width: 901px) { :root { --dock-h: 62px; --dock-gap: 18px; } }
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --glass-bg: rgba(255, 255, 255, 0.62);
+    --glass-bg-solid: rgba(255, 255, 255, 0.96);
+    --glass-border: rgba(23, 20, 10, 0.09);
+    --glass-highlight: rgba(255, 255, 255, 0.8);
+    --glass-shadow: 0 22px 50px -24px rgba(60, 45, 10, 0.35), 0 2px 8px -4px rgba(60, 45, 10, 0.18);
+    --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 40%);
+    --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 20px 44px -30px rgba(60, 45, 10, 0.4);
+  }
+}
+:root[data-theme="light"] {
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-solid: rgba(255, 255, 255, 0.96);
+  --glass-border: rgba(23, 20, 10, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.8);
+  --glass-shadow: 0 22px 50px -24px rgba(60, 45, 10, 0.35), 0 2px 8px -4px rgba(60, 45, 10, 0.18);
+  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 40%);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 20px 44px -30px rgba(60, 45, 10, 0.4);
+}
+
+/* ---------- Page ---------- */
+
+/* styles.css trims sideways overflow with overflow-x: hidden on html and body, which quietly turns body into a
+   scroll container: nothing sticky could stick (not even the header, which was always meant to). 'clip' trims the
+   same overflow without that side effect, so the glass header stays at the top and the homepage card stack works. */
+html, body { overflow-x: clip; }
+
+/* A faint glow of the crest's colours behind everything, so plain sections
+   don't read as a flat black (or flat cream) slab. Painted once, fixed. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vmax 40vmax at 100% 0%, rgba(var(--gold-rgb), calc(0.07 * var(--tint-boost))), transparent 70%),
+    radial-gradient(50vmax 40vmax at 0% 100%, rgba(var(--red-rgb), calc(0.05 * var(--tint-boost))), transparent 70%),
+    radial-gradient(40vmax 30vmax at 0% 30%, rgba(var(--green-rgb), calc(0.04 * var(--tint-boost))), transparent 70%);
+}
+
+h1, h2 { letter-spacing: -0.02em; }
+h3 { letter-spacing: -0.01em; }
+.section-head h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.08; }
+
+.eyebrow { letter-spacing: 0.14em; }
+
+::selection { background: rgba(var(--gold-rgb), 0.35); color: inherit; }
+
+/* Everything that used to end at the bottom edge leaves room for the dock. */
+html.has-gnav body { padding-bottom: var(--dock-clear); }
+html.has-gnav { scroll-padding-bottom: var(--dock-clear); }
+
+/* Smooth cross-fade between pages where the browser can do it, with the dock
+   and header staying put rather than flashing. */
+@view-transition { navigation: auto; }
+.gnav { view-transition-name: lacms-dock; }
+.site-topbar { view-transition-name: lacms-header; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 260ms; animation-timing-function: var(--ease-out-soft); }
+::view-transition-group(lacms-dock), ::view-transition-group(lacms-header) { animation-duration: 300ms; animation-timing-function: var(--ease-out-soft); }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  border-radius: var(--radius-pill);
+  letter-spacing: 0.005em;
+  transition: background var(--dur-base) var(--ease-standard),
+              color var(--dur-base) var(--ease-standard),
+              border-color var(--dur-base) var(--ease-standard),
+              box-shadow var(--dur-base) var(--ease-standard),
+              transform 0.35s var(--ease-spring);
+}
+.btn:active { transform: scale(0.97); }
+.btn-outline {
+  background: rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+:root[data-theme="light"] .btn-outline { background: rgba(255, 255, 255, 0.55); }
+.btn-primary { box-shadow: 0 10px 26px -12px rgba(var(--gold-rgb), 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+
+/* ---------- Cards and surfaces ---------- */
+.card,
+.impact-card,
+.motm-teaser,
+.ff-card,
+.programme-card,
+.value-card,
+.timeline-item,
+.opp-card,
+.hub-card,
+.quick-link-card {
+  border-radius: var(--radius-lg);
+}
+.card {
+  background-image: var(--surface-sheen);
+  box-shadow: var(--card-shadow);
+}
+.impact-card { box-shadow: var(--card-shadow); }
+.ff-card { border-radius: var(--radius-xl); }
+
+/* Carousels and image tiles pick up the softer corners too. */
+.hero-media, .gallery-item, .carousel-slide { border-radius: var(--radius-lg); }
+
+/* ---------- Header: slim, glassy, no links ---------- */
+.site-header {
+  padding-block: 0.7rem;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+}
+.site-topbar.is-scrolled .site-header { background: var(--glass-bg-solid); }
+.site-header .brand-mark, .site-header .brand-mark-fallback { width: 42px; height: 42px; }
+.site-header .brand-name { font-size: 1.2rem; letter-spacing: 0.01em; }
+
+/* The links now live in the dock, at every width. */
+html.has-gnav .site-header .nav-links { display: none !important; }
+html.has-gnav .nav-toggle,
+html.has-gnav .mobile-drawer { display: none !important; }
+
+/* With the links gone there is room for Member login, Join and the theme
+   switch on any screen wider than a tablet. */
+@media (min-width: 901px) {
+  html.has-gnav .nav-primary { gap: var(--space-2); }
+  html.has-gnav .nav-cta { display: flex; }
+  html.has-gnav .header-inner .nav-cta-desktop { display: inline-flex; }
+  html.has-gnav .nav-primary .theme-toggle { display: inline-flex !important; }
+  html.has-gnav .member-nav-avatar,
+  html.has-gnav .member-nav-avatar.is-signed-in { display: none; }
+  html.has-gnav .nav-cta-desktop { padding: 0.62rem 1.25rem; font-size: 0.9rem; }
+}
+@media (max-width: 900px) {
+  html.has-gnav .site-header { padding-block: 0.55rem; }
+  html.has-gnav .site-header .brand-mark, html.has-gnav .site-header .brand-mark-fallback { width: 38px; height: 38px; }
+  html.has-gnav .site-header .brand-name { font-size: 1.12rem; }
+}
+@media (max-width: 900px) and (min-width: 641px) {
+  /* Tablets keep the full society name beside the crest. */
+  html.has-gnav .brand-text, html.has-gnav .brand-divider { display: flex; }
+  html.has-gnav .brand-divider { display: block; }
+}
+:root { --header-h: 70px; }
+@media (max-width: 900px) { :root { --header-h: 58px; } }
+
+/* =========================================================
+   Glass dock
+   ========================================================= */
+.gnav {
+  position: fixed;
+  z-index: 95;
+  left: 50%;
+  bottom: calc(var(--dock-gap) + var(--safe-b));
+  transform: translate3d(-50%, 0, 0);
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: var(--dock-h);
+  padding: 6px;
+  border-radius: 26px;
+  background: var(--glass-bg-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+  transition: height 0.45s var(--ease-out-soft), padding 0.45s var(--ease-out-soft), transform 0.45s var(--ease-out-soft),
+              opacity 0.3s var(--ease-out-soft), border-radius 0.45s var(--ease-out-soft), bottom 0.45s var(--ease-out-soft);
+  -webkit-tap-highlight-color: transparent;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .gnav { background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+}
+/* A thin bright rim along the top edge, like light catching glass. */
+.gnav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+:root[data-theme="light"] .gnav::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 50%); }
+
+.gnav-i {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.25s var(--ease-out-soft);
+}
+.gnav-svg { width: 23px; height: 23px; flex-shrink: 0; transition: transform 0.45s var(--ease-spring), color 0.25s; }
+.gnav-l { white-space: nowrap; line-height: 1; transition: opacity 0.25s var(--ease-out-soft), max-height 0.35s var(--ease-out-soft); max-height: 1.2em; }
+.gnav-i:hover { color: var(--color-text); }
+.gnav-i:active .gnav-svg { transform: scale(0.88); }
+.gnav-i.is-on { color: var(--color-text); }
+.gnav-i.is-on .gnav-svg { color: var(--color-gold-light); transform: translateY(-1px) scale(1.06); }
+.gnav-i:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+.gnav-ind {
+  position: absolute;
+  z-index: 0;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(var(--gold-light-rgb), 0.22), rgba(var(--gold-rgb), 0.08));
+  border: 1px solid rgba(var(--gold-light-rgb), 0.32);
+  box-shadow: 0 6px 18px -8px rgba(var(--gold-rgb), 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.5s var(--ease-spring), width 0.5s var(--ease-spring), opacity 0.25s;
+}
+:root[data-theme="light"] .gnav-ind {
+  background: linear-gradient(180deg, rgba(var(--gold-rgb), 0.26), rgba(var(--gold-rgb), 0.12));
+  border-color: rgba(var(--gold-rgb), 0.45);
+}
+:root[data-theme="light"] .gnav-i.is-on .gnav-svg { color: #8a6512; }
+
+.gnav-dot { position: absolute; top: 8px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--color-red); box-shadow: 0 0 0 2px var(--color-bg); }
+.gnav-dot[hidden] { display: none; }
+
+/* Phones and tablets: five tabs, full width (up to a comfortable max). */
+@media (max-width: 900px) {
+  .gnav { width: min(520px, calc(100% - 20px)); }
+  .gnav-i--wide { display: none; }
+  .gnav-i { order: var(--narrow-order, 0); padding: 0; }
+}
+/* Desktop: one dock with every section, no More. */
+@media (min-width: 901px) {
+  .gnav-i--narrow { display: none; }
+  .gnav { border-radius: 24px; }
+  .gnav-i { flex: 0 0 auto; min-width: 86px; padding: 0 14px; font-size: 0.7rem; }
+  .gnav-svg { width: 21px; height: 21px; }
+}
+
+/* Scrolling down tucks the dock smaller; scrolling up brings it back. */
+.gnav.is-compact { height: 52px; padding: 4px; }
+.gnav.is-compact .gnav-l { opacity: 0; max-height: 0; }
+.gnav.is-compact .gnav-ind { top: 4px; bottom: 4px; }
+@media (max-width: 900px) {
+  .gnav.is-compact { transform: translate3d(-50%, 0, 0) scale(0.94); }
+}
+
+/* Out of the way of the keyboard, and of the sheet. */
+html.gnav-typing .gnav { opacity: 0; transform: translate3d(-50%, 140%, 0); pointer-events: none; }
+
+/* =========================================================
+   More sheet
+   ========================================================= */
+.gsheet { position: fixed; inset: 0; z-index: 700; } /* above the seasonal snow (650) */
+.gsheet[hidden] { display: none; }
+.gsheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 5, 8, 0.5);
+  opacity: 0;
+  transition: opacity 0.4s var(--ease-out-soft);
+}
+.gsheet.is-open .gsheet-scrim { opacity: 1; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .gsheet-scrim { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); background: rgba(5, 5, 8, 0.38); }
+}
+.gsheet-panel {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + var(--safe-b));
+  max-width: 520px;
+  max-height: calc(100% - 40px - var(--safe-b));
+  margin-inline: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 16px 16px;
+  border-radius: 30px;
+  background: var(--glass-bg-solid);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.8), inset 0 1px 0 var(--glass-highlight);
+  transform: translate3d(0, calc(100% + 30px), 0);
+  transition: transform 0.5s var(--ease-out-soft);
+  outline: none;
+  touch-action: pan-y;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .gsheet-panel { background: var(--glass-bg); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); }
+  :root:not([data-theme="light"]) .gsheet-panel { background: rgba(22, 22, 27, 0.78); }
+  :root[data-theme="light"] .gsheet-panel { background: rgba(255, 255, 255, 0.82); }
+}
+.gsheet.is-open .gsheet-panel { transform: none; }
+.gsheet-grab { display: flex; justify-content: center; padding: 4px 0 6px; cursor: grab; }
+.gsheet-grab span { width: 40px; height: 5px; border-radius: 3px; background: var(--color-border-strong); }
+.gsheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 4px 12px; }
+.gsheet-title { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+.gsheet-x {
+  width: 36px; height: 36px; display: grid; place-items: center; flex-shrink: 0;
+  border-radius: 50%; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.06); color: var(--color-text-muted); cursor: pointer;
+}
+.gsheet-x .gnav-svg { width: 18px; height: 18px; }
+.gsheet-x:hover { color: var(--color-text); }
+
+.gsheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gsheet-link, .gsheet-hub {
+  display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px;
+  border-radius: 20px; text-decoration: none; color: var(--color-text);
+  background: rgba(255, 255, 255, 0.045); border: 1px solid var(--glass-border);
+  transition: background 0.2s, border-color 0.2s, transform 0.3s var(--ease-spring);
+}
+:root[data-theme="light"] .gsheet-link, :root[data-theme="light"] .gsheet-hub { background: rgba(255, 255, 255, 0.7); }
+.gsheet-link { flex-direction: column; align-items: flex-start; gap: 10px; }
+.gsheet-link:hover, .gsheet-hub:hover { border-color: rgba(var(--gold-light-rgb), 0.4); }
+.gsheet-link:active, .gsheet-hub:active { transform: scale(0.97); }
+.gsheet-link[aria-current="page"], .gsheet-hub[aria-current="page"] { border-color: rgba(var(--gold-light-rgb), 0.55); background: rgba(var(--gold-rgb), 0.12); }
+.gsheet-ico {
+  width: 38px; height: 38px; display: grid; place-items: center; flex-shrink: 0; border-radius: 12px;
+  color: var(--accent-ico, var(--color-gold-light)); background: rgba(var(--accent-ico-rgb, var(--gold-rgb)), calc(0.16 * var(--tint-boost)));
+}
+.gsheet-ico .gnav-svg { width: 21px; height: 21px; }
+.gsheet-ico--about { --accent-ico: var(--accent-blue); --accent-ico-rgb: var(--blue-rgb); }
+.gsheet-ico--programmes { --accent-ico: var(--accent-green); --accent-ico-rgb: var(--green-rgb); }
+.gsheet-ico--opportunities { --accent-ico: var(--accent-purple); --accent-ico-rgb: var(--purple-rgb); }
+.gsheet-ico--mots { --accent-ico: var(--color-gold-light); --accent-ico-rgb: var(--gold-rgb); }
+.gsheet-ico--hub { --accent-ico: var(--accent-red); --accent-ico-rgb: var(--red-rgb); }
+.gsheet-txt { display: grid; gap: 2px; min-width: 0; }
+.gsheet-txt b { font-size: 0.95rem; font-weight: 650; line-height: 1.2; }
+.gsheet-txt small { font-size: 0.76rem; line-height: 1.3; color: var(--color-text-muted); }
+.gsheet-hub { margin-top: 8px; }
+.gsheet-hub .gsheet-txt { flex: 1; }
+.gsheet-hub .member-nav-dot { margin-right: 6px; }
+.gsheet-go { color: var(--color-text-faint); }
+.gsheet-go .gnav-svg { width: 18px; height: 18px; }
+.gsheet-join { margin-top: 12px; min-height: 52px; }
+.gsheet-join .gnav-svg { width: 18px; height: 18px; }
+.gsheet-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gsheet-pref {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  border-radius: 999px; border: 1px solid var(--glass-border); background: rgba(255, 255, 255, 0.05);
+  color: var(--color-text-muted); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+}
+.gsheet-pref .gnav-svg { width: 17px; height: 17px; }
+.gsheet-pref:hover { color: var(--color-text); }
+.gsheet-pref-ico { display: inline-flex; }
+.gsheet-pref[aria-pressed="false"] .gsheet-pref-ico--moon, .gsheet-pref[aria-pressed="true"] .gsheet-pref-ico--sun { display: none; }
+
+/* Each tile settles in, one after another, as the sheet opens. */
+.gsheet.is-open .gsheet-link, .gsheet.is-open .gsheet-hub, .gsheet.is-open .gsheet-join {
+  animation: gsheet-in 0.5s var(--ease-out-soft) both;
+  animation-delay: calc(60ms + var(--i, 4) * 35ms);
+}
+@keyframes gsheet-in { from { opacity: 0; transform: translateY(12px); } }
+
+html.gsheet-open, html.gsheet-open body { overflow: hidden; }
+@media (min-width: 901px) { .gsheet { display: none !important; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gnav, .gnav-ind, .gsheet-panel, .gsheet-scrim, .gnav-svg { transition: none !important; }
+  .gsheet.is-open .gsheet-link, .gsheet.is-open .gsheet-hub, .gsheet.is-open .gsheet-join { animation: none; }
+  .gnav.is-compact { transform: translate3d(-50%, 0, 0); }
+}
+
+/* =========================================================
+   Everything else that floats at the bottom clears the dock
+   ========================================================= */
+html.has-gnav .back-to-top { bottom: calc(var(--dock-clear) + 4px); }
+html.has-gnav .chat-launcher { bottom: calc(var(--dock-clear) + 4px); }
+html.has-gnav .chat-dock { bottom: calc(var(--dock-clear) + 74px); height: min(620px, calc(100vh - 140px - var(--dock-clear))); }
+html.has-gnav .chat-toasts,
+html.has-gnav .live-toasts,
+html.has-gnav .sk-toast,
+html.has-gnav .ev-toast,
+html.has-gnav .cm-toast,
+html.has-gnav .sh-toasts,
+html.has-gnav .jy-toasts,
+html.has-gnav .fbb-toast,
+html.has-gnav .ig-toast,
+html.has-gnav .ps-toast,
+html.has-gnav .eig-toast,
+html.has-gnav .ch-toast,
+html.has-gnav .va-toast { bottom: calc(var(--dock-clear) + 8px); }
+html.has-gnav .consent-banner { bottom: calc(var(--dock-clear) + 4px); }
+html.has-gnav .nudge-pill,
+html.has-gnav .network-selection-bar,
+html.has-gnav .fbb-dock,
+html.has-gnav .ea-selbar,
+html.has-gnav .ap-fab,
+html.has-gnav .va-pill { bottom: calc(var(--dock-clear) + 4px); }
+/* Back to top sits above the chat button when both are on the page. */
+html.has-gnav .chat-launcher ~ .back-to-top,
+html.has-gnav body:has(.chat-launcher) .back-to-top { bottom: calc(var(--dock-clear) + 70px); }
+/* The admin "view as" bar is pinned to the very bottom: the dock sits on top of it. */
+html.has-gnav body:has(.va-bar) .gnav { bottom: calc(var(--dock-gap) + var(--safe-b) + 56px); }
+
+/* The consent banner and the open sheet share the bottom of the screen: the sheet wins. */
+html.gsheet-open .consent-banner { visibility: hidden; }
+
+/* ---------- Footer ---------- */
+.site-footer { border-top: 1px solid var(--glass-border); }
+.social-btn { border-radius: 50%; }
+
+/* =========================================================
+   Homepage pieces that now live in a different place
+   ========================================================= */
+.impact-section--stats { padding-bottom: var(--space-4); }
+.impact-section--features { padding-top: 0; }
+/* The Founders film now opens the homepage, so it gets a little more air on a wide screen. */
+.founders-film .section-head { text-align: left; }
+@media (min-width: 901px) {
+  #founders.founders-film { padding-block: var(--space-6) var(--space-5); }
+}
