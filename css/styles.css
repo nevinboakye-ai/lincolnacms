@@ -1596,6 +1596,10 @@ a.impact-card:focus-visible {
 
 .carousel-slide--flagship .card-title { color: var(--color-gold-light); }
 
+/* Homepage carousel: events that have finished (js/home-events.js) sit back a little. */
+.carousel-slide--past > * { opacity: 0.62; transition: opacity var(--dur-base, 0.2s) ease; }
+.carousel-slide--past:hover > *, .carousel-slide--past:focus-visible > * { opacity: 1; }
+
 .carousel-slide--flagship::after {
   content: '';
   position: absolute;
