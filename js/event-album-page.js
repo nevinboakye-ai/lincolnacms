@@ -82,6 +82,13 @@
     }
     return a;
   }
+  // Not started yet (local date). Events with no date set aren't treated as upcoming.
+  function isUpcoming() {
+    if (!event || !event.starts_on) return false;
+    var d = new Date();
+    var today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return event.starts_on > today;
+  }
   function countText(n) { return n === 1 ? '1 photo' : n + ' photos'; }
   function visiblePhotos() { return manager ? photos : photos.filter(function (p) { return p.is_active; }); }
   function toast(message, isError) {
@@ -266,7 +273,9 @@
     if (!list.length) {
       emptyEl.innerHTML = '<span class="ea-empty-icon" aria-hidden="true">' + I.camera + '</span>' +
         (manager ? '<p><strong>No photos yet.</strong> Add the first ones above and they\'ll show on the event\'s card straight away.</p>'
-          : '<p><strong>No photos from this event yet.</strong> Check back soon, or see the <a href="gallery.html">Gallery</a>.</p>');
+          : isUpcoming()
+            ? '<p><strong>This event hasn\'t happened yet.</strong> Photos and Instagram from the day will appear here afterwards. Until then, see the <a href="events.html#' + esc(event.slug) + '">event details</a> or past events in the <a href="gallery.html">Gallery</a>.</p>'
+            : '<p><strong>No photos from this event yet.</strong> Check back soon, or see the <a href="gallery.html">Gallery</a>.</p>');
     }
     renderSelectBar();
   }
