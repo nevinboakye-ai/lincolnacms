@@ -429,3 +429,16 @@ body.ea-has-selbar .ea-toast { bottom: 96px; }
 .evx-ig-ring { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: conic-gradient(from 210deg, #f9ce34, #ee2a7b, #6228d7, #ee2a7b, #f9ce34); }
 .evx-ig-ring .icon { width: 15px; height: 15px; }
 @media (max-width: 700px) { .evx { margin: 8px 0 6px; } .evx-story strong { font-size: 0.88rem; } }
+
+/* ---------- Events page: "Explore the event" on every card (js/event-explore.js) ---------- */
+.ev-explore-btn { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; border-color: rgba(var(--gold-rgb), 0.55); }
+.ev-explore-btn .icon { flex: none; width: 17px; height: 17px; color: var(--color-gold); transition: transform 0.35s var(--ease-standard); }
+.ev-explore-btn:hover .icon, .ev-explore-btn:focus-visible .icon { transform: rotate(45deg); }
+.ev-explore-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.event-row--flagship .ev-explore-btn .icon { color: currentColor; }
+@media (max-width: 700px) { .ev-explore-btn .icon { width: 15px; height: 15px; } }
+/* The narrowest phones: just "Explore", so the card's buttons stay on one line. */
+@media (max-width: 360px) { .ev-explore-more { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ev-explore-btn .icon { transition: none; } }
+/* Wide screens: a little tighter than a standard button, so Explore, RSVP/Register and the chevron share one line. */
+@media (min-width: 1200px) { .event-row-actions .ev-explore-btn { padding-left: 16px; padding-right: 18px; } }
