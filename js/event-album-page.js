@@ -696,7 +696,18 @@
       else if (e.target.closest('[data-v-play]')) { if (playing) stopPlay(); else startPlay(); }
       else if (e.target.closest('[data-v-share]')) {
         var p = vList[vIndex];
-        share(window.location.origin + window.location.pathname + '?event=' + encodeURIComponent(slug) + '#photo-' + p.id, event.name + ' - LACMS');
+        var link = window.location.origin + window.location.pathname + '?event=' + encodeURIComponent(slug) + '#photo-' + p.id;
+        if (window.LACMSPhotoShare) {
+          // The photo itself, with a small LACMS tag, to Instagram, WhatsApp, Messages... (js/photo-share.js)
+          stopPlay();
+          window.LACMSPhotoShare.open({
+            src: A.publicUrl(p.storage_path),
+            link: link,
+            title: event.name + ' - LACMS',
+            text: p.caption ? p.caption + ' - ' + event.name : event.name + ' with LACMS',
+            filename: 'lacms-' + slug + '-' + (vIndex + 1)
+          });
+        } else share(link, event.name + ' - LACMS');
       } else if (!swiped && (e.target === vb || e.target.hasAttribute('data-v-stage'))) closeViewer();
       swiped = false;
     });
@@ -714,6 +725,7 @@
     });
     document.addEventListener('keydown', function (e) {
       if (!vb || vb.hidden) return;
+      if (window.LACMSPhotoShare && window.LACMSPhotoShare.isOpen()) return; // the share window has the keys
       var typing = e.target && /INPUT|TEXTAREA/.test(e.target.tagName);
       if (e.key === 'Escape') {
         e.preventDefault();

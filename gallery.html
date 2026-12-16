@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/modern.css?v=20261215-5">
 <link rel="stylesheet" href="css/event-albums.css?v=20261211-1">
 <link rel="stylesheet" href="css/photo-social.css?v=20261215-1">
+<link rel="stylesheet" href="css/photo-share.css?v=20261216-1">
 </head>
 <body>
 
@@ -112,6 +113,10 @@
           <span class="gallery-controls-right">
             <span class="gallery-paused" data-gallery-paused hidden>Paused</span>
             <span class="gallery-counter" data-gallery-counter>&nbsp;</span>
+            <button type="button" class="btn btn-outline gallery-share-btn" data-gallery-share aria-label="Share this photo">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+              Share
+            </button>
             <button type="button" class="btn btn-outline" data-gallery-shuffle>
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
               Shuffle
@@ -248,6 +253,7 @@
 <script src="js/chat.js?v=20260824-183"></script>
 <script src="js/event-albums.js?v=20261208-2"></script>
 <script src="js/photo-social.js?v=20261215-1"></script>
+<script src="js/photo-share.js?v=20261216-1"></script>
 
 <script>
   (function () {
@@ -338,7 +344,8 @@
 
       function playing() {
         return !reduceMotion && !hovering && !held && order.length > 1 &&
-          !(social && (social.isOpen() || social.isBusy()));
+          !(social && (social.isOpen() || social.isBusy())) &&
+          !(window.LACMSPhotoShare && window.LACMSPhotoShare.isOpen());
       }
 
       // Every photo is fetched and decoded once, and the ones either side of the current photo are always
@@ -481,6 +488,24 @@
         order = shuffle(items);
         held = false;
         show(0, 'fade');
+        resetTimer();
+      });
+
+      // Share the photo on screen (js/photo-share.js): the picture itself to Instagram, WhatsApp, Messages...
+      var shareBtn = root.querySelector('[data-gallery-share]');
+      if (!window.LACMSPhotoShare) shareBtn.hidden = true;
+      shareBtn.addEventListener('click', function () {
+        var item = order[index];
+        if (!item || !window.LACMSPhotoShare) return;
+        var name = item.event && item.event.name;
+        window.LACMSPhotoShare.open({
+          src: item.url,
+          link: window.location.origin + window.location.pathname + hashFor(item),
+          title: (name || 'Gallery') + ' - LACMS',
+          text: name ? name + ' with LACMS' : 'From the LACMS Gallery',
+          filename: 'lacms-' + (item.event && item.event.slug ? item.event.slug : 'gallery') + '-' + item.id.slice(0, 8),
+          onClose: resetTimer
+        });
         resetTimer();
       });
 
