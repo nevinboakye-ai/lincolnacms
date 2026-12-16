@@ -34,8 +34,7 @@
 
 /* Past events are faded on the Events page; keep the photos at full strength. */
 .ea-list .event-row--past { opacity: 1; }
-.ea-list .event-row--past > :not(.ea-card):not(.ea-manage-pill):not(.reveal-panel) { opacity: 0.62; transition: opacity var(--dur-base) var(--ease-standard); }
-.ea-list .event-row--past:hover > *, .ea-list .event-row--past.is-expanded > *, .ea-list .event-row--past:focus-within > * { opacity: 1; }
+.ea-list .event-row--past > * { opacity: 1; }
 
 @media (max-width: 1199px) {
   .ea-list .event-row { grid-template-columns: 176px minmax(0, 1fr); grid-template-rows: auto 1fr auto; row-gap: 10px; align-items: start; }
