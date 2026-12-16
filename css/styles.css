@@ -1060,6 +1060,13 @@ body.lightbox-open { overflow: hidden; }
   margin-top: var(--space-5);
 }
 
+/* Phones: smaller homepage hero buttons (Join / Member login / Discover) */
+@media (max-width: 640px) {
+  .hero .hero-actions { gap: var(--space-2); margin-top: var(--space-4) !important; }
+  .hero .hero-actions .btn { padding: 0.55rem 1.1rem; font-size: 0.85rem; gap: 6px; }
+  .hero .hero-actions .btn .icon { width: 15px; height: 15px; }
+}
+
 .hero-media {
   aspect-ratio: 4 / 3;
   border-radius: var(--radius-lg);
