@@ -161,38 +161,85 @@
     <script>(function () { if (Date.now() > Date.parse('2026-12-11T00:00:00Z')) { var b = document.querySelector('[data-ws-banner]'); if (b) b.hidden = true; } })();</script>
   </section>
 
-  <!-- Sankofa Interview Mentorship: a slim banner. Its wording follows whether registration is open (si_public_info, migration 154). -->
-  <section class="sib-wrap" aria-label="Sankofa Interview Mentorship">
+  <!-- Sankofa Interview Mentorship: a compact banner for medicine applicants. Its wording follows whether registration is
+       open (si_public_info, migration 154). -->
+  <section class="sib-wrap" aria-label="Sankofa Interview Mentorship for medicine applicants">
     <div class="container">
       <a class="sib" href="sankofa-interviews.html">
-        <span class="sib-pill" data-sib-pill><span class="sib-dot" aria-hidden="true"></span><span data-sib-state>Opening soon</span></span>
-        <span class="sib-text"><strong>Sankofa Interview Mentorship</strong> <span data-sib-line>Free medicine interview mentoring with our medical students: 1 to 1s and mock MMIs.</span></span>
+        <svg class="sib-ecg" viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34 H210 l10 -14 l12 30 l10 -40 l12 34 l8 -10 H380 l8 -8 l8 8 H600" fill="none"/></svg>
+
+        <span class="sib-art" aria-hidden="true">
+          <svg viewBox="0 0 96 96">
+            <circle class="sib-ring" cx="48" cy="48" r="38"/>
+            <g class="sib-orbit"><circle cx="48" cy="10" r="4.5"/><circle cx="86" cy="48" r="4.5"/><circle cx="48" cy="86" r="4.5"/><circle cx="10" cy="48" r="4.5"/></g>
+            <circle class="sib-runner" cx="48" cy="10" r="6"/>
+            <!-- stethoscope -->
+            <g class="sib-steth" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M36 30v12a10 10 0 0 0 20 0V30"/>
+              <path d="M46 52v6a10 10 0 0 0 20 0v-4"/>
+              <circle cx="66" cy="50" r="4"/>
+              <circle cx="36" cy="29" r="1.6" class="sib-tip"/><circle cx="56" cy="29" r="1.6" class="sib-tip"/>
+            </g>
+          </svg>
+        </span>
+
+        <span class="sib-main">
+          <span class="sib-eyebrow"><span class="sib-pill" data-sib-pill><span class="sib-dot"></span><span data-sib-state>Opening soon</span></span>Applying to medicine? &middot; 2027 entry</span>
+          <strong class="sib-title">Free medicine interview mentoring from Lincoln medical students</strong>
+          <span class="sib-chips"><span>1 to 1 practice</span><span>Mock MMI circuits</span><span>Mock panels</span><span>Sixth form, gap year &amp; graduates</span></span>
+        </span>
+
         <span class="sib-go"><span data-sib-cta>Find out more</span> <span aria-hidden="true">&rarr;</span></span>
       </a>
     </div>
     <style>
-      .sib-wrap { padding: 16px 0 0; }
-      .sib { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 14px; border-radius: 999px; text-decoration: none; color: var(--color-text);
-        border: 1px solid rgba(var(--gold-light-rgb), .35); background: linear-gradient(90deg, rgba(var(--gold-light-rgb), calc(.10 * var(--tint-boost, 1))), transparent 70%), var(--color-surface);
-        transition: border-color .2s, transform .2s; }
-      .sib:hover { border-color: rgba(var(--gold-light-rgb), .7); transform: translateY(-1px); }
-      .sib-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-        color: var(--color-gold-light); background: rgba(var(--gold-light-rgb), .14); }
-      .sib-pill.is-open { color: var(--accent-green); background: rgba(var(--green-light-rgb), .14); }
+      .sib-wrap { padding: 18px 0 0; }
+      .sib { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; padding: 14px 18px 14px 14px; border-radius: 22px; text-decoration: none; color: var(--color-text);
+        border: 1px solid rgba(var(--gold-light-rgb), .38);
+        background: radial-gradient(120% 160% at 0% 50%, rgba(var(--gold-light-rgb), calc(.16 * var(--tint-boost, 1))), transparent 55%), radial-gradient(80% 140% at 100% 0%, rgba(var(--green-light-rgb), calc(.08 * var(--tint-boost, 1))), transparent 60%), var(--color-surface);
+        box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .6); transition: border-color .25s, transform .25s var(--ease-out-soft, ease); }
+      .sib::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--accent-red), var(--color-gold-fill), var(--accent-green)); opacity: .8; }
+      .sib:hover { border-color: rgba(var(--gold-light-rgb), .75); transform: translateY(-2px); }
+      .sib-ecg { position: absolute; right: 0; bottom: 8px; width: 46%; height: 44px; pointer-events: none; opacity: .55; -webkit-mask: linear-gradient(90deg, transparent, #000 30%); mask: linear-gradient(90deg, transparent, #000 30%); }
+      .sib-ecg path { stroke: rgba(var(--gold-light-rgb), .6); stroke-width: 1.6; stroke-dasharray: 900; stroke-dashoffset: 900; animation: sib-ecg 4.5s linear infinite; vector-effect: non-scaling-stroke; }
+      .sib-art { position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--gold-light-rgb), .18), transparent 70%); }
+      .sib-art svg { width: 100%; height: 100%; overflow: visible; }
+      .sib-ring { fill: none; stroke: rgba(var(--gold-light-rgb), .45); stroke-width: 1.6; stroke-dasharray: 4 5; }
+      .sib-orbit circle { fill: var(--color-surface); stroke: var(--color-gold-light); stroke-width: 1.8; }
+      .sib-runner { fill: var(--color-gold-fill); filter: drop-shadow(0 0 5px rgba(var(--gold-light-rgb), .9)); transform-origin: 48px 48px; animation: sib-orbit 6s cubic-bezier(.65, 0, .35, 1) infinite; }
+      .sib-steth { stroke: var(--color-gold-light); stroke-width: 3; }
+      .sib-tip { fill: var(--color-gold-light); stroke: none; }
+      .sib-main { position: relative; flex: 1; min-width: 0; display: grid; gap: 5px; }
+      .sib-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-gold-light); }
+      .sib-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; letter-spacing: .04em; color: var(--color-gold-light); background: rgba(var(--gold-light-rgb), .14); border: 1px solid rgba(var(--gold-light-rgb), .3); }
+      .sib-pill.is-open { color: var(--accent-green); background: rgba(var(--green-light-rgb), .14); border-color: rgba(var(--green-light-rgb), .4); }
       .sib-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
       .sib-pill.is-open .sib-dot { animation: sib-ping 1.8s ease-out infinite; }
-      .sib-text { flex: 1; min-width: 0; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .sib-text span { color: var(--color-text-muted); }
-      .sib-go { flex: none; font-weight: 700; font-size: .88rem; padding: 7px 14px; border-radius: 999px; background: var(--color-gold-fill); color: #1f1606; }
+      .sib-title { font-family: var(--font-display); font-size: clamp(1.05rem, 1.9vw, 1.32rem); line-height: 1.2; font-weight: 600; }
+      .sib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .sib-chips span { position: relative; font-size: .76rem; padding: 3px 9px; border-radius: 999px; color: var(--color-text-muted); background: var(--color-surface); border: 1px solid var(--color-border); }
+      .sib-go { position: relative; flex: none; font-weight: 700; font-size: .92rem; padding: 11px 18px; border-radius: 999px; background: linear-gradient(180deg, #f4d784, #d9ad37); color: #2a1405; box-shadow: 0 10px 24px -12px rgba(217, 173, 55, .9); transition: transform .2s; }
+      .sib:hover .sib-go { transform: translateX(3px); }
+      @keyframes sib-orbit { 0%, 18% { transform: rotate(0deg); } 25%, 43% { transform: rotate(90deg); } 50%, 68% { transform: rotate(180deg); } 75%, 93% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
+      @keyframes sib-ecg { 0% { stroke-dashoffset: 900; } 60%, 100% { stroke-dashoffset: 0; } }
       @keyframes sib-ping { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
-      @media (max-width: 720px) { .sib { border-radius: 18px; flex-wrap: wrap; } .sib-text { white-space: normal; flex-basis: 100%; order: 2; } .sib-go { order: 3; } }
-      @media (prefers-reduced-motion: reduce) { .sib-pill.is-open .sib-dot { animation: none; } }
+      @media (max-width: 820px) { .sib-chips span:nth-child(n+3) { display: none; } }
+      @media (max-width: 600px) {
+        .sib { flex-wrap: wrap; gap: 12px; padding: 14px; }
+        .sib-art { width: 58px; height: 58px; }
+        .sib-main { flex-basis: calc(100% - 70px); }
+        .sib-chips { display: none; }
+        .sib-go { width: 100%; text-align: center; }
+      }
+      @media (prefers-reduced-motion: reduce) { .sib-runner, .sib-ecg path, .sib-pill.is-open .sib-dot { animation: none; } .sib-ecg path { stroke-dashoffset: 0; } }
     </style>
     <script>
       document.addEventListener('DOMContentLoaded', function () {
         var sb = window.supabaseClient; if (!sb || !sb.rpc) return;
         sb.rpc('si_public_info').then(function (r) {
-          if (r.error || !r.data || !r.data.registration_open) return;
+          if (r.error || !r.data) return;
+          if (r.data.cycle) { var eb = document.querySelector('.sib-eyebrow'); if (eb && eb.lastChild) eb.lastChild.textContent = 'Applying to medicine? \u00B7 ' + r.data.cycle; }
+          if (!r.data.registration_open) return;
           var pill = document.querySelector('[data-sib-pill]'); if (pill) pill.classList.add('is-open');
           document.querySelector('[data-sib-state]').textContent = 'Open now';
           document.querySelector('[data-sib-cta]').textContent = 'Register free';
