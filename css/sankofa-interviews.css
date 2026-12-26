@@ -592,3 +592,7 @@ details[open] > :not(summary) { animation: si-pop 300ms var(--ease-out-soft); }
 .si-setup li.is-part { border-left: 3px solid var(--accent-green); }
 .si-setup li.is-done { opacity: 0.75; }
 .si-setup li.is-done::before, .si-setup li.is-part::before { background: rgba(var(--green-light-rgb), 0.2); color: var(--accent-green); }
+.si-check-line { font-size: 0.8rem; font-weight: 600; margin: 0.2rem 0; color: var(--color-gold-light); }
+.si-check-line::before { content: '\26A0  '; }
+.si-check-line.is-ok { color: var(--accent-green); }
+.si-check-line.is-ok::before { content: '\2713  '; }
