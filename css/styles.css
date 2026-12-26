@@ -12586,3 +12586,53 @@ html.fb-embed main { padding-top: var(--space-3); }
   justify-content: center;
 }
 @media (min-width: 1361px) { .drawer-chat-item { display: none !important; } }
+
+/* =========================================================
+   Phone polish (Dec 2026)
+   Touch targets, readable small text and roomier cards on
+   phones. Nothing here applies above 700px wide.
+   ========================================================= */
+@media (max-width: 700px) {
+  /* Footer switches and text buttons: at least 40px tall to tap. */
+  .footer-pref-btn,
+  .footer-prefs .xmas-snow-pill { min-height: 40px; padding: 8px 14px 8px 11px; font-size: 0.78rem; }
+  .link-button:not(.site-footer .link-button) { min-height: 40px; display: inline-flex; align-items: center; }
+
+  /* Small labels were rendering under 11px. */
+  .card-tag { font-size: 0.72rem; }
+  .event-row-date-note { font-size: 0.8rem; }
+
+  /* Events list: date sits on one line above the title instead of a
+     narrow column, so the title and summary get the full card width. */
+  .event-list .event-row:not(.ea-has-media) { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+  .event-list .event-row:not(.ea-has-media) > .event-row-date {
+    grid-column: 1; grid-row: 1; align-self: start;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 1rem;
+  }
+  .event-list .event-row:not(.ea-has-media) > .event-row-date br { display: none; }
+  .event-list .event-row:not(.ea-has-media) > .event-row-date .event-row-date-note { margin-top: 0; }
+  .event-list .event-row:not(.ea-has-media) > div:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .event-list .event-row > .event-row-actions { flex-wrap: wrap; gap: 8px; }
+  .event-list .event-row > .event-row-actions { column-gap: 6px; }
+  .event-list .event-row > .event-row-actions .btn { padding: 8px 12px; font-size: 0.84rem; min-height: 40px; }
+  .event-list .event-row > .event-row-actions .chevron-toggle-btn { margin-left: auto; }
+
+  /* "Been to an event?" buttons: keep each label on one line. */
+  .fb-entry-actions .btn { white-space: nowrap; padding-inline: 10px; }
+}
+
+/* Swipe carousels (homepage events and friends): on phones the edge
+   arrows took a third of the width and squeezed each card to ~200px.
+   Hide them, let the row run to the screen edges and show a wide card
+   with the next one peeking in. */
+@media (max-width: 640px) {
+  .carousel-wrap:has(> .carousel > .carousel-track) > .carousel-btn--edge { display: none; }
+  .carousel-wrap > .carousel:has(> .carousel-track) { margin-inline: calc(var(--space-3) * -1); }
+  .carousel-wrap > .carousel > .carousel-track {
+    padding-inline: var(--space-3);
+    scroll-padding-inline: var(--space-3);
+    scroll-snap-type: x mandatory;
+    gap: var(--space-3);
+  }
+  .carousel-wrap > .carousel > .carousel-track > .carousel-slide { width: min(78vw, 320px); }
+}
