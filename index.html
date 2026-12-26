@@ -161,6 +161,47 @@
     <script>(function () { if (Date.now() > Date.parse('2026-12-11T00:00:00Z')) { var b = document.querySelector('[data-ws-banner]'); if (b) b.hidden = true; } })();</script>
   </section>
 
+  <!-- Sankofa Interview Mentorship: a slim banner. Its wording follows whether registration is open (si_public_info, migration 154). -->
+  <section class="sib-wrap" aria-label="Sankofa Interview Mentorship">
+    <div class="container">
+      <a class="sib" href="sankofa-interviews.html">
+        <span class="sib-pill" data-sib-pill><span class="sib-dot" aria-hidden="true"></span><span data-sib-state>Opening soon</span></span>
+        <span class="sib-text"><strong>Sankofa Interview Mentorship</strong> <span data-sib-line>Free medicine interview mentoring with our medical students: 1 to 1s and mock MMIs.</span></span>
+        <span class="sib-go"><span data-sib-cta>Find out more</span> <span aria-hidden="true">&rarr;</span></span>
+      </a>
+    </div>
+    <style>
+      .sib-wrap { padding: 16px 0 0; }
+      .sib { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 14px; border-radius: 999px; text-decoration: none; color: var(--color-text);
+        border: 1px solid rgba(var(--gold-light-rgb), .35); background: linear-gradient(90deg, rgba(var(--gold-light-rgb), calc(.10 * var(--tint-boost, 1))), transparent 70%), var(--color-surface);
+        transition: border-color .2s, transform .2s; }
+      .sib:hover { border-color: rgba(var(--gold-light-rgb), .7); transform: translateY(-1px); }
+      .sib-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+        color: var(--color-gold-light); background: rgba(var(--gold-light-rgb), .14); }
+      .sib-pill.is-open { color: var(--accent-green); background: rgba(var(--green-light-rgb), .14); }
+      .sib-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+      .sib-pill.is-open .sib-dot { animation: sib-ping 1.8s ease-out infinite; }
+      .sib-text { flex: 1; min-width: 0; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sib-text span { color: var(--color-text-muted); }
+      .sib-go { flex: none; font-weight: 700; font-size: .88rem; padding: 7px 14px; border-radius: 999px; background: var(--color-gold-fill); color: #1f1606; }
+      @keyframes sib-ping { 0% { box-shadow: 0 0 0 0 currentColor; } 100% { box-shadow: 0 0 0 7px transparent; } }
+      @media (max-width: 720px) { .sib { border-radius: 18px; flex-wrap: wrap; } .sib-text { white-space: normal; flex-basis: 100%; order: 2; } .sib-go { order: 3; } }
+      @media (prefers-reduced-motion: reduce) { .sib-pill.is-open .sib-dot { animation: none; } }
+    </style>
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        var sb = window.supabaseClient; if (!sb || !sb.rpc) return;
+        sb.rpc('si_public_info').then(function (r) {
+          if (r.error || !r.data || !r.data.registration_open) return;
+          var pill = document.querySelector('[data-sib-pill]'); if (pill) pill.classList.add('is-open');
+          document.querySelector('[data-sib-state]').textContent = 'Open now';
+          document.querySelector('[data-sib-cta]').textContent = 'Register free';
+          document.querySelector('.sib').setAttribute('href', 'sankofa-interviews.html#register');
+        });
+      });
+    </script>
+  </section>
+
   <!-- The Founders film and "We've launched" share one block: side by side on desktop, one compact card on phones (css/modern.css, .home-intro) -->
   <div class="home-intro">
   <section class="section founders-film" id="founders" aria-labelledby="founders-title">
