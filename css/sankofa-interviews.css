@@ -581,3 +581,14 @@ details[open] > :not(summary) { animation: si-pop 300ms var(--ease-out-soft); }
 .si-hub--embedded [data-si-reveal] { opacity: 1; transform: none; transition: none; animation: si-rise-in 480ms var(--ease-out-soft) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
 @keyframes si-rise-in { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { .si-hub--embedded [data-si-reveal] { animation: none; } }
+.si-setup li { display: grid; gap: 0.25rem; }
+.si-setup li b { font-weight: 600; }
+.si-setup-tag { justify-self: start; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.1rem 0.5rem; border-radius: var(--radius-pill); color: var(--color-gold-light); background: rgba(var(--gold-light-rgb), 0.14); }
+.si-setup-tag.is-part { color: var(--accent-green); background: rgba(var(--green-light-rgb), 0.12); }
+.si-setup-tag.is-done { color: #0f2a1a; background: var(--accent-green); }
+.si-setup-done { font-size: 0.86rem; color: var(--accent-green); }
+.si-setup-done::before { content: '\2713  '; font-weight: 700; }
+.si-setup-left { font-size: 0.86rem; color: var(--color-text-muted); }
+.si-setup li.is-part { border-left: 3px solid var(--accent-green); }
+.si-setup li.is-done { opacity: 0.75; }
+.si-setup li.is-done::before, .si-setup li.is-part::before { background: rgba(var(--green-light-rgb), 0.2); color: var(--accent-green); }
