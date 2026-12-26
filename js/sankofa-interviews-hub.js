@@ -31,6 +31,7 @@
     opts = opts || {};
     var st = { me: null, admin: null, view: null, filter: { q: '', status: 'active', sort: 'urgency' } };
     host.classList.add('si-hub');
+    if (opts.embedded) host.classList.add('si-hub--embedded');
     host.innerHTML = '<div class="si-skel"></div>';
 
     var sb = window.supabaseClient;
