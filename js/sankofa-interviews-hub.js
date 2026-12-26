@@ -31,6 +31,15 @@
       (l.done ? '<span class="si-setup-done">' + esc(l.done) + '</span>' : '') + (l.left ? '<span class="si-setup-left">' + esc(l.left) + '</span>' : '') + '</li>';
   }
 
+  // Medical students run the programme, and their course covers an enhanced DBS check. Anyone else (doctors in the
+  // network, members on other courses) is flagged so the committee confirms their checks before approving them.
+  function isMedStudent(m) { return m.mentor_kind !== 'doctor' && /medic/i.test(m.member_course || m.course_year || ''); }
+  function checksLine(m) {
+    return isMedStudent(m)
+      ? '<p class="si-check-line is-ok">Medical student: enhanced DBS through their course</p>'
+      : '<p class="si-check-line">' + (m.mentor_kind === 'doctor' ? 'Doctor' : 'Not a medical student') + ': confirm their checks before approving</p>';
+  }
+
   function rpc(fn, args) {
     return window.supabaseClient.rpc(fn, args || {}).then(function (r) { if (r.error) throw r.error; return r.data; });
   }
@@ -341,12 +350,12 @@
 
     VIEWS['coord-mentors'] = function () {
       var list = st.admin.mentors;
-      if (!list.length) return '<div class="si-empty"><h3>No mentors yet</h3><p>Share sankofa-interviews-hub.html with LACMS medical students, and with doctors in the network.</p></div>';
+      if (!list.length) return '<div class="si-empty"><h3>No mentors yet</h3><p>Share sankofa-interviews-hub.html with LACMS medical students. They run the programme, and doctors in the network can help with mock panels.</p></div>';
       return '<div class="si-cards">' + list.map(function (m) {
         var s = MENTOR_STATUS[m.status] || ['', ''];
-        return '<article class="si-card"><div class="si-mentor-card"><div class="si-avatar si-avatar--sm">' + esc(m.display_name.charAt(0)) + '</div><div><h3 style="margin:0">' + esc(m.display_name) + '</h3><span class="si-small si-muted">' + esc(m.course_year || m.member_course || '') + ' &middot; ' + (m.mentor_kind === 'doctor' ? 'Doctor' : 'Student') + '</span></div></div>' +
+        return '<article class="si-card"><div class="si-mentor-card"><div class="si-avatar si-avatar--sm">' + esc(m.display_name.charAt(0)) + '</div><div><h3 style="margin:0">' + esc(m.display_name) + '</h3><span class="si-small si-muted">' + [m.course_year || m.member_course || '', m.mentor_kind === 'doctor' ? 'Doctor' : 'Student'].filter(Boolean).map(esc).join(' &middot; ') + '</span></div></div>' +
           '<p class="si-mt"><span class="si-state si-state--' + s[1] + '">' + s[0] + '</span> <span class="si-small si-muted">' + m.mentees + '/' + m.max_mentees + ' mentees &middot; ' + m.open_slots + ' open times &middot; ' + m.done_slots + ' 1:1s done' + (m.rating ? ' &middot; &#9733; ' + m.rating : '') + '</span></p>' +
-          '<p class="si-small">' + esc(m.email || '') + '</p>' +
+          '<p class="si-small">' + esc(m.email || '') + '</p>' + checksLine(m) +
           (m.interviewed_at && m.interviewed_at.length ? '<p class="si-small"><b>Interviewed at:</b> ' + esc(m.interviewed_at.join(', ')) + '</p>' : '') +
           (m.strengths && m.strengths.length ? '<div class="si-tags">' + m.strengths.map(function (x) { return '<span class="si-tag">' + esc(x) + '</span>'; }).join('') + '</div>' : '') +
           (m.motivation ? '<details class="si-topic"><summary>Why they want to mentor</summary><p>' + esc(m.motivation) + '</p></details>' : '') +
@@ -502,6 +511,10 @@
           return rpc('si_mentor_concern', { p_applicant: aid, p_about: 'From a mentor', p_message: msg }).then(function () { U.toast('Sent to the coordinators', 'ok'); });
         }, 'Send');
         return;
+      }
+      if (b.hasAttribute('data-mentor-status') && b.getAttribute('data-mentor-status') === 'approved') {
+        var who = ((st.admin && st.admin.mentors) || []).filter(function (x) { return x.user_id === b.getAttribute('data-id'); })[0];
+        if (who && !isMedStudent(who) && !window.confirm(who.display_name + (who.mentor_kind === 'doctor' ? ' is a doctor' : ' isn\'t a medical student') + '. Their DBS check isn\'t covered by a medical course. Approve only once the committee has confirmed their checks. Approve now?')) return;
       }
       if (b.hasAttribute('data-mentor-status')) { rpc('si_admin_mentor', { p_user: b.getAttribute('data-id'), p_status: b.getAttribute('data-mentor-status'), p_notes: null, p_max: null }).then(function () { U.toast('Updated', 'ok'); return loadAdmin(); }, function (er) { U.toast(U.errMsg(er), 'err'); }); return; }
       if (b.hasAttribute('data-mentor-notes')) {
