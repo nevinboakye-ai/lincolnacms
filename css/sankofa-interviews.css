@@ -596,3 +596,20 @@ details[open] > :not(summary) { animation: si-pop 300ms var(--ease-out-soft); }
 .si-check-line::before { content: '\26A0  '; }
 .si-check-line.is-ok { color: var(--accent-green); }
 .si-check-line.is-ok::before { content: '\2713  '; }
+
+/* ---- Phones: compact cards -------------------------------------------------------------------------------------- */
+/* The "Who it's for" and "What you get" cards stacked into a very long
+   scroll on phones. Put the icon beside the heading and trim padding. */
+@media (max-width: 640px) {
+  .si-who-grid, .si-type-grid { gap: var(--space-3); }
+  .si-who-card, .si-type {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 14px; align-items: center;
+    padding: var(--space-4);
+  }
+  .si-who-icon, .si-type-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .si-who-icon svg, .si-type-icon svg { width: 22px; height: 22px; }
+  .si-who-card h3, .si-type h3 { margin: 0; font-size: 1.12rem; line-height: 1.25; }
+  .si-who-card p, .si-type p { grid-column: 1 / -1; margin-top: var(--space-2); font-size: 0.95rem; }
+  .si-type-meta { grid-column: 1 / -1; }
+  .si-who-card:hover, .si-type:hover { transform: none; }
+}
