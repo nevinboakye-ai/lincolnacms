@@ -575,3 +575,9 @@ details[open] > :not(summary) { animation: si-pop 300ms var(--ease-out-soft); }
 .sh-reach-head p { max-width: 64ch; margin: 0; }
 .sh-tab--reach .icon { color: var(--color-gold-light); }
 .sh-home-reach { margin-top: var(--space-4); }
+
+/* Embedded (Sankofa Hub tab, Medicine course space): those sit inside their own scroll boxes, where a scroll-triggered
+   reveal can miss. Cards rise in on render instead. */
+.si-hub--embedded [data-si-reveal] { opacity: 1; transform: none; transition: none; animation: si-rise-in 480ms var(--ease-out-soft) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes si-rise-in { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { .si-hub--embedded [data-si-reveal] { animation: none; } }

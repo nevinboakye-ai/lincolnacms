@@ -44,6 +44,8 @@
     plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    reach: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><polyline points="20 4 20 9 15 9"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     sankofa: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="8" r="2"/><circle cx="8" cy="15" r="2"/><circle cx="16" cy="15" r="2"/>',
     ask: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.2-2.4 3.7"/><line x1="12" y1="16.5" x2="12" y2="16.6"/>',
     star: '<path d="M12 2 9 8l-6.5 1 4.7 4.6L6 20l6-3.2L18 20l-1.2-6.4L21.5 9 15 8Z"/>',
@@ -55,7 +57,7 @@
   };
   // Used until migration 136 has been run (no numbers, no people, no Ask).
   var FALLBACK = [
-    { slug: 'medicine', name: 'BMBS Medicine', short_name: 'Medicine', accent: 'gold', icon: 'medicine', member_courses: ['Medicine'], resource_courses: ['Medicine'], features: ['sankofa'], section: 'main', tagline: 'BMBS at Lincoln: Sankofa Circles, resources and your course team.' },
+    { slug: 'medicine', name: 'BMBS Medicine', short_name: 'Medicine', accent: 'gold', icon: 'medicine', member_courses: ['Medicine'], resource_courses: ['Medicine'], features: ['sankofa', 'interviews'], section: 'main', tagline: 'BMBS at Lincoln: Sankofa Circles, interview mentoring, resources and your course team.' },
     { slug: 'pharmacy', name: 'MPharm & BSc PharmSci', short_name: 'Pharmacy', accent: 'green', icon: 'pharmacy', member_courses: ['Pharmacy', 'MPharm', 'Pharmaceutical Science'], resource_courses: ['Pharmacy'], features: ['ask'], ask_title: 'Ask the Pharma', section: 'main', tagline: 'Pharmacy and Pharmaceutical Science: ask a pharmacist, share resources, meet your reps.' },
     { slug: 'biomedical-science', name: 'BSc Biomed Stream', short_name: 'Biomed', accent: 'red', icon: 'biomed', member_courses: ['Biomedical Science'], resource_courses: ['Biomedical Science'], features: [], section: 'main', tagline: 'Lab skills, modules and next steps for the Biomed Stream.' },
     { slug: 'nursing', name: 'BSc Nursing & Midwifery', short_name: 'Nursing & Midwifery', accent: 'blue', icon: 'nursing', member_courses: ['Nursing', 'Midwifery'], resource_courses: ['Nursing', 'Midwifery'], features: [], section: 'main', tagline: 'Placements, revision and support from nurses and midwives who have been there.' },
@@ -196,6 +198,7 @@
       badges += '<span class="ch-pill ch-pill--feature">' + svg(UI.ask) + esc(c.ask_title || 'Ask') + (newA ? ' <b class="ch-dot-count" title="New answers on questions you follow">' + newA + '</b>' : '') + '</span>';
     }
     if (has(c, 'sankofa')) badges += '<span class="ch-pill ch-pill--feature">' + svg(UI.sankofa) + 'Sankofa</span>';
+    if (has(c, 'interviews')) badges += '<span class="ch-pill ch-pill--feature' + (interviewSeason() ? ' ch-pill--live' : '') + '">' + svg(UI.reach) + 'Interview mentoring</span>';
     var meta = [];
     if (o.member_count != null) meta.push(plural(o.member_count, 'member'));
     if (o.resource_count != null) meta.push(plural(o.resource_count, 'resource'));
@@ -258,6 +261,7 @@
   function tabsFor(c) {
     var t = [{ key: 'overview', label: 'Overview' }, { key: 'resources', label: 'Resources' }, { key: 'people', label: 'People' }];
     if (has(c, 'sankofa')) t.push({ key: 'sankofa', label: 'Sankofa', icon: UI.sankofa });
+    if (has(c, 'interviews')) t.push({ key: 'interviews', label: 'Interview mentoring', icon: UI.reach, feature: true });
     if (has(c, 'ask')) t.push({ key: 'ask', label: c.ask_title || 'Ask', icon: UI.ask, feature: true });
     return t;
   }
@@ -333,6 +337,7 @@
     if (S.tab === 'people') return renderPeople(panel, c);
     if (S.tab === 'sankofa') return renderSankofa(panel, c);
     if (S.tab === 'ask') return renderAsk(panel, c);
+    if (S.tab === 'interviews') return renderInterviews(panel, c);
     return renderOverview(panel, c);
   }
 
@@ -382,7 +387,9 @@
         '<p class="ch-muted">Mentoring Circles that link sixth formers, medical students, foundation doctors and consultants. Look back to move forward.</p>' +
         '<ol class="ch-steps"><li><b>1</b>Apply</li><li><b>2</b>Get matched</li><li><b>3</b>Meet termly</li></ol></section>';
     }
+    if (has(c, 'interviews')) feature += interviewsCard(c);
     panel.innerHTML = '<div class="ch-overview' + (feature ? '' : ' ch-overview--plain') + '">' + about + feature + team + resCard + '</div>';
+    if (has(c, 'interviews')) fillInterviewsCard(panel);
 
     if (has(c, 'ask') && !S.migrationMissing) {
       supabaseClient.rpc('ask_feed', { p_course: c.slug, p_filter: 'all', p_sort: 'active', p_limit: 3 }).then(function (r) {
@@ -667,13 +674,93 @@
         '<ol class="ch-steps"><li><b>1</b>Apply</li><li><b>2</b>Get matched</li><li><b>3</b>Meet termly</li></ol>' +
         '<a class="ch-link-btn" href="sankofa.html">How Sankofa works' + svg(UI.arrow) + '</a></section>' +
       '<div class="ch-sankofa-slot" data-ch-sankofa-slot></div>' +
-    '</div></div>';
+    '</div>' + (has(c, 'interviews') ? '<a class="ch-si-strip" href="#course/' + esc(c.slug) + '/interviews"><span class="ch-si-strip-icon">' + svg(UI.reach) + '</span><span><b>Sankofa starts before medical school.</b> Reach back to this year\'s medicine applicants as an interview mentor.</span>' + svg(UI.arrow) + '</a>' : '') + '</div>';
     var slot = panel.querySelector('[data-ch-sankofa-slot]');
     slot.appendChild(sankofaBox);
     if (!sankofaCardsVisible()) {
       slot.insertAdjacentHTML('beforeend', '<section class="ch-card"><h3>Not in a Circle?</h3><p class="ch-muted">' +
         (isMine(c) ? 'Applications open each round. Keep an eye on this space or ask the committee.' : 'Sankofa Circles are for Medicine members and aspiring medics. Read about how they work, or tell a medic friend.') + '</p></section>');
     }
+  }
+
+  // -- Interview mentoring (Sankofa Interview Mentorship, migration 154) --
+  // The first link in the Sankofa chain: medical students mentor medicine applicants through interview season.
+  // The Overview gets a live card; the tab mounts the full mentor (and, for coordinators, coordinator) workspace
+  // from js/sankofa-interviews-hub.js, under a strip that makes the applicant page easy to share.
+  var SI_PUBLIC = location.origin + location.pathname.replace(/[^/]*$/, '') + 'sankofa-interviews.html';
+  function interviewSeason() { var m = new Date().getMonth(); return m >= 10 || m <= 2; }
+  function siDate(iso) { try { return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); } catch (e) { return ''; } }
+  function copyLink(btn) {
+    var done = function () { toast('Link copied. Share it with anyone applying to medicine.'); if (btn) { btn.classList.add('is-done'); setTimeout(function () { btn.classList.remove('is-done'); }, 1600); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SI_PUBLIC).then(done, function () { window.prompt('Copy this link', SI_PUBLIC); });
+    else window.prompt('Copy this link', SI_PUBLIC);
+  }
+
+  function interviewsCard(c) {
+    return '<section class="ch-card ch-card--feature ch-si-card"><div class="ch-card-head"><h3>' + svg(UI.reach) + 'Interview mentoring</h3><a class="ch-link-btn" href="#course/' + esc(c.slug) + '/interviews">Open' + svg(UI.arrow) + '</a></div>' +
+      '<p class="ch-si-state"><span class="ch-si-dot" data-si-ov-dot></span><span data-si-ov-state>' + (interviewSeason() ? 'Interview season is on' : 'Sankofa Interview Mentorship') + '</span></p>' +
+      '<p class="ch-muted">Mentor someone applying to medicine through their interviews: 1 to 1 practice calls, mock MMI stations and mock panels. It counts towards Sankofa XP and badges.</p>' +
+      '<div class="ch-si-stats" data-si-ov-stats><span><b>&middot;</b>mentors</span><span><b>&middot;</b>applicants</span><span><b>&middot;</b>next session</span></div>' +
+      '<div class="ch-si-me" data-si-ov-me></div>' +
+      '<div class="ch-si-actions"><a class="btn btn-primary btn-sm" href="#course/' + esc(c.slug) + '/interviews" data-si-ov-cta>Become a mentor</a>' +
+      '<button type="button" class="btn btn-outline btn-sm ch-si-copy" data-si-copy>' + svg(UI.copy) + '<span>Copy applicant link</span></button></div></section>';
+  }
+
+  function fillInterviewsCard(panel) {
+    if (!window.supabaseClient) return;
+    var card = panel.querySelector('.ch-si-card'); if (!card) return;
+    var copyBtn = card.querySelector('[data-si-copy]');
+    if (copyBtn) copyBtn.addEventListener('click', function () { copyLink(copyBtn); });
+    supabaseClient.rpc('si_public_info').then(function (r) {
+      if (r.error || !r.data || !card.isConnected) { if (r.error) card.querySelector('[data-si-ov-stats]').hidden = true; return; }
+      var d = r.data, next = (d.sessions || [])[0];
+      card.querySelector('[data-si-ov-stats]').innerHTML =
+        '<span><b>' + (d.mentors || 0) + '</b>' + (d.mentors === 1 ? 'mentor' : 'mentors') + '</span>' +
+        '<span><b>' + (d.applicants || 0) + '</b>' + (d.applicants === 1 ? 'applicant' : 'applicants') + '</span>' +
+        '<span><b>' + (next ? esc(siDate(next.starts_at).split(',')[0]) : '&ndash;') + '</b>' + (next ? esc(next.title) : 'no group sessions yet') + '</span>';
+      var st = card.querySelector('[data-si-ov-state]'), dot = card.querySelector('[data-si-ov-dot]');
+      st.textContent = d.registration_open ? 'Applicants can register now' : 'Applicant registration opens soon';
+      dot.classList.toggle('is-open', !!d.registration_open);
+    });
+    supabaseClient.rpc('si_mentor_me').then(function (r) {
+      if (r.error || !r.data || !card.isConnected) return;
+      var d = r.data, m = d.mentor, me = card.querySelector('[data-si-ov-me]'), cta = card.querySelector('[data-si-ov-cta]');
+      if (m && m.status === 'approved') {
+        var mentees = (d.mentees || []).length;
+        var slot = (d.slots || []).filter(function (x) { return x.status === 'booked' && new Date(x.starts_at) > new Date(); })
+          .sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); })[0];
+        me.innerHTML = '<p><b>You\'re a mentor.</b> ' + (mentees ? 'Mentoring ' + plural(mentees, 'applicant') + '.' : 'No mentees yet: add some 1 to 1 times so you\'re ready.') +
+          (slot ? ' Next 1 to 1: ' + esc(siDate(slot.starts_at)) + '.' : '') + '</p>';
+        cta.textContent = mentees ? 'Open my mentees' : 'Add 1 to 1 times';
+      } else if (m && m.status === 'pending') {
+        me.innerHTML = '<p><b>Your sign-up is with the committee.</b> You\'ll be matched once it\'s approved.</p>';
+        cta.textContent = 'View my profile';
+      } else if (m && m.status === 'paused') {
+        me.innerHTML = '<p>Your mentoring is paused.</p>'; cta.textContent = 'View my profile';
+      } else if (d.is_admin) {
+        cta.textContent = 'Coordinate';
+      }
+      if (d.is_admin && !(m && m.status === 'approved')) me.insertAdjacentHTML('beforeend', '<p class="ch-muted">You can coordinate the programme from the tab.</p>');
+    });
+  }
+
+  function renderInterviews(panel, c) {
+    panel.innerHTML = '<div class="ch-scroll"><div class="ch-si">' +
+      '<section class="ch-si-head">' +
+        '<div class="ch-si-head-text"><p class="ch-si-eyebrow">Sankofa &middot; the first link in the chain</p>' +
+          '<h3>Reach back to the next medics</h3>' +
+          '<p class="ch-muted">You got in. Help someone else through their interviews. Mentor an applicant 1 to 1, run a station at a mock MMI or sit on a mock panel. Sixth formers, gap year students and graduates all apply through one free form.</p></div>' +
+        '<ol class="ch-si-chain" aria-label="The Sankofa chain"><li class="is-them">Applicants</li><li class="is-here">You</li><li>F1/F2</li><li>Senior doctors</li></ol>' +
+        '<div class="ch-si-head-actions"><button type="button" class="btn btn-outline btn-sm ch-si-copy" data-si-copy>' + svg(UI.copy) + '<span>Copy applicant link</span></button>' +
+          '<a class="btn btn-outline btn-sm" href="sankofa-interviews.html" target="_blank" rel="noopener">What applicants see</a></div>' +
+      '</section>' +
+      '<div class="ch-si-host" data-si-host></div>' +
+    '</div></div>';
+    var copyBtn = panel.querySelector('[data-si-copy]');
+    copyBtn.addEventListener('click', function () { copyLink(copyBtn); });
+    var host = panel.querySelector('[data-si-host]');
+    if (!window.lacmsSankofaInterviews) { host.innerHTML = '<div class="ch-empty-big">' + svg(UI.reach) + '<p>Interview mentoring couldn\'t load here. <a href="sankofa-interviews-hub.html">Open it on its own page</a>.</p></div>'; return; }
+    window.lacmsSankofaInterviews.mount(host, { embedded: true });
   }
 
   // -- Ask --
