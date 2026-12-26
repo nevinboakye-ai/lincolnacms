@@ -522,3 +522,13 @@ body.ch-drawer-open { overflow: hidden; }
   .ch-si-stats b { font-size: 1.05rem; }
 }
 @media (prefers-reduced-motion: reduce) { .ch-pill--live::after, .ch-si-dot.is-open { animation: none; } }
+
+/* ---- Phones: easier tapping ---------------------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  /* "Open", "See all" and "All" on each card were 27px tall. */
+  .ch-link-btn { min-height: 36px; padding-block: 0.45rem; display: inline-flex; align-items: center; }
+  /* Course switcher chips: a little taller to hit with a thumb. */
+  .ch-switch a { min-height: 34px; }
+  /* "Share a resource" / "Open the library" wrapped onto two lines each. */
+  .ch-res-actions .btn { white-space: nowrap; padding-inline: 0.8rem; font-size: 0.88rem; }
+}
