@@ -88,7 +88,7 @@
   var COMM_LABEL = { casual: 'Casual chats', structured: 'Structured catch-ups', mix: 'A mix of both' };
   var FREQ_LABEL = { weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' };
   var REACTIONS = [['clap', '👏', 'Clap'], ['heart', '❤️', 'Love'], ['fire', '🔥', 'Fire'], ['bulb', '💡', 'Insightful']];
-  var TABS = ['home', 'circle', 'meetings', 'board', 'growth', 'rewards', 'people'];
+  var TABS = ['home', 'circle', 'meetings', 'board', 'growth', 'rewards', 'people', 'reach'];
 
   var st = {
     uid: null, ov: null, tab: 'home',
@@ -175,12 +175,30 @@
     });
   }
 
+  // Sankofa Interview Mentorship (migration 154): the first link in the chain. Members reach back to medicine
+  // applicants. It lives in the Hub's "Reach back" tab, and anyone who can't use the Hub yet is pointed to it.
+  var REACH_INVITE = '<aside class="sk-reach sh-reach-invite"><div class="sk-reach-icon" aria-hidden="true">&#8635;</div><div>' +
+    '<h3>You can still reach back this interview season</h3><p>Mentor a medicine applicant through their interviews, or help at a mock MMI. No Circle needed.</p></div>' +
+    '<a class="btn btn-primary" href="sankofa-interviews-hub.html">Become an interview mentor</a></aside>';
+
+  var reachMounted = false;
+  function loadReach() {
+    var pane = $('sh-pane-reach');
+    if (reachMounted || !pane) return;
+    if (!window.lacmsSankofaInterviews) { pane.innerHTML = '<p class="sh-muted">Interview mentorship couldn\'t load. <a href="sankofa-interviews-hub.html">Open it on its own page</a>.</p>'; return; }
+    reachMounted = true;
+    pane.innerHTML = '<div class="sh-reach-head"><div><span class="sh-eyebrow">Sankofa Interview Mentorship</span><h2>Reach back to the next applicants</h2>' +
+      '<p class="sh-muted">The first link in the chain. Mentor medicine applicants through interview season, run mock MMI stations and sit on mock panels. Mentoring earns Sankofa XP and three badges: Sankofa Bird, Ubuntu and Nkyinkyim.</p></div>' +
+      '<a class="btn btn-outline btn-sm" href="sankofa-interviews.html">What applicants see</a></div><div id="sh-reach-host"></div>';
+    window.lacmsSankofaInterviews.mount($('sh-reach-host'), { embedded: true });
+  }
+
   function showHubClosed() {
     showClosed(
       '<span class="sh-closed-icon" aria-hidden="true">' + ICON.lock + '</span>' +
       '<h2>The Sankofa Hub isn\'t open yet</h2>' +
       '<p>We\'re putting the finishing touches on it. You\'ll see it on your Members Hub as soon as it opens to you.</p>' +
-      '<div class="sh-closed-actions"><a class="btn btn-outline" href="member-hub.html">Back to the Members Hub</a></div>');
+      '<div class="sh-closed-actions"><a class="btn btn-outline" href="member-hub.html">Back to the Members Hub</a></div>' + REACH_INVITE);
   }
 
   // A Circle the committee has opened to its members before the full Hub is open to them (migration 109):
@@ -223,7 +241,7 @@
         '<p>The Hub is for people who have been accepted into Sankofa - mentees and mentors. Once the committee adds you, your Circle, mentor and meetings will all appear here.</p>' +
         '<div class="sh-closed-actions"><a class="btn btn-primary" href="member-sankofa.html">About Sankofa &amp; applying</a>' +
         (ov.is_admin ? '<a class="btn btn-outline" href="president-dashboard.html#sankofahub">Open the Circle manager</a>' : '') +
-        '<a class="btn btn-outline" href="member-hub.html">Back to the Members Hub</a></div>');
+        '<a class="btn btn-outline" href="member-hub.html">Back to the Members Hub</a></div>' + REACH_INVITE);
       return;
     }
     if (ov.status !== 'active') {
@@ -337,6 +355,7 @@
     if (name === 'growth') loadGrowth();
     if (name === 'rewards') loadRewards();
     if (name === 'people') loadPeople();
+    if (name === 'reach') loadReach();
   }
 
   function renderAll() {
@@ -392,6 +411,15 @@
     return null;
   }
 
+  // Interview season (November to March): nudge members towards the Reach back tab.
+  function reachCard() {
+    var m = new Date().getMonth();
+    if (!(m >= 10 || m <= 2)) return '';
+    return '<div class="sh-card sh-home-reach"><span class="sh-eyebrow">Interview season</span><h3>Reach back to an applicant</h3>' +
+      '<p class="sh-muted">Medicine interviews are happening now. Mentor an applicant or help at a mock MMI to earn XP and the Sankofa Bird badge.</p>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-sh-goto="reach">Open Reach back</button></div>';
+  }
+
   function renderHome() {
     if (st.tab !== 'home') return;
     var ov = st.ov;
@@ -410,6 +438,7 @@
     left.push(latestBoardCard());
 
     right.push(levelCard());
+    right.push(reachCard());
     right.push(badgeStrip());
     right.push(circleSnapshot());
 

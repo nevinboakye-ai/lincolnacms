@@ -6,11 +6,12 @@
 <script src="js/christmas.js?v=20261215-2"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sankofa Mentorship - LACMS</title>
-<meta name="description" content="The Sankofa Mentorship Programme: LACMS's intergenerational mentorship scheme, from medical school into clinical practice.">
+<meta name="description" content="Sankofa Mentorship: LACMS's mentorship chain, from medicine interview mentoring for applicants, through Sankofa Circles at medical school, into clinical practice.">
 <link rel="icon" href="Media/ACMS%20Branding/logo.png">
 <link rel="stylesheet" href="css/styles.css?v=20261216-evm">
 <link rel="stylesheet" href="css/christmas.css?v=20261215-2">
 <link rel="stylesheet" href="css/modern.css?v=20261215-5">
+<link rel="stylesheet" href="css/sankofa-interviews.css?v=20261226-1">
 </head>
 <body>
 
@@ -75,7 +76,7 @@
   </nav>
 </div>
 
-<main id="main">
+<main id="main" class="sk-page">
 
   <div class="container back-nav">
     <button type="button" class="back-button" data-back-button>
@@ -84,17 +85,105 @@
     </button>
   </div>
 
-  <section class="page-hero container">
-    <span class="eyebrow">Sankofa Mentorship Programme</span>
-    <h1 class="page-hero-title">Moving forward while reaching back</h1>
-    <p class="page-hero-lede">ACMS's intergenerational mentorship scheme, designed to support aspiring and current medical students throughout their journey into medicine - through medical school and into clinical practice.</p>
-    <div class="tricolor-bar tricolor-bar--sm" aria-hidden="true"><span></span><span></span><span></span></div>
+  <!-- ============================== Hero: the Sankofa loop ============================== -->
+  <section class="container sk-hero">
+    <div class="sk-hero-copy" data-si-reveal>
+      <span class="eyebrow">Sankofa Mentorship</span>
+      <h1 class="page-hero-title">Moving forward while reaching back</h1>
+      <p class="page-hero-lede">LACMS's mentorship chain. It starts with people applying to medicine, runs through every year of medical school, and reaches into practice. Everyone in it is helped by someone ahead and helps someone behind.</p>
+      <div class="sk-hero-actions">
+        <a class="btn btn-primary" href="sankofa-interviews.html">Applying to medicine? Get interview mentoring</a>
+        <a class="btn btn-outline" href="#pathways">Find your place in the chain</a>
+      </div>
+      <div class="tricolor-bar tricolor-bar--sm" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+
+    <figure class="sk-loop" data-si-reveal style="--i:2" aria-label="The Sankofa chain: applicants, medical students, F1 and F2 doctors and senior doctors, with the support looping back to the start">
+      <svg viewBox="0 10 560 290" role="img" aria-hidden="true">
+        <defs>
+          <linearGradient id="skg" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="490" y2="0">
+            <stop offset="0" style="stop-color: var(--color-gold-fill)"/><stop offset="0.55" style="stop-color: var(--accent-green)"/><stop offset="1" style="stop-color: var(--accent-red)"/>
+          </linearGradient>
+        </defs>
+        <!-- the return arc: the Sankofa bird looking back -->
+        <path id="sk-arc" class="sk-arc" d="M490 250 C 520 90, 330 30, 260 90 S 90 120, 70 250" fill="none"/>
+        <path class="sk-line" d="M70 250 L 490 250" fill="none" stroke="url(#skg)"/>
+        <circle class="sk-runner" r="6"><animateMotion dur="7s" repeatCount="indefinite" rotate="auto"><mpath href="#sk-arc"/></animateMotion></circle>
+        <circle class="sk-runner sk-runner--2" r="4"><animateMotion dur="7s" begin="3.5s" repeatCount="indefinite"><mpath href="#sk-arc"/></animateMotion></circle>
+        <g class="sk-node sk-node--you" transform="translate(70 250)"><circle r="20"/><text y="5">1</text></g>
+        <g class="sk-node" transform="translate(210 250)"><circle r="20"/><text y="5">2</text></g>
+        <g class="sk-node" transform="translate(350 250)"><circle r="20"/><text y="5">3</text></g>
+        <g class="sk-node" transform="translate(490 250)"><circle r="20"/><text y="5">4</text></g>
+        <text class="sk-arc-label" x="300" y="40">reaching back</text>
+      </svg>
+      <ol class="sk-loop-labels">
+        <li><b>Applicants</b><span>Sixth form, gap year, graduates</span></li>
+        <li><b>Medical students</b><span>Years 1 to 5</span></li>
+        <li><b>F1 and F2 doctors</b><span>Just been there</span></li>
+        <li><b>Senior doctors</b><span>The long view</span></li>
+      </ol>
+    </figure>
   </section>
 
-  <section class="section">
+  <!-- ============================== Two pathways ============================== -->
+  <section class="section" id="pathways" style="scroll-margin-top: calc(var(--header-h) + 16px);">
+    <div class="container">
+      <div class="section-head" data-si-reveal>
+        <span class="eyebrow">Two ways in</span>
+        <h2>One chain, two strands</h2>
+      </div>
+      <div class="sk-paths">
+        <article class="sk-path sk-path--gold" data-si-reveal style="--i:1">
+          <div class="sk-path-top">
+            <span class="sk-path-step">Link 1</span>
+            <span class="si-pill" data-sk-status><span class="si-pill-dot"></span><span data-sk-status-text>Interview season</span></span>
+          </div>
+          <h3>Sankofa Interview Mentorship</h3>
+          <p class="sk-path-for">For anyone applying to UK medicine this cycle: sixth formers, gap year students and graduates.</p>
+          <ul class="sk-ticks">
+            <li>A medical student mentor and 1 to 1 practice calls</li>
+            <li>Group mock MMI circuits with timed stations and written feedback</li>
+            <li>Ethics, NHS and role-play workshops, timed to your interview dates</li>
+            <li>Your own portal: countdown, checklist, practice log and feedback</li>
+          </ul>
+          <div class="sk-path-actions">
+            <a class="btn btn-primary" href="sankofa-interviews.html#register">Register as an applicant</a>
+            <a class="btn btn-outline" href="sankofa-interviews.html">How it works</a>
+          </div>
+        </article>
+        <article class="sk-path sk-path--green" data-si-reveal style="--i:2">
+          <div class="sk-path-top"><span class="sk-path-step">Links 2 to 4</span></div>
+          <h3>Sankofa Circles</h3>
+          <p class="sk-path-for">For LACMS members at medical school, and the doctors in our network.</p>
+          <ul class="sk-ticks">
+            <li>Small circles grouped by shared interest, Year 1 to Year 5</li>
+            <li>An F1/F2 alumni doctor and a senior doctor in every circle</li>
+            <li>Termly circle meetings and 1 to 1 check-ins</li>
+            <li>The Sankofa Hub: meetings, a board, growth goals and rewards</li>
+          </ul>
+          <div class="sk-path-actions">
+            <a class="btn btn-primary" href="join.html" data-sankofa-apply>Apply to a circle</a>
+            <a class="btn btn-outline" href="member-sankofa-hub.html">Open the Sankofa Hub</a>
+          </div>
+        </article>
+      </div>
+
+      <aside class="sk-reach" data-si-reveal style="--i:3">
+        <div class="sk-reach-icon" aria-hidden="true">&#8635;</div>
+        <div>
+          <h3>Medical student or doctor? Reach back this interview season.</h3>
+          <p>Mentor an applicant through their interviews, run a station at a mock MMI or sit on a mock panel. Sign in with your LACMS account. Mentoring earns Sankofa XP and three new badges if you're in a circle.</p>
+        </div>
+        <a class="btn btn-primary" href="sankofa-interviews-hub.html">Become an interview mentor</a>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============================== Meaning ============================== -->
+  <section class="section section--muted">
     <div class="container">
       <div class="hero-grid">
-        <div>
+        <div data-si-reveal>
           <span class="eyebrow">The significance of Sankofa</span>
           <h2>An Akan word, a lasting philosophy</h2>
           <p class="sankofa-meaning">&ldquo;Sankofa&rdquo; - to go back and retrieve</p>
@@ -103,7 +192,7 @@
             <div class="reveal-panel" id="sankofa-meaning-more">
               <div class="reveal-panel-inner">
                 <div class="reveal-panel-content">
-                  <p>This reflects the purpose of the programme: members who have progressed through each stage use their experience to guide the next generation. As students advance, they continue within their circle - not only as mentees, but increasingly as mentors themselves.</p>
+                  <p>This reflects the purpose of the programme: members who have progressed through each stage use their experience to guide the next generation. As students advance, they continue within their circle - not only as mentees, but increasingly as mentors themselves. The applicants we mentor today can be the medical students who reach back next year.</p>
                 </div>
               </div>
             </div>
@@ -113,37 +202,63 @@
             </button>
           </div>
         </div>
-        <div class="hero-media">
+        <div class="hero-media" data-si-reveal style="--i:2">
           <img src="Media/Sankofa/Sankofa%20Circle.png?v=20260824-184" alt="Diagram of a Sankofa Circle - mentorship connecting every stage from first year to senior doctor" data-lightbox tabindex="0" role="button" aria-label="Open a larger version of the Sankofa Circle diagram">
         </div>
       </div>
     </div>
   </section>
 
+  <!-- ============================== A year in the chain ============================== -->
+  <section class="section">
+    <div class="container">
+      <div class="section-head" data-si-reveal>
+        <span class="eyebrow">A year of Sankofa</span>
+        <h2>Something happening every term</h2>
+      </div>
+      <ol class="sk-year">
+        <li data-si-reveal style="--i:0"><span class="sk-year-when">Sep to Oct</span><b>Circles form</b><span>New members join circles. UCAS applications for medicine close in mid October.</span></li>
+        <li class="is-now" data-si-reveal style="--i:1"><span class="sk-year-when">Nov to Mar</span><b>Interview season</b><span>Interview mentorship runs: 1 to 1s, mock MMIs and panels as applicants' dates arrive.</span></li>
+        <li data-si-reveal style="--i:2"><span class="sk-year-when">Feb to May</span><b>Offers and circles</b><span>Offers come in. Circles meet for the spring term and check in on goals.</span></li>
+        <li data-si-reveal style="--i:3"><span class="sk-year-when">Summer</span><b>Results and handover</b><span>A level results in August. This year's applicants become next year's mentees, then mentors.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ============================== Circles ============================== -->
   <section class="section section--muted">
     <div class="container">
-      <div class="section-head">
+      <div class="section-head" data-si-reveal>
         <span class="eyebrow">Sankofa Circles</span>
         <h2>Reaching back across every stage</h2>
       </div>
-      <p style="max-width: 62ch;">Participants are organised into small mentorship groups called <strong>Sankofa Circles</strong>, matched by a shared interest - such as a specialty of interest. Academic progression runs up the centre, Year 1 through to Year 5 - and a Senior Doctor and an F1/F2 Alumni Doctor each mentor <em>every</em> stage of that journey, not just the person directly next to them:</p>
+      <p style="max-width: 62ch;" data-si-reveal>Participants are organised into small mentorship groups called <strong>Sankofa Circles</strong>, matched by a shared interest - such as a specialty of interest. Academic progression runs up the centre, Year 1 through to Year 5 - and a Senior Doctor and an F1/F2 Alumni Doctor each mentor <em>every</em> stage of that journey, not just the person directly next to them:</p>
 
-      <div class="sankofa-diagram-placeholder">
+      <div class="sankofa-diagram-placeholder" data-si-reveal>
         <img src="Media/Sankofa/Sankofa%20group.png?v=20260824-183" alt="Sankofa Circle mentors and mentees together">
       </div>
 
-      <p style="max-width: 62ch; margin-top: var(--space-5);">Each participant receives guidance from those further ahead while supporting the person coming behind them - creating a continuous chain of mentorship from the first year of medical school all the way into clinical practice.</p>
+      <p style="max-width: 62ch; margin-top: var(--space-5);">Each participant receives guidance from those further ahead while supporting the person coming behind them - creating a continuous chain of mentorship from before medical school all the way into clinical practice.</p>
     </div>
   </section>
 
   <section class="section">
     <div class="container">
-      <div class="section-head">
+      <div class="section-head" data-si-reveal>
         <span class="eyebrow">How it works</span>
         <h2>Structured, and built to last</h2>
       </div>
       <div class="grid grid--2">
-        <div class="value-item">
+        <div class="value-item" data-si-reveal style="--i:0">
+          <span class="value-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v6M9 6l3-3 3 3"/><circle cx="12" cy="15" r="6"/></svg>
+          </span>
+          <div>
+            <h3 class="card-title">It starts before medical school</h3>
+            <p>Medical students mentor applicants through their interviews: the first link in the chain, and the first time many of our mentors reach back.</p>
+          </div>
+        </div>
+        <div class="value-item" data-si-reveal style="--i:1">
           <span class="value-icon" aria-hidden="true">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8l4 4-4 4M7 8l-4 4 4 4"/></svg>
           </span>
@@ -152,7 +267,7 @@
             <p>Each student primarily supports the person in the stage immediately below them - a direct, manageable mentoring relationship rather than one person mentoring an entire circle.</p>
           </div>
         </div>
-        <div class="value-item">
+        <div class="value-item" data-si-reveal style="--i:2">
           <span class="value-icon" aria-hidden="true">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg>
           </span>
@@ -161,7 +276,7 @@
             <p>Accessible, recent advice on clinical placements, applications and the transition into working life - from someone who's just been through it.</p>
           </div>
         </div>
-        <div class="value-item">
+        <div class="value-item" data-si-reveal style="--i:3">
           <span class="value-icon" aria-hidden="true">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 9 8l-6.5 1 4.7 4.6L6 20l6-3.2L18 20l-1.2-6.4L21.5 9 15 8Z"/></svg>
           </span>
@@ -170,7 +285,7 @@
             <p>Wider career insight, access to specialist clinical placements - like surgeries and beyond - professional guidance, and long-term mentorship.</p>
           </div>
         </div>
-        <div class="value-item">
+        <div class="value-item" data-si-reveal style="--i:4">
           <span class="value-icon" aria-hidden="true">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/></svg>
           </span>
@@ -179,27 +294,28 @@
             <p>Sankofa Circles meet as a group once a term, with additional one-to-one check-ins between individual mentors and mentees throughout the year.</p>
           </div>
         </div>
-        <div class="value-item">
+        <div class="value-item" data-si-reveal style="--i:5">
           <span class="value-icon" aria-hidden="true">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6a4.6 4.6 0 0 0-7.9-3.2L12 6.3l-.9-.9a4.6 4.6 0 1 0-6.5 6.5L12 19.5l7.4-7.6a4.6 4.6 0 0 0 1.4-3.3z"/></svg>
           </span>
           <div>
             <h3 class="card-title">Relationships that last</h3>
-            <p>Participants remain connected as they progress through their own careers - creating lasting relationships across the whole ACMS community, not just within one cohort.</p>
+            <p>Participants remain connected as they progress through their own careers - creating lasting relationships across the whole LACMS community, not just within one cohort.</p>
           </div>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="cta-band">
+  <section class="cta-band" id="apply" style="scroll-margin-top: calc(var(--header-h) + 16px);">
     <div class="container">
-      <span class="eyebrow">Join a Sankofa Circle</span>
+      <span class="eyebrow">Join the chain</span>
       <h2>Ready to reach back - or move forward?</h2>
-      <p style="max-width: 50ch; margin-inline: auto;">Whether you're a medical student looking for guidance or a doctor ready to mentor the next generation, there's a place for you in a Sankofa Circle.</p>
+      <p style="max-width: 54ch; margin-inline: auto;">Applying to medicine, at medical school, or a doctor ready to mentor the next generation: there's a place for you in Sankofa.</p>
       <div class="cta-band-actions">
-        <a class="btn btn-primary" href="join.html" data-sankofa-apply>Apply to be a mentee or mentor</a>
-        <a class="btn btn-outline" href="programmes.html">Back to Programmes</a>
+        <a class="btn btn-primary" href="sankofa-interviews.html">Interview mentorship</a>
+        <a class="btn btn-outline" href="join.html" data-sankofa-apply>Join a Sankofa Circle</a>
+        <a class="btn btn-outline" href="sankofa-interviews-hub.html">Become an interview mentor</a>
       </div>
     </div>
   </section>
@@ -280,5 +396,6 @@
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-183"></script>
 <script src="js/privacy.js?v=20261202-2"></script>
+<script src="js/sankofa-home.js?v=20261226-1"></script>
 </body>
 </html>
