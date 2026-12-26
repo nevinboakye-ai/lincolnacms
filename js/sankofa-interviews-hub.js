@@ -12,16 +12,24 @@
   var MENTOR_STATUS = { pending: ['Waiting for approval', 'warn'], approved: ['Approved', 'ok'], paused: ['Paused', ''], declined: ['Not approved', 'bad'] };
 
   // What LACMS has to decide before opening registration to the public. Shown to coordinators.
+  // state: 'open' (not decided), 'part' (partly settled: the note says what's left), 'done'.
   var LAUNCH = [
-    'Name a safeguarding lead (and a deputy) for the programme, and put their contact in Settings so applicants and mentors see it.',
-    'Decide what checks mentors need before 1 to 1 work with under-18s (for example a DBS check, references or training) and whether the University or Students\' Union has a policy that applies.',
-    'Decide how 1 to 1 calls are overseen: for example LACMS-owned meeting links, a coordinator able to drop in, or 1 to 1s for under-18s only in a group call\'s breakout room.',
-    'Agree the mentor code of conduct shown in the sign-up form, and what happens if it\'s broken.',
-    'Check the programme with the Students\' Union (activities with under-18s and with the public may need their approval or insurance).',
-    'Agree how long applicant data is kept (we suggest deleting it by 30 September 2027) and add the programme to the LACMS privacy notice.',
-    'Deploy the sankofa-interviews-email function and send a test registration to yourself.',
-    'Create the first group sessions, then switch on registration in Settings.'
+    { state: 'open', text: 'Name a safeguarding lead (and a deputy) for the programme, and put their contact in Settings so applicants and mentors see it.' },
+    { state: 'part', text: 'Mentor checks before 1 to 1 work with under-18s.',
+      done: 'Medical students at Lincoln and Nottingham have an enhanced DBS check through their course (confirmed by the committee, 26 Dec 2026).',
+      left: 'Still to decide: checks for doctors in the network and for any mentor who isn\'t a medical student at Lincoln or Nottingham, whether references or training are needed, and whether a University or Students\' Union policy applies.' },
+    { state: 'open', text: 'Decide how 1 to 1 calls are overseen: for example LACMS-owned meeting links, a coordinator able to drop in, or 1 to 1s for under-18s only in a group call\'s breakout room.' },
+    { state: 'open', text: 'Agree the mentor code of conduct shown in the sign-up form, and what happens if it\'s broken.' },
+    { state: 'open', text: 'Check the programme with the Students\' Union (activities with under-18s and with the public may need their approval or insurance).' },
+    { state: 'open', text: 'Agree how long applicant data is kept (we suggest deleting it by 30 September 2027) and add the programme to the LACMS privacy notice.' },
+    { state: 'part', text: 'Email.', done: 'The sankofa-interviews-email function is deployed.', left: 'Send a test registration to yourself and check the portal link arrives.' },
+    { state: 'open', tag: 'To do', text: 'Create the first group sessions, then switch on registration in Settings.' }
   ];
+  function launchItem(l) {
+    var tag = l.state === 'done' ? '<span class="si-setup-tag is-done">Done</span>' : l.state === 'part' ? '<span class="si-setup-tag is-part">Partly done</span>' : '<span class="si-setup-tag">' + esc(l.tag || 'To decide') + '</span>';
+    return '<li class="is-' + l.state + '">' + tag + '<b>' + esc(l.text) + '</b>' +
+      (l.done ? '<span class="si-setup-done">' + esc(l.done) + '</span>' : '') + (l.left ? '<span class="si-setup-left">' + esc(l.left) + '</span>' : '') + '</li>';
+  }
 
   function rpc(fn, args) {
     return window.supabaseClient.rpc(fn, args || {}).then(function (r) { if (r.error) throw r.error; return r.data; });
@@ -237,7 +245,7 @@
           return '<button type="button" class="si-item" style="text-align:left;font:inherit;color:inherit;cursor:pointer" data-applicant="' + a.id + '"><div class="si-item-body"><p class="si-item-title">' + esc(a.first_name + ' ' + a.last_name) + '</p><p class="si-item-meta">' + (d < 999 ? '<span class="' + (d <= 7 ? 'si-urgent' : 'si-soon') + '">Interview in ' + d + ' days</span>' : 'No interview date yet') + '</p></div><span aria-hidden="true">&rsaquo;</span></button>';
         }).join('') + '</div>' : '<p class="si-muted">Everyone active has a mentor.</p>') + '</div></div>';
       html += '<div class="si-section-title"><h2>When people are free</h2><span class="si-muted si-small">Applicants (gold) against approved mentors. Green outline: the best slots for a group session.</span></div>' + heatmap(act, mentorsOk);
-      html += '<div class="si-section-title"><h2>Before opening to the public</h2><span class="si-muted si-small">Decisions for the committee. Nothing here is in place until LACMS decides it.</span></div><ol class="si-setup">' + LAUNCH.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ol>';
+      html += '<div class="si-section-title"><h2>Before opening to the public</h2><span class="si-muted si-small">Decisions for the committee. Only what\'s marked done is in place.</span></div><ol class="si-setup">' + LAUNCH.map(launchItem).join('') + '</ol>';
       return html;
     };
     function stat(n, label, hue) { return '<div class="si-stat si-hue--' + hue + '"><b>' + esc(String(n)) + '</b><span>' + esc(label) + '</span></div>'; }
