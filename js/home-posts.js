@@ -129,6 +129,21 @@
     var list = mediaOf(p);
     return p.post_type === 'reel' && list.length === 1 && list[0].kind === 'image' && /instagram\.com\/reels?\//i.test(String(p.instagram_url || '')) && !!safeHttpUrl(p.instagram_url);
   }
+  // A licensed-music reel whose own video was added on the website: Instagram's cover (saved by the importer as
+  // "<id>-thumb.jpg") plus the video. Shown as one video with that cover, the same rule as js/news-feed.js.
+  function coverMode(p) {
+    if (!/instagram\.com\/(?:[^\/]+\/)?(?:reels?|tv)\//i.test(String(p && p.instagram_url || ''))) return null;
+    var cover = null, video = null;
+    mediaOf(p).forEach(function (m) {
+      if (!cover && m.kind === 'image' && /-thumb\.\w+$/.test(m.storage_path || '')) cover = m;
+      if (!video && m.kind === 'video') video = m;
+    });
+    return cover && video ? { cover: cover, video: video } : null;
+  }
+  function slideMedia(p) {
+    var cm = coverMode(p);
+    return cm ? [cm.video] : mediaOf(p);
+  }
   function postLink(p) { return 'news.html?post=' + encodeURIComponent(p.id); }
 
   var ICON = {
@@ -206,7 +221,8 @@
 
   // ---- Slides -------------------------------------------------------------------------------------------------
   function slideHtml(p, i, n) {
-    var list = mediaOf(p);
+    var cm = coverMode(p);
+    var list = slideMedia(p);
     var first = list[0];
     var title = firstLine(p, 'Post from @' + HANDLE);
     var label = (n > 1 ? (i + 1) + ' of ' + n + ': ' : '') + clip(title, 90);
@@ -217,9 +233,10 @@
         '<span class="hp-text-body">' + esc(clip(String(p.body || '').trim(), 260)) + '</span>' +
         '<span class="hp-text-cta">Read on News</span></a>';
     } else if (first.kind === 'video') {
-      inner = '<div class="hp-bg" data-bg="' + esc(publicUrl(first.thumb_path)) + '" aria-hidden="true"></div>' +
+      var poster = cm ? publicUrl(cm.cover.storage_path) : publicUrl(first.thumb_path);
+      inner = '<div class="hp-bg" data-bg="' + esc(cm ? publicUrl(cm.cover.thumb_path) : poster) + '" aria-hidden="true"></div>' +
         '<video class="hp-video" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback ' +
-          'data-poster="' + esc(publicUrl(first.thumb_path)) + '" aria-label="' + esc(first.alt_text || title) + '">' +
+          'data-poster="' + esc(poster) + '" aria-label="' + esc(first.alt_text || title) + '">' +
           '<source data-src="' + esc(publicUrl(first.storage_path)) + '" type="video/mp4">' +
         '</video>' +
         '<button type="button" class="ff-play hp-play" data-hp-play aria-label="Play video: ' + esc(clip(title, 80)) + '">' +
@@ -835,7 +852,8 @@
   }
 
   function thumbOf(p) {
-    var m = mediaOf(p)[0];
+    var cm = coverMode(p);
+    var m = cm ? cm.cover : mediaOf(p)[0];
     return m ? publicUrl(m.thumb_path) : '';
   }
 
@@ -971,7 +989,7 @@
   }
 
   function tileType(p) {
-    var list = mediaOf(p);
+    var list = slideMedia(p);
     if (list.length > 1) return '<span class="hp-tile-type">' + ICON.stack + '</span>';
     if (p.post_type === 'reel' || (list[0] && list[0].kind === 'video')) return '<span class="hp-tile-type">' + ICON.reel + '</span>';
     return '';
