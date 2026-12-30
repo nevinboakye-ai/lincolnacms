@@ -1499,7 +1499,10 @@
     renderTabs();
     renderList();
   }
-  try { var saved = localStorage.getItem('lacms-news-view'); if (saved === 'grid' || saved === 'feed') S.view = saved; } catch (e) { /* ignore */ }
+  // Phones always open on the grid, like an Instagram profile; on bigger screens the last choice is remembered.
+  var onPhone = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+  if (onPhone) S.view = 'grid';
+  else try { var saved = localStorage.getItem('lacms-news-view'); if (saved === 'grid' || saved === 'feed') S.view = saved; } catch (e) { /* ignore */ }
 
   // Endless scroll, with the button as a fallback.
   if (el.more) {
