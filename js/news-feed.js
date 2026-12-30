@@ -165,6 +165,25 @@
     if (!modal && p.aspect === '9:16') r = Math.min(r, 0.8);
     return Math.max(modal ? 0.5625 : 0.8, Math.min(1.91, r));
   }
+  function coverMode(p) {
+    if (!p.instagram_media_id || !/instagram\.com\/(?:[^\/]+\/)?(?:reels?|tv)\//i.test(p.instagram_url || '')) return null;
+    var cover = null, video = null;
+    p.media.forEach(function (m) {
+      // Instagram's cover for a reel it wouldn't share is saved as an image named "<id>-thumb.jpg" by the importer.
+      if (!cover && m.kind === 'image' && /-thumb\.\w+$/.test(m.storage_path || '')) cover = m;
+      if (!video && m.kind === 'video') video = m;
+    });
+    return cover && video ? { cover: cover, video: video } : null;
+  }
+  function coverHtml(p) {
+    var c = p._cover;
+    var r = Math.max(0.8, Math.min(1.91, c.width && c.height ? c.width / c.height : 0.8));
+    return '<div class="ig-media ig-media--cover" style="--ar:' + r.toFixed(4) + ' / 1;--arn:' + r.toFixed(4) + '" data-post="' + esc(p.id) + '">' +
+      '<a class="ig-cover-play" href="?post=' + esc(p.id) + '" data-open-post="' + esc(p.id) + '" aria-label="Play the video">' +
+        '<img src="' + esc(srcFull(c)) + '" alt="" loading="lazy" decoding="async" draggable="false">' +
+        '<span class="ig-igplay-btn" aria-hidden="true">' + I.play + '</span></a>' +
+    '</div>';
+  }
   function needsFit(vr, r, leads) {
     if (Math.abs(vr / r - 1) <= 0.06) return false;
     return !(leads && vr < r);
@@ -229,6 +248,10 @@
     if (!p.media.length && p.image_url && safeHttpUrl(p.image_url)) {
       p.media = [{ id: 'legacy-' + p.id, kind: 'image', external: safeHttpUrl(p.image_url), alt_text: '' }];
     }
+    // A licensed-music reel whose own video was added on the website: the feed shows Instagram's cover, and tapping it
+    // opens the post and plays the video.
+    var cm = coverMode(p);
+    if (cm) { p._allMedia = p.media; p._cover = cm.cover; p.media = [cm.video]; }
     p.collaborators = p.collaborators || [];
     p.ig_like_count = p.ig_like_count || 0;
     p.aspect = p.aspect || '4:5';
@@ -334,7 +357,7 @@
   function loadAdmin() {
     if (window.LACMSNewsAdmin) { window.LACMSNewsAdmin.init(API); return; }
     var s = document.createElement('script');
-    s.src = 'js/news-admin.js?v=20261230-3';
+    s.src = 'js/news-admin.js?v=20261230-4';
     s.onload = function () { if (window.LACMSNewsAdmin) window.LACMSNewsAdmin.init(API); };
     s.onerror = function () { toast('Couldn\'t load the editing tools. Reload the page to try again.', true); };
     document.body.appendChild(s);
@@ -537,6 +560,7 @@
     opts = opts || {};
     var media = p.media;
     if (!media.length) return '';
+    if (p._cover && !opts.modal) return coverHtml(p);
     var r = frameRatio(p, !!opts.modal);
     var multi = media.length > 1;
     var igOnly = playsOnlyOnInstagram(p);
@@ -623,7 +647,7 @@
     var icon = p.media.length > 1 ? I.carousel : (first && (first.kind === 'video' || playsOnlyOnInstagram(p)) ? I.reel : '');
     var label = (p.title || String(p.body || '').slice(0, 90) || 'Post') + ', ' + longDate(p.published_at);
     var inner = first
-      ? '<img src="' + esc(srcThumb(first)) + '" alt="" loading="lazy" decoding="async">'
+      ? '<img src="' + esc(srcThumb(p._cover || first)) + '" alt="" loading="lazy" decoding="async">'
       : '<span class="ig-tile-text">' + esc(p.title || String(p.body || '').slice(0, 120)) + '</span>';
     return '<a class="ig-tile' + (first ? '' : ' ig-tile--text') + (p.is_active === false ? ' is-hidden-post' : '') + '" href="?post=' + esc(p.id) + '" data-open-post="' + esc(p.id) + '" aria-label="' + esc(label) + '">' +
       inner +
@@ -1333,7 +1357,18 @@
       (el.search || root).scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
       return;
     }
-    if ((x = t.closest('[data-open-post]'))) { e.preventDefault(); openPost(x.getAttribute('data-open-post')); return; }
+    if ((x = t.closest('[data-open-post]'))) {
+      e.preventDefault();
+      var pid = x.getAttribute('data-open-post');
+      openPost(pid);
+      // Tapping a cover post starts its video straight away, with sound: the tap is what allows it.
+      var op = findPost(pid);
+      if (op && op._cover && modal && modal.open) {
+        var mv = $('[data-media] video', modal);
+        if (mv) { soundOn = true; $$('video').forEach(function (v) { v.muted = false; syncSoundBtn(v); }); playVideo(mv); }
+      }
+      return;
+    }
     if ((x = t.closest('[data-post-menu]'))) { e.stopPropagation(); openMenu(x, x.getAttribute('data-post-menu')); return; }
     if ((x = t.closest('[data-like]'))) { toggleLike(x.getAttribute('data-like'), false, x); return; }
     if ((x = t.closest('[data-comment]'))) {

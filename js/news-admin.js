@@ -480,7 +480,7 @@
     var isNew = !post;
     var when = toInputs(post ? post.published_at : null);
     var st = {
-      items: post ? post.media.filter(function (m) { return !m.external; }).map(function (m) {
+      items: post ? (post._allMedia || post.media).filter(function (m) { return !m.external; }).map(function (m) {
         return { id: m.id, kind: m.kind, width: m.width, height: m.height, alt_text: m.alt_text || '', preview: A.publicUrl(m.thumb_path), storage_path: m.storage_path, thumb_path: m.thumb_path, orig_alt: m.alt_text || '' };
       }) : [],
       removed: [],
@@ -488,7 +488,7 @@
       aspectTouched: !!post,
       cur: 0
     };
-    var legacyImage = post && post.media.some(function (m) { return m.external; });
+    var legacyImage = post && (post._allMedia || post.media).some(function (m) { return m.external; });
     var body =
       '<div class="nx-cols">' +
         '<div class="nx-col nx-col--media">' +
@@ -802,7 +802,7 @@
   function deletePost(p) {
     var what = p.media.length ? 'This removes the post, its ' + (p.media.length === 1 ? 'photo' : p.media.length + ' photos and videos') + ', likes and comments.' : 'This removes the post, its likes and comments.';
     if (!window.confirm('Delete this post? ' + what + ' It can\'t be undone. (To take it off the website for now, choose Hide instead.)')) return;
-    var files = [].concat.apply([], p.media.filter(function (m) { return !m.external; }).map(function (m) { return [m.storage_path, m.thumb_path]; }));
+    var files = [].concat.apply([], (p._allMedia || p.media).filter(function (m) { return !m.external; }).map(function (m) { return [m.storage_path, m.thumb_path]; }));
     run(sb().from('news_posts').delete().eq('id', p.id)).then(function () {
       removeFiles(files);
       if (A.modalPost() && A.modalPost().id === p.id) A.closePost();
