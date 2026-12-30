@@ -5,8 +5,10 @@
 //     arrow keys once the carousel has focus). The first slide is The Founders film unless the committee changes it.
 //   * Every slide keeps the post's own shape on a soft blurred backdrop of itself, so reels, square and portrait
 //     photos and the 16:9 Founders film all sit in the same frame without being cropped.
-//   * Videos play with sound when tapped and pause on their own when you swipe away. Posts with several photos show
-//     how many there are and open in full on the News page.
+//   * The video on screen plays by itself, muted, while the carousel is in view (not with reduced motion or data
+//     saver on: then it waits for a tap). Swiping to another video starts that one. A sound button turns sound on,
+//     and it stays on for the next videos; tap the video (or the pause button) to pause it. Posts with several
+//     photos show how many there are and open in full on the News page.
 //   * Under the frame: who posted it and when, View on Instagram, and a Comments button that slides the comments for
 //     the post on screen open underneath (the same comments as the News page: ones copied from Instagram are shown to
 //     everyone; ones written on the website are shown to, and can be written by, signed-in LACMS members only).
@@ -41,8 +43,13 @@
     posts: [], index: 0, post: null,
     ranked: false,          // migration 155 is in: the carousel can be chosen
     session: null, isMember: false, memberName: '', manager: false,
-    comments: {}, loading: null, replyTo: null, open: false
+    comments: {}, loading: null, replyTo: null, open: false,
+    sound: false,           // someone turned sound on: later videos play with sound too
+    held: {},               // slide index -> paused by the person (don't restart it by itself)
+    inView: false
   };
+  // Autoplay (always muted to begin with) unless the person asked for less motion or less data.
+  var autoplay = !reduceMotion && !(navigator.connection && navigator.connection.saveData);
 
   // ---- Helpers ------------------------------------------------------------------------------------------------
   function esc(str) {
@@ -125,7 +132,10 @@
   function postLink(p) { return 'news.html?post=' + encodeURIComponent(p.id); }
 
   var ICON = {
-    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+    play: '<svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+    pause: '<svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="3.8" height="14" rx="1.2" fill="currentColor"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.2" fill="currentColor"/></svg>',
+    muted: '<svg class="i-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m22 9-6 6M16 9l6 6"/></svg>',
+    sound: '<svg class="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.6 5.4a9.5 9.5 0 0 1 0 13.2"/></svg>',
     prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
     stack: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="14" height="14" rx="2.5"/><path d="M17 3H5.5A2.5 2.5 0 0 0 3 5.5V17"/></svg>',
@@ -208,13 +218,18 @@
         '<span class="hp-text-cta">Read on News</span></a>';
     } else if (first.kind === 'video') {
       inner = '<div class="hp-bg" data-bg="' + esc(publicUrl(first.thumb_path)) + '" aria-hidden="true"></div>' +
-        '<video class="hp-video" playsinline preload="none" controlslist="nodownload" disablepictureinpicture ' +
+        '<video class="hp-video" muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback ' +
           'data-poster="' + esc(publicUrl(first.thumb_path)) + '" aria-label="' + esc(first.alt_text || title) + '">' +
           '<source data-src="' + esc(publicUrl(first.storage_path)) + '" type="video/mp4">' +
         '</video>' +
         '<button type="button" class="ff-play hp-play" data-hp-play aria-label="Play video: ' + esc(clip(title, 80)) + '">' +
           '<span class="ff-play-ring" aria-hidden="true"></span>' + ICON.play +
-        '</button>';
+        '</button>' +
+        '<div class="hp-vctl">' +
+          '<button type="button" class="hp-vbtn" data-hp-pause aria-label="Pause video">' + ICON.pause + ICON.play + '</button>' +
+          '<button type="button" class="hp-vbtn hp-vsound" data-hp-sound aria-pressed="false" aria-label="Turn sound on">' + ICON.muted + ICON.sound + '<span class="hp-vlabel" aria-hidden="true">Tap for sound</span></button>' +
+        '</div>' +
+        '<div class="hp-progress" aria-hidden="true"><span></span></div>';
     } else if (playsOnlyOnInstagram(p)) {
       // A reel with licensed music: Instagram gives us its cover but no video file, so it plays over there.
       inner = '<div class="hp-bg" data-bg="' + esc(publicUrl(first.thumb_path)) + '" aria-hidden="true"></div>' +
@@ -271,6 +286,7 @@
     S.index = -1;
     wireTrack();
     setActive(0, true);
+    watchVisibility();
     maybeHint();
   }
 
@@ -300,13 +316,92 @@
   }
 
   function wireVideo(slide, video) {
+    var bar = $('.hp-progress span', slide);
+    var pauseBtn = $('[data-hp-pause]', slide);
     function sync() {
-      slide.classList.toggle('is-playing', !video.paused && !video.ended);
-      slide.classList.toggle('has-started', video.currentTime > 0 || !video.paused);
+      var playing = !video.paused && !video.ended;
+      slide.classList.toggle('is-playing', playing);
+      slide.classList.toggle('has-started', video.currentTime > 0 || playing);
+      pauseBtn.setAttribute('aria-label', playing ? 'Pause video' : 'Play video');
+      pauseBtn.classList.toggle('is-paused', !playing);
     }
-    ['play', 'pause', 'ended', 'seeked'].forEach(function (ev) { video.addEventListener(ev, sync); });
+    ['play', 'playing', 'pause', 'ended', 'seeked'].forEach(function (ev) { video.addEventListener(ev, sync); });
+    video.addEventListener('timeupdate', function () {
+      if (video.duration) bar.style.transform = 'scaleX(' + Math.min(1, video.currentTime / video.duration) + ')';
+    });
     video.addEventListener('error', function () { slide.classList.add('has-error'); }, true);
+    video.muted = !S.sound;
+    syncSound();
   }
+
+  function activeVideo() {
+    var slide = $('[data-hp-slide="' + S.index + '"]');
+    return slide ? $('.hp-video', slide) : null;
+  }
+
+  // Start the video on screen, if it should be playing. Falls back to muted if the browser won't play sound yet.
+  function playActive() {
+    var v = activeVideo();
+    if (!v || !S.inView || document.hidden || S.held[S.index]) return;
+    var slide = v.closest('[data-hp-slide]');
+    if (!autoplay && !slide.classList.contains('has-started')) return;
+    slide.classList.add('is-auto');
+    v.muted = !S.sound;
+    var pr = v.play();
+    if (pr && pr.catch) pr.catch(function () {
+      if (!v.muted) {
+        // Sound was on but the browser needs a tap first: carry on muted.
+        S.sound = false; syncSound(); v.muted = true;
+        var again = v.play();
+        if (again && again.catch) again.catch(function () { slide.classList.remove('is-auto'); });
+      } else {
+        slide.classList.remove('is-auto');   // autoplay blocked: show the big play button
+      }
+    });
+  }
+
+  function pauseAll(except) {
+    $$('.hp-video').forEach(function (v) { if (v !== except && !v.paused) v.pause(); });
+  }
+
+  function syncSound() {
+    $$('.hp-video').forEach(function (v) { v.muted = !S.sound; });
+    $$('[data-hp-sound]').forEach(function (b) {
+      b.setAttribute('aria-pressed', S.sound ? 'true' : 'false');
+      b.setAttribute('aria-label', S.sound ? 'Turn sound off' : 'Turn sound on');
+      b.classList.toggle('is-on', S.sound);
+    });
+  }
+
+  function togglePause() {
+    var v = activeVideo();
+    if (!v) return;
+    var slide = v.closest('[data-hp-slide]');
+    if (v.paused) {
+      S.held[S.index] = false;
+      slide.classList.remove('is-held');
+      slide.classList.add('has-started');
+      playActive();
+    } else {
+      S.held[S.index] = true;
+      slide.classList.add('is-held');
+      v.pause();
+    }
+  }
+
+  function watchVisibility() {
+    var stage = $('.hp-stage');
+    if (!stage) return;
+    if (!('IntersectionObserver' in window)) { S.inView = true; playActive(); return; }
+    var io = new IntersectionObserver(function (entries) {
+      S.inView = entries[0].isIntersecting;
+      if (S.inView) playActive(); else pauseAll();
+    }, { threshold: 0.5 });
+    io.observe(stage);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) pauseAll(); else playActive();
+  });
 
   function setActive(i, initial) {
     var n = S.posts.length;
@@ -317,8 +412,12 @@
     S.post = S.posts[i];
     hydrate(i); hydrate(i + 1); hydrate(i - 1);
 
-    // Pause whatever was playing on the slide we left.
-    $$('.hp-video').forEach(function (v) { if (!v.paused && Number(v.closest('[data-hp-slide]').getAttribute('data-hp-slide')) !== i) v.pause(); });
+    // Pause whatever was playing on the slide we left, and start the one we arrived at.
+    pauseAll(activeVideo());
+    S.held[i] = false;
+    var arrived = $('[data-hp-slide="' + i + '"]');
+    if (arrived) arrived.classList.remove('is-held');
+    playActive();
     $$('[data-hp-slide]').forEach(function (s, k) {
       var on = k === i;
       s.classList.toggle('is-active', on);
@@ -421,9 +520,6 @@
     var drag = { on: false, moved: false, x: 0, left: 0, t: 0 };
     track.addEventListener('pointerdown', function (e) {
       if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
-      // Once a video has its controls showing, leave the mouse to them (seeking, volume).
-      var vid = e.target.closest('video');
-      if (vid && vid.controls) return;
       drag = { on: true, moved: false, x: e.clientX, left: track.scrollLeft, t: Date.now(), id: e.pointerId, ended: drag.ended };
     });
     track.addEventListener('pointermove', function (e) {
@@ -662,15 +758,23 @@
 
   // ---- Events -------------------------------------------------------------------------------------------------
   root.addEventListener('click', function (e) {
+    if (e.target.classList && e.target.classList.contains('hp-video')) { togglePause(); return; }
     var t = e.target.closest('button');
     if (!t || !root.contains(t)) return;
     if (t.hasAttribute('data-hp-prev')) { goTo(S.index - 1); return; }
     if (t.hasAttribute('data-hp-next')) { goTo(S.index + 1); return; }
     if (t.hasAttribute('data-hp-dot')) { goTo(Number(t.getAttribute('data-hp-dot'))); return; }
-    if (t.hasAttribute('data-hp-play')) {
-      var v = $('.hp-video', t.closest('[data-hp-slide]'));
-      // The browser's own controls only appear once the video has started, so the poster stays clean until then.
-      if (v) { v.controls = true; var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    if (t.hasAttribute('data-hp-play') || t.hasAttribute('data-hp-pause')) {
+      // Someone who has autoplay off (reduced motion, data saver) and taps play wants to hear it.
+      if (t.hasAttribute('data-hp-play') && !autoplay && !S.sound) { S.sound = true; syncSound(); }
+      togglePause();
+      return;
+    }
+    if (t.hasAttribute('data-hp-sound')) {
+      S.sound = !S.sound;
+      syncSound();
+      var av = activeVideo();
+      if (av && av.paused && !S.held[S.index]) { av.closest('[data-hp-slide]').classList.add('has-started'); playActive(); }
       return;
     }
     if (t.hasAttribute('data-ff-more')) {

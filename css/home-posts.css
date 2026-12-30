@@ -338,7 +338,10 @@ a.ff-name:hover { text-decoration: underline; }
   display: block;
 }
 .hp-slide .hp-play { z-index: 3; }
-.hp-slide.has-started .hp-play { opacity: 0; transform: scale(0.8); pointer-events: none; }
+.hp-video { cursor: pointer; }
+/* The big play button only shows when a video is waiting for a tap: autoplay is off or blocked, or it's paused. */
+.hp-slide.is-playing .hp-play,
+.hp-slide.is-auto:not(.is-held) .hp-play { opacity: 0; transform: scale(0.8); pointer-events: none; }
 .hp-slide.has-error .hp-play { display: none; }
 .hp-play.is-link { pointer-events: none; }
 .hp-ig-cta {
@@ -349,7 +352,6 @@ a.ff-name:hover { text-decoration: underline; }
   color: #fff; font-size: 0.8rem; font-weight: 600;
 }
 .hp-ig-cta .icon { width: 15px; height: 15px; }
-.hp-slide.has-started::after { opacity: 0; }
 
 /* A text update: the words, set large. */
 .hp-text {
@@ -437,11 +439,41 @@ a.hp-badge:hover { background: rgba(10, 10, 12, 0.72); }
 .hp-dot[aria-current="true"] { width: 32px; }
 .hp-dot[aria-current="true"] span { width: 20px; background: #e8c767; }
 .hp-dot:focus-visible { outline: 2px solid #e8c767; outline-offset: -2px; border-radius: var(--radius-pill); }
-/* Once a video has started, its own controls use the bottom edge: the dots step up above them, and
-   get out of the way while it plays. */
-.hp-dots { transition: opacity 0.25s var(--ease-standard), bottom 0.3s var(--ease-standard); }
-.hp-stage:has(.hp-slide.is-active.has-started) .hp-dots { bottom: 58px; }
-.hp-stage:has(.hp-slide.is-active.is-playing) .hp-dots { opacity: 0; pointer-events: none; }
+/* Video controls: pause and sound, bottom right, plus a thin progress line along the bottom edge. */
+.hp-vctl {
+  position: absolute; right: 12px; bottom: 12px; z-index: 4;
+  display: flex; gap: 6px;
+  opacity: 0; transform: translateY(4px); pointer-events: none;
+  transition: opacity 0.25s var(--ease-standard), transform 0.25s var(--ease-standard);
+}
+.hp-slide.is-auto .hp-vctl, .hp-slide.has-started .hp-vctl { opacity: 1; transform: none; pointer-events: auto; }
+.hp-vbtn {
+  height: 36px; min-width: 36px; padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 10, 12, 0.55);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  color: #fff;
+  font: inherit; font-size: 0.76rem; font-weight: 600; white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.hp-vbtn svg { width: 17px; height: 17px; flex-shrink: 0; }
+.hp-vbtn:hover { background: rgba(10, 10, 12, 0.78); }
+.hp-vbtn:focus-visible { outline: 2px solid #e8c767; outline-offset: 2px; }
+.hp-vbtn .i-play, .hp-vbtn.is-paused .i-pause, .hp-vsound .i-sound, .hp-vsound.is-on .i-muted, .hp-vsound.is-on .hp-vlabel { display: none; }
+.hp-vbtn.is-paused .i-play, .hp-vsound.is-on .i-sound { display: block; }
+.hp-vsound:not(.is-on) { padding-right: 12px; }
+.hp-vsound.is-on { background: rgba(var(--gold-rgb), 0.92); color: #17130a; border-color: transparent; }
+.hp-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
+  height: 3px; background: rgba(255, 255, 255, 0.16);
+  opacity: 0; transition: opacity 0.3s;
+}
+.hp-slide.has-started .hp-progress { opacity: 1; }
+.hp-progress span { display: block; height: 100%; background: #e8c767; transform: scaleX(0); transform-origin: left; transition: transform 0.25s linear; }
 
 /* The details under the frame change with the slide. */
 .hp-meta.is-swapping { animation: hp-meta-in 0.4s var(--ease-standard); }
@@ -491,6 +523,9 @@ a.hp-badge:hover { background: rgba(10, 10, 12, 0.72); }
   .hp-badge { left: 10px; }
   .hp-count { right: 10px; }
   .hp-dots { bottom: 10px; }
+  .hp-vctl { right: 10px; bottom: 10px; }
+  .hp-vlabel { display: none; }
+  .hp-vsound:not(.is-on) { padding-right: 9px; }
 }
 
 /* =========================================================================================================
@@ -700,6 +735,6 @@ html.hp-dialog-open { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hp-img, .hp-bg, .hp-nav, .hp-dot span, .hp-tile img, .hp-tile-num { transition: none; }
+  .hp-img, .hp-bg, .hp-nav, .hp-dot span, .hp-tile img, .hp-tile-num, .hp-vctl, .hp-progress span { transition: none; }
   .hp-hinting .hp-slide, .hp-meta.is-swapping, .hp-saved .hp-stage, .hp-dialog[open], .hp-chosen-item, .hp-tile.is-skel { animation: none; }
 }
