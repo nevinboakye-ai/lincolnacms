@@ -204,6 +204,10 @@ a.ig-handle:hover { text-decoration: underline; }
 .ig-igplay-btn svg { width: 100%; height: 100%; fill: currentColor; }
 .ig-igplay-text { font-weight: 600; font-size: 15px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 4px; }
 .ig-igplay-text small { font-weight: 400; font-size: 12px; opacity: 0.9; max-width: 260px; }
+.ig-cover-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; }
+.ig-cover-play img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ig-cover-play .ig-igplay-btn { position: relative; }
+.ig-cover-play:hover .ig-igplay-btn, .ig-cover-play:focus-visible .ig-igplay-btn,
 .ig-igplay:hover .ig-igplay-btn, .ig-igplay:focus-visible .ig-igplay-btn { background: rgba(0, 0, 0, 0.75); }
 .ig-nav {
   position: absolute; top: 50%; transform: translateY(-50%);
