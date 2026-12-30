@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/styles.css?v=20261216-hbtn">
 <link rel="stylesheet" href="css/christmas.css?v=20261215-2">
 <link rel="stylesheet" href="css/modern.css?v=20261215-5">
-<link rel="stylesheet" href="css/about-founders.css?v=20261215-home">
+<link rel="stylesheet" href="css/home-posts.css?v=20261230-1">
 </head>
 <body>
 
@@ -249,16 +249,17 @@
     </script>
   </section>
 
-  <!-- The Founders film and "We've launched" share one block: side by side on desktop, one compact card on phones (css/modern.css, .home-intro) -->
+  <!-- The Instagram carousel (The Founders film first) and "We've launched" share one block: side by side on desktop, one compact card on phones (css/modern.css, .home-intro).
+       The committee chooses the posts with "Choose posts" on this page (js/home-posts.js, migration 155). -->
   <div class="home-intro">
   <section class="section founders-film" id="founders" aria-labelledby="founders-title">
     <div class="container">
       <div class="section-head">
-        <span class="eyebrow">Where it started</span>
-        <h2 id="founders-title">The Founders</h2>
+        <span class="eyebrow">From our Instagram</span>
+        <h2 id="founders-title">Our story so far</h2>
       </div>
-      <div class="ff-card" data-founders-film data-post-id="23ed75a6-e7d7-4235-9f81-b23b13043bca" data-caption-match="the founders" aria-busy="true">
-        <div class="ff-frame">
+      <div class="ff-card hp-card" data-home-posts data-post-id="23ed75a6-e7d7-4235-9f81-b23b13043bca" data-caption-match="the founders" aria-busy="true">
+        <div class="ff-frame hp-stage">
           <div class="ff-skeleton" aria-hidden="true"></div>
         </div>
       </div>
@@ -676,7 +677,7 @@
 <script src="js/supabase-client.js"></script>
 <script src="js/members.js?v=20261215-1"></script>
 <script src="js/home-events.js?v=20261216-1"></script>
-<script src="js/about-founders.js?v=20261215-home"></script>
+<script src="js/home-posts.js?v=20261230-1"></script>
 <script src="js/notifications.js?v=20261211-hdr"></script>
 <script src="js/guidance.js?v=20261211-news"></script>
 <script src="js/chat.js?v=20260824-186"></script>
