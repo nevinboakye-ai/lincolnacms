@@ -235,15 +235,182 @@
     });
   }
 
+  // ---- Video shrinking -------------------------------------------------------------------------------------------------
+  // Supabase's free plan caps each file at 50 MB, and big files load slowly on phones anyway. A video over the limit (or a
+  // heavy one under it) can be re-encoded here in the browser: it's played through once, off-screen and silently, drawn
+  // at 720p onto a canvas and recorded (MediaRecorder: H.264 + AAC .mp4 in Safari and Chrome) at a bitrate picked so
+  // the result lands under ~45 MB. It takes about as long as the video. Nothing leaves the computer until it's done.
+  var SHRINK_TARGET = 45 * 1024 * 1024, SHRINK_OFFER = 25 * 1024 * 1024, SHRINK_EDGE = 1280;
+  var shrinkQueue = Promise.resolve();
+  function recorderType() {
+    if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+    // H.264 first: it plays everywhere, including older iPhones. Plain "video/mp4" can mean VP9 in Chrome.
+    var list = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4D401F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a',
+      'video/mp4;codecs=avc1,opus', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+    for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+    return '';
+  }
+  function clock(sec) { sec = Math.max(0, Math.round(sec || 0)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  // Asks first (the click also lets Safari play the video with sound), then shrinks. Resolves with the file to use.
+  function offerShrink(file, info) {
+    var p = shrinkQueue.then(function () { return askAndShrink(file, info); });
+    shrinkQueue = p.catch(function () {});
+    return p;
+  }
+  function askAndShrink(file, info) {
+    return new Promise(function (resolve, reject) {
+      var must = file.size > MAX_VIDEO;
+      var type = recorderType();
+      var canvasOk = !!(HTMLCanvasElement.prototype.captureStream || HTMLCanvasElement.prototype.mozCaptureStream);
+      if (!type || !canvasOk) {
+        if (must) reject(new Error(file.name + ' is ' + mb(file.size) + ' (the limit is 50 MB), and this browser can\'t make a smaller copy. Try Safari or Chrome, or export it smaller.'));
+        else resolve(file);
+        return;
+      }
+      var dur = info.duration || 0;
+      var d = dialog('Make this video smaller?',
+        '<p><strong>' + esc(file.name) + '</strong> is ' + mb(file.size) + (dur ? ', ' + clock(dur) + ' long' : '') + '. ' +
+          (must ? 'Videos can be up to 50 MB, so the website will make a smaller copy for the News page.' : 'A smaller copy loads much faster for people on their phones.') + '</p>' +
+        '<p class="nx-hint">It becomes a 720p .mp4 of about ' + mb(Math.min(SHRINK_TARGET, file.size * 0.6)) + ', which still looks sharp on phones. The video plays through once out of sight (no sound), so it takes about ' + (dur ? clock(dur) : 'as long as the video') + '. Keep this tab open and in front until it finishes. Your original file isn\'t changed.</p>' +
+        '<div data-shrink-progress hidden><span class="nx-bar"><span style="transform:scaleX(0.02)"></span></span><p class="nx-hint" data-shrink-text></p></div>',
+        '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
+          '<button type="button" class="btn btn-outline" data-shrink-skip>' + (must ? 'Cancel' : 'Use it as it is') + '</button>' +
+          '<button type="button" class="btn btn-primary" data-shrink-go>Make a smaller copy</button></div>');
+      var settled = false;
+      var finish = function (f, err) { if (settled) return; settled = true; d._busy = false; d.close(); if (err) reject(err); else resolve(f); };
+      d._onClose = function () { if (!settled) { settled = true; if (must) reject(new Error(file.name + ' wasn\'t added (over 50 MB).')); else resolve(file); } };
+      $('[data-shrink-skip]', d).addEventListener('click', function () {
+        if (d._job) { d._job.cancel(); return; }
+        d.close();
+      });
+      $('[data-shrink-go]', d).addEventListener('click', function () {
+        var go = this; go.disabled = true;
+        var skip = $('[data-shrink-skip]', d); skip.textContent = 'Stop';
+        d._busy = true;
+        $('[data-shrink-progress]', d).hidden = false;
+        var bar = $('[data-shrink-progress] .nx-bar span', d), txt = $('[data-shrink-text]', d);
+        // Started inside the click, so Safari lets the video and its sound play.
+        d._job = shrinkVideo(file, info, type, function (frac, done) {
+          bar.style.transform = 'scaleX(' + Math.max(0.02, Math.min(1, frac)) + ')';
+          txt.textContent = Math.round(frac * 100) + '% · ' + clock(done) + ' of ' + clock(dur) + ' · keep this tab open';
+        });
+        d._job.promise.then(function (out) {
+          if (out.size > MAX_VIDEO) throw new Error('The smaller copy is still ' + mb(out.size) + '. Trim the video and try again.');
+          A.toast(esc(file.name) + ': ' + mb(file.size) + ' → ' + mb(out.size));
+          finish(out);
+        }).catch(function (e) {
+          if (e && e.cancelled) { d._busy = false; d._job = null; go.disabled = false; skip.textContent = must ? 'Cancel' : 'Use it as it is'; $('[data-shrink-progress]', d).hidden = true; return; }
+          finish(null, e instanceof Error ? e : new Error(String(e)));
+        });
+      });
+    });
+  }
+  // Re-encodes a video by playing it into a canvas + audio stream and recording that. Returns { promise, cancel }.
+  function shrinkVideo(file, info, type, onProgress) {
+    var url = URL.createObjectURL(file);
+    var v = document.createElement('video');
+    v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.setAttribute('playsinline', '');
+    // Off-screen but "visible", so the browser keeps decoding frames at full speed.
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-1';
+    document.body.appendChild(v);
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ac = AC ? new AC() : null;
+    if (ac && ac.resume) ac.resume();
+    var unlocked = v.play();   // within the click: unlocks playback with sound for this element
+    var stopped = false, rec = null, raf = 0;
+    var cleanup = function () {
+      stopped = true;
+      if (raf && v.cancelVideoFrameCallback) try { v.cancelVideoFrameCallback(raf); } catch (e) { /* ignore */ }
+      try { v.pause(); } catch (e) { /* ignore */ }
+      v.removeAttribute('src'); try { v.load(); } catch (e) { /* ignore */ }
+      v.remove(); URL.revokeObjectURL(url);
+      if (ac && ac.close) ac.close().catch(function () {});
+    };
+    var cancelFn = function () {};
+    var promise = new Promise(function (resolve, reject) {
+      cancelFn = function () { if (stopped) return; var e = new Error('Stopped.'); e.cancelled = true; if (rec && rec.state !== 'inactive') { rec.onstop = null; rec.stop(); } cleanup(); reject(e); };
+      Promise.resolve(unlocked).catch(function () { /* handled below */ }).then(function () {
+        if (v.readyState >= 1) return;
+        return new Promise(function (ok, bad) { v.onloadedmetadata = ok; v.onerror = function () { bad(new Error('This browser can\'t read ' + file.name + '.')); }; });
+      }).then(function () {
+        if (stopped) return;
+        v.pause();
+        var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : (info.duration || 0);
+        if (!dur) throw new Error('Couldn\'t tell how long ' + file.name + ' is.');
+        var vw = v.videoWidth || info.width || 1080, vh = v.videoHeight || info.height || 1920;
+        var k = Math.min(1, SHRINK_EDGE / Math.max(vw, vh));
+        var cw = Math.round(vw * k / 2) * 2, ch = Math.round(vh * k / 2) * 2;
+        var audioBps = 128000;
+        var total = Math.floor(SHRINK_TARGET * 8 / dur * 0.9);
+        var videoBps = Math.min(2500000, total - audioBps);
+        if (videoBps < 500000) throw new Error(file.name + ' is ' + clock(dur) + ' long, too long to fit in 50 MB at a watchable quality. Trim it to under about ' + clock(SHRINK_TARGET * 8 * 0.9 / 628000) + ' first.');
+        var c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        var x = c.getContext('2d');
+        x.fillStyle = '#000'; x.fillRect(0, 0, cw, ch);
+        var stream = (c.captureStream || c.mozCaptureStream).call(c, 30);
+        if (ac) {
+          try {
+            var src = ac.createMediaElementSource(v);   // the sound goes only into the recording, not the speakers
+            var dest = ac.createMediaStreamDestination();
+            src.connect(dest);
+            dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+          } catch (e) { /* no audio track: record the picture only */ }
+        } else v.muted = true;
+        var chunks = [];
+        rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: videoBps, audioBitsPerSecond: audioBps });
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onerror = function (e) { cleanup(); reject(new Error('The browser stopped while making the smaller copy' + (e && e.error && e.error.message ? ' (' + e.error.message + ')' : '') + '.')); };
+        rec.onstop = function () {
+          cleanup();
+          var mime = type.split(';')[0];
+          var out = new Blob(chunks, { type: mime });
+          if (!out.size) { reject(new Error('The smaller copy came out empty. Keep the tab in front while it runs, and try again.')); return; }
+          var name = String(file.name || 'video').replace(/\.[^.]+$/, '') + '-720p.' + (mime === 'video/webm' ? 'webm' : 'mp4');
+          var f; try { f = new File([out], name, { type: mime }); } catch (e) { f = out; f.name = name; }
+          resolve(f);
+        };
+        var draw = function () {
+          if (stopped) return;
+          x.drawImage(v, 0, 0, cw, ch);
+          onProgress(Math.min(1, v.currentTime / dur), v.currentTime);
+          raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
+        };
+        v.onended = function () { setTimeout(function () { if (rec && rec.state !== 'inactive') rec.stop(); }, 250); };
+        v.currentTime = 0;
+        rec.start(1000);
+        draw();
+        return v.play().catch(function () {
+          // Sound wasn't allowed after all: record without it rather than fail.
+          v.muted = true; return v.play();
+        });
+      }).catch(function (e) { if (!stopped) { cleanup(); reject(e); } });
+    });
+    return { promise: promise, cancel: function () { cancelFn(); } };
+  }
+
   // Reads a picked file just enough to preview it in the editor.
   function readForPreview(file) {
     if (isVideo(file)) {
-      if (file.size > MAX_VIDEO) return Promise.reject(new Error(file.name + ' is ' + mb(file.size) + '. Videos can be up to 50 MB: trim or compress it first.'));
+      if (file.size > SHRINK_OFFER) {
+        return videoInfo(file, 720).then(function (info) { return offerShrink(file, info); }).then(function (f) {
+          if (f.size > MAX_VIDEO) throw new Error(file.name + ' is ' + mb(f.size) + '. Videos can be up to 50 MB.');
+          return previewVideo(f);
+        });
+      }
+      return previewVideo(file);
+    }
+    return readImageForPreview(file);
+  }
+  function previewVideo(file) {
+    {
       return videoInfo(file, 720).then(function (info) {
         return { kind: 'video', file: file, width: info.width, height: info.height, duration: info.duration, poster: info.poster,
           preview: URL.createObjectURL(info.poster), warn: info.playable ? '' : 'This browser can\'t play this video, so check it plays on your phone after saving.' };
       });
     }
+  }
+  function readImageForPreview(file) {
     if (!isImage(file)) return Promise.reject(new Error(file.name + ' isn\'t a photo or video.'));
     return decodeImage(file).then(function (src) {
       var s = size(src);
@@ -331,7 +498,7 @@
           }).join('') + '</div>' +
           '<ul class="nx-strip" data-strip aria-label="Photos and videos in order"></ul>' +
           '<label class="nx-drop" data-drop tabindex="0">' + IC.upload +
-            '<span><strong>Add photos or videos</strong><br><small>Drop them here or click to choose. Up to ' + MAX_MEDIA + ', in the order you want. Videos up to 50 MB.</small></span>' +
+            '<span><strong>Add photos or videos</strong><br><small>Drop them here or click to choose. Up to ' + MAX_MEDIA + ', in the order you want. Big videos are made smaller for you.</small></span>' +
             '<input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
           (legacyImage ? '<p class="nx-hint">This older post uses a picture link. Add photos here to replace it.</p>' : '') +
         '</div>' +
@@ -1306,7 +1473,7 @@
       '<ol class="nx-stories" data-stories></ol>' +
       '<div class="nx-hl-add">' +
         '<button type="button" class="nx-drop nx-drop--ig" data-simport>' + IC.ig + '<span><strong>Import stories from Instagram</strong><br><small>Stories the website saved, or from Instagram\'s download of the account. Keeps each story\'s real date.</small></span></button>' +
-        '<label class="nx-drop" data-drop tabindex="0">' + IC.upload + '<span><strong>Add photos or videos</strong><br><small>From this device (videos up to 50 MB). Stories are 9:16.</small></span><input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
+        '<label class="nx-drop" data-drop tabindex="0">' + IC.upload + '<span><strong>Add photos or videos</strong><br><small>From this device (big videos are made smaller for you). Stories are 9:16.</small></span><input type="file" accept="image/*,video/*" multiple hidden data-file></label>' +
       '</div>' +
       '<div class="nx-row nx-row--end"><label class="nx-field"><span>Date posted for new stories</span><input type="date" data-h="newdate" value="' + toInputs().date + '"></label></div>';
     var foot = '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns">' +
