@@ -2378,6 +2378,10 @@ It uses the official Instagram API with our own account, so nothing is scraped a
 
 **What Instagram doesn't share** (add these by hand in Edit post if you want them): location, collaborators and story highlights (Instagram's API only shares stories while they're live, so highlights stay manual). A video with licensed music, or over 50 MB, comes over as its preview image. Imported comments appear with an Instagram mark and are public, like the ones you copy over by hand; comments written on the website stay members-only.
 
+**Page token renewal (every ~90 days).** A Facebook Page token never expires, but Meta stops sharing data 90 days after it was made ("Data access expires" in the Access Token Debugger). The website reads that date every hour and, three weeks before, shows a "Renew the Instagram connection" warning on the News page with the steps: Graph API Explorer → Generate Access Token → Extend in the Access Token Tool → `me/accounts?fields=name,access_token` → copy the Page's token → Disconnect and connect again with account id 17841432027740722. Posts already on the website are never affected.
+
+**Videos that only play on Instagram.** Instagram doesn't hand out the video file for reels with licensed music (Meta omits `media_url`), so only the cover image comes over and the post shows "Play on Instagram". Photo posts with music: the API never gives the music, so it can't be copied.
+
 ## 194. Story highlights from Instagram (migration 149)
 
 Instagram's API doesn't share highlights, and only shares a story for the 24 hours it's live. So highlights come onto the News page two ways, both from **Import stories** (on the News page manage bar, or **Import stories from Instagram** inside any highlight):

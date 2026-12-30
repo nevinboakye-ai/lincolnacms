@@ -78,6 +78,7 @@ async function ig(path: string, token: string, params: Record<string, string> = 
   const body = await r.json().catch(() => ({}));
   if (!r.ok || body.error) {
     const e = body.error || {};
+    if (e.code === 190 && /data access/i.test(e.message || '')) throw new BadToken('Meta\'s 90-day data access for the Instagram connection has run out. Make a new Page token (Graph API Explorer, same steps as before) and connect again (News page -> Import from Instagram).');
     if (e.code === 190) throw new BadToken('The Instagram connection has expired or was revoked. Reconnect it with a new token (News page -> Import from Instagram).');
     if (e.code === 100 && (e.error_subcode === 33 || /does not exist|not exist|cannot be loaded/i.test(e.message || ''))) throw new Missing('This post is no longer on Instagram (deleted or archived). It stays on the website until you remove it.');
     if (e.code === 4 || e.code === 17 || e.code === 32 || e.code === 613) throw new Friendly('Instagram is limiting requests right now. Try again in an hour.');
@@ -108,6 +109,18 @@ async function businessAccountId(token: string, typed: string): Promise<string> 
     for (const p of pages.data || []) if (p.instagram_business_account && p.instagram_business_account.id) return String(p.instagram_business_account.id);
   } catch (e) { if (e instanceof BadToken) throw e; }
   throw new Friendly('Couldn\'t tell which Instagram account this token is for. Type the account id too (the long number under lincolnacms in the Meta app, starting 1784).');
+}
+
+// Business (EAA...) tokens don't expire, but Meta stops sharing data 90 days after the person who made the token last
+// approved the app ("Data access expires"). Returns that date so the News page can warn in good time.
+async function dataAccessExpiry(token: string): Promise<string | null> {
+  if (isIgToken(token)) return null;
+  try {
+    // deno-lint-ignore no-explicit-any
+    const dbg: any = await ig('/debug_token', token, { input_token: token });
+    const t = Number(dbg.data && dbg.data.data_access_expires_at) || 0;
+    return t > 0 ? new Date(t * 1000).toISOString() : null;
+  } catch (e) { if (e instanceof BadToken) throw e; return null; }
 }
 
 function shortcodeFrom(url: string): string | null {
@@ -502,12 +515,15 @@ Deno.serve(async (req) => {
       if (isIgToken(token)) me = await ig('/me', token, { fields: 'user_id,username,account_type' });
       else me = await ig('/' + (await businessAccountId(token, String(body.account_id || ''))), token, { fields: 'id,username' });
       if (!me.username) throw new Friendly('That token works, but it isn\'t linked to an Instagram account. Generate it from the Instagram account row in the Meta app.');
+      const { data: prev } = await admin.from('instagram_connection').select('last_sync_result').eq('id', 1).maybeSingle();
+      const dataAccess = await dataAccessExpiry(token);
       await admin.from('instagram_connection').update({
+        last_sync_result: { ...((prev && prev.last_sync_result) || {}), data_access_expires_at: dataAccess },
         access_token: token, ig_user_id: me.user_id || me.id, ig_username: me.username, connected_by: userId,
         token_refreshed_at: new Date().toISOString(), token_expires_at: isIgToken(token) ? new Date(Date.now() + 60 * 864e5).toISOString() : null,
         last_error: null, last_error_at: null, updated_at: new Date().toISOString()
       }).eq('id', 1);
-      return json({ ok: true, username: me.username, account_type: me.account_type || null });
+      return json({ ok: true, username: me.username, account_type: me.account_type || null, data_access_expires_at: dataAccess });
     }
 
     if (action === 'disconnect') {
@@ -592,7 +608,8 @@ Deno.serve(async (req) => {
           await admin.from('news_posts').update({ ig_synced_at: new Date().toISOString() }).eq('id', p.id);
         }
       }
-      const result = { synced, failed, missing, new_posts: newPosts, new_posts_error: newPostsError, stories, stories_live: storiesLive, stories_error: storiesError, stories_checked_at: new Date().toISOString(), waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
+      const dataAccess = await dataAccessExpiry(token);
+      const result = { data_access_expires_at: dataAccess, synced, failed, missing, new_posts: newPosts, new_posts_error: newPostsError, stories, stories_live: storiesLive, stories_error: storiesError, stories_checked_at: new Date().toISOString(), waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
       await admin.from('instagram_connection').update({
         last_sync_at: new Date().toISOString(), last_sync_result: result,
         ...(lastErr ? { last_error: lastErr, last_error_at: new Date().toISOString() } : { last_error: null, last_error_at: null })
