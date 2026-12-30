@@ -348,6 +348,29 @@ async function captureStories(admin: SupabaseClient, token: string, started: num
   return { live: live.length, saved, failed, error: failed ? firstError : null };
 }
 
+// ---- New posts ------------------------------------------------------------------------------------------------------
+// Each hourly run imports posts published on Instagram since the newest one already on the website. Only newer posts
+// are taken, so a post the committee deliberately deleted from the website is never brought back.
+async function importNewPosts(admin: SupabaseClient, token: string, started: number) {
+  const { data: newest } = await admin.from('news_posts').select('published_at').not('instagram_media_id', 'is', null)
+    .order('published_at', { ascending: false }).limit(1).maybeSingle();
+  if (!newest) return { imported: 0, note: 'Nothing imported yet: use Import all missing posts once.' };
+  const since = new Date(newest.published_at).getTime();
+  // deno-lint-ignore no-explicit-any
+  const pg: any = await ig(ACCOUNT + '/media', token, { fields: 'id,timestamp', limit: '25' });
+  const fresh = ((pg.data || []) as { id: string; timestamp: string }[]).filter((m) => new Date(m.timestamp).getTime() > since);
+  if (!fresh.length) return { imported: 0 };
+  const { data: have } = await admin.from('news_posts').select('instagram_media_id').in('instagram_media_id', fresh.map((m) => m.id));
+  const known = new Set((have || []).map((r: { instagram_media_id: string }) => r.instagram_media_id));
+  let imported = 0;
+  for (const m of fresh.reverse()) {             // oldest first
+    if (known.has(m.id) || Date.now() - started > TIME_BUDGET_MS) continue;
+    await importMedia(admin, token, m.id);
+    imported++;
+  }
+  return { imported };
+}
+
 // ---- Sync -----------------------------------------------------------------------------------------------------------
 async function syncComments(admin: SupabaseClient, token: string, postId: string, mediaId: string, expected?: number) {
   const list = await allComments(token, mediaId);
@@ -554,6 +577,10 @@ Deno.serve(async (req) => {
       let stories: number | null = null, storiesLive: number | null = null, storiesError: string | null = null;
       try { const c = await captureStories(admin, token, started); stories = c.saved; storiesLive = c.live; }
       catch (e) { if (e instanceof BadToken) throw e; storiesError = (e as Error).message || String(e); }
+      // Then any new posts.
+      let newPosts = 0, newPostsError: string | null = null;
+      try { newPosts = (await importNewPosts(admin, token, started)).imported; }
+      catch (e) { if (e instanceof BadToken) throw e; newPostsError = (e as Error).message || String(e); lastErr = 'Importing new posts: ' + newPostsError; }
       for (const p of due || []) {
         if (Date.now() - started > TIME_BUDGET_MS) break;
         try { await syncPost(admin, token, p.id, p.instagram_media_id); synced++; }
@@ -565,7 +592,7 @@ Deno.serve(async (req) => {
           await admin.from('news_posts').update({ ig_synced_at: new Date().toISOString() }).eq('id', p.id);
         }
       }
-      const result = { synced, failed, missing, stories, stories_live: storiesLive, stories_error: storiesError, stories_checked_at: new Date().toISOString(), waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
+      const result = { synced, failed, missing, new_posts: newPosts, new_posts_error: newPostsError, stories, stories_live: storiesLive, stories_error: storiesError, stories_checked_at: new Date().toISOString(), waiting: Math.max(0, (due || []).length - synced - failed - missing), by: byCron ? 'schedule' : 'committee', at: new Date().toISOString() };
       await admin.from('instagram_connection').update({
         last_sync_at: new Date().toISOString(), last_sync_result: result,
         ...(lastErr ? { last_error: lastErr, last_error_at: new Date().toISOString() } : { last_error: null, last_error_at: null })
