@@ -156,6 +156,25 @@
     return { '1:1': 1, '4:5': 0.8, '1.91:1': 1.91, '9:16': 0.5625 }[a] || 0.8;
   }
 
+  // The shape a post is shown at. Imported Instagram posts use the real shape of their first photo or video (so a
+  // 16:9 or 3:2 video isn't cropped to the nearest preset); in the feed very tall ones are cut to 4:5 like Instagram.
+  function frameRatio(p, modal) {
+    var r = aspectNum(p.aspect);
+    var f = p.media[0];
+    if (p.instagram_media_id && f && f.width && f.height) r = f.width / f.height;
+    if (!modal && p.aspect === '9:16') r = Math.min(r, 0.8);
+    return Math.max(modal ? 0.5625 : 0.8, Math.min(1.91, r));
+  }
+  function needsFit(vr, r, leads) {
+    if (Math.abs(vr / r - 1) <= 0.06) return false;
+    return !(leads && vr < r);
+  }
+  // Instagram withholds the video file for reels with licensed music; only its cover image could be brought over.
+  function playsOnlyOnInstagram(p) {
+    return !!(p.instagram_url && /instagram\.com\/(?:[^\/]+\/)?(?:reels?|tv)\//i.test(p.instagram_url) && safeHttpUrl(p.instagram_url) &&
+      p.media.length === 1 && p.media[0].kind === 'image');
+  }
+
   function toast(html, isError) {
     $$('.ig-toast').forEach(function (t) { t.remove(); });
     var t = document.createElement('div');
@@ -221,7 +240,7 @@
   function srcFull(m) { return m.external || publicUrl(m.storage_path); }
   function srcThumb(m) { return m.external || publicUrl(m.thumb_path); }
   function totalLikes(p) { return (p.like_count || 0) + (p.ig_like_count || 0); }
-  function hasVideo(p) { return p.media.some(function (m) { return m.kind === 'video'; }); }
+  function hasVideo(p) { return p.media.some(function (m) { return m.kind === 'video'; }) || playsOnlyOnInstagram(p); }
   function isScheduled(p) { return new Date(p.published_at).getTime() > Date.now(); }
   function findPost(id) { for (var i = 0; i < S.posts.length; i++) if (S.posts[i].id === id) return S.posts[i]; return null; }
   function postUrl(id) { var u = new URL(window.location.href); u.search = '?post=' + encodeURIComponent(id); u.hash = ''; return u.href; }
@@ -315,7 +334,7 @@
   function loadAdmin() {
     if (window.LACMSNewsAdmin) { window.LACMSNewsAdmin.init(API); return; }
     var s = document.createElement('script');
-    s.src = 'js/news-admin.js?v=20261230-1';
+    s.src = 'js/news-admin.js?v=20261230-2';
     s.onload = function () { if (window.LACMSNewsAdmin) window.LACMSNewsAdmin.init(API); };
     s.onerror = function () { toast('Couldn\'t load the editing tools. Reload the page to try again.', true); };
     document.body.appendChild(s);
@@ -518,23 +537,29 @@
     opts = opts || {};
     var media = p.media;
     if (!media.length) return '';
-    var ar = opts.modal ? p.aspect : (p.aspect === '9:16' ? '4:5' : p.aspect);
+    var r = frameRatio(p, !!opts.modal);
     var multi = media.length > 1;
+    var igOnly = playsOnlyOnInstagram(p);
     var slides = media.map(function (m, i) {
       var label = (multi ? (i + 1) + ' of ' + media.length : '');
       var inner;
       if (m.kind === 'video') {
-        inner = '<video class="ig-video" playsinline muted loop preload="' + (i === 0 ? 'metadata' : 'none') + '" poster="' + esc(srcThumb(m)) + '" data-src="' + esc(srcFull(m)) + '"' + (m.alt_text ? ' aria-label="' + esc(m.alt_text) + '"' : '') + '></video>' +
+        // A video whose own shape differs from the frame is shown whole (black bars) rather than cropped; only a tall
+        // reel leading a post is cropped to 4:5 in the feed, like Instagram (it opens full height).
+        var vr = m.width && m.height ? m.width / m.height : r;
+        inner = '<video class="ig-video' + (needsFit(vr, r, i === 0) ? ' ig-fit' : '') + '" playsinline muted loop preload="' + (i === 0 ? 'metadata' : 'none') + '" poster="' + esc(srcThumb(m)) + '" data-src="' + esc(srcFull(m)) + '"' + (m.alt_text ? ' aria-label="' + esc(m.alt_text) + '"' : '') + '></video>' +
           '<button type="button" class="ig-sound" data-sound aria-label="Turn sound on">' + I.soundOff + '</button>' +
           '<span class="ig-paused" aria-hidden="true">' + I.play + '</span>';
       } else {
         inner = '<img src="' + esc(srcFull(m)) + '" alt="' + esc(m.alt_text || (p.body ? 'Photo from the post: ' + String(p.body).slice(0, 80) : 'Photo')) + '"' +
           (opts.modal || i > 0 ? ' loading="lazy"' : ' loading="lazy"') + ' decoding="async" draggable="false"' +
           (m.width && m.height ? ' width="' + m.width + '" height="' + m.height + '"' : '') + '>';
+        if (igOnly) inner += '<a class="ig-igplay" href="' + esc(safeHttpUrl(p.instagram_url)) + '" target="_blank" rel="noopener">' +
+          '<span class="ig-igplay-btn" aria-hidden="true">' + I.play + '</span><span class="ig-igplay-text">Play on Instagram<small>Instagram only lets this video play there because of its licensed music</small></span></a>';
       }
       return '<div class="ig-slide' + (m.kind === 'video' ? ' ig-slide--video' : '') + '"' + (multi ? ' role="group" aria-roledescription="slide" aria-label="' + label + '"' : '') + ' data-i="' + i + '">' + inner + '</div>';
     }).join('');
-    return '<div class="ig-media' + (opts.modal ? ' ig-media--modal' : '') + '" style="--ar:' + aspectCss(ar) + ';--arn:' + aspectNum(ar) + '" data-media data-post="' + esc(p.id) + '"' + (multi ? ' aria-roledescription="carousel" aria-label="' + media.length + ' photos and videos"' : '') + '>' +
+    return '<div class="ig-media' + (opts.modal ? ' ig-media--modal' : '') + '" style="--ar:' + r.toFixed(4) + ' / 1;--arn:' + r.toFixed(4) + '" data-media data-post="' + esc(p.id) + '"' + (multi ? ' aria-roledescription="carousel" aria-label="' + media.length + ' photos and videos"' : '') + '>' +
       '<div class="ig-track" tabindex="' + (multi ? '0' : '-1') + '">' + slides + '</div>' +
       (multi ? '<button type="button" class="ig-nav ig-nav--prev" data-slide="-1" aria-label="Previous" hidden>' + I.prev + '</button>' +
         '<button type="button" class="ig-nav ig-nav--next" data-slide="1" aria-label="Next">' + I.next + '</button>' +
@@ -595,7 +620,7 @@
 
   function renderTile(p) {
     var first = p.media[0];
-    var icon = p.media.length > 1 ? I.carousel : (first && first.kind === 'video' ? I.reel : '');
+    var icon = p.media.length > 1 ? I.carousel : (first && (first.kind === 'video' || playsOnlyOnInstagram(p)) ? I.reel : '');
     var label = (p.title || String(p.body || '').slice(0, 90) || 'Post') + ', ' + longDate(p.published_at);
     var inner = first
       ? '<img src="' + esc(srcThumb(first)) + '" alt="" loading="lazy" decoding="async">'
@@ -658,6 +683,15 @@
 
   // ---- Videos ------------------------------------------------------------------------------------------------------
   var soundOn = false;
+  // If a video turns out to be a different shape from its frame, show it whole rather than cropped.
+  document.addEventListener('loadedmetadata', function (e) {
+    var v = e.target;
+    if (!v || !v.classList || !v.classList.contains('ig-video') || !v.videoWidth) return;
+    var box = v.closest('.ig-media');
+    if (!box || !box.clientHeight) return;
+    var slide = v.closest('.ig-slide');
+    v.classList.toggle('ig-fit', needsFit(v.videoWidth / v.videoHeight, box.clientWidth / box.clientHeight, !!slide && slide.getAttribute('data-i') === '0'));
+  }, true);
   function ensureSrc(v) { if (!v.src && v.getAttribute('data-src')) { v.src = v.getAttribute('data-src'); } }
   function playVideo(v) {
     ensureSrc(v);

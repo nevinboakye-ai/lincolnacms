@@ -1555,6 +1555,25 @@
     });
   }
 
+  // Meta stops sharing data 90 days after the token was made ("Data access expires"). Warn three weeks ahead.
+  var RENEW_WARN_DAYS = 21;
+  function renewDaysLeft(res) {
+    var t = res && res.data_access_expires_at ? new Date(res.data_access_expires_at).getTime() : 0;
+    return t ? Math.floor((t - Date.now()) / 864e5) : null;
+  }
+  function renewHtml(res, withSteps) {
+    var days = renewDaysLeft(res);
+    if (days == null || days > RENEW_WARN_DAYS) return '';
+    var when = days < 0 ? 'ran out on ' + esc(A.longDate(res.data_access_expires_at)) + ', so new posts and stories have stopped coming in'
+      : days === 0 ? 'runs out today' : 'runs out in ' + days + (days === 1 ? ' day' : ' days') + ' (' + esc(A.longDate(res.data_access_expires_at)) + ')';
+    return '<div class="nx-error"><p><strong>Renew the Instagram connection:</strong> Meta\'s data access for it ' + when + '. Everything already on the website stays.</p>' +
+      (withSteps ? '<ol class="nx-steps"><li>developers.facebook.com → LACMS Website → <strong>Tools → Graph API Explorer</strong>, then <strong>Generate Access Token</strong> and approve the LACMS Page and @lincolnacms.</li>' +
+        '<li>Press the <strong>ⓘ</strong> by the token → <strong>Open in Access Token Tool</strong> → <strong>Extend Access Token</strong>, and paste the long token back into the Explorer.</li>' +
+        '<li>Run <code>me/accounts?fields=name,access_token</code> and copy the LACMS Page\'s <code>access_token</code>.</li>' +
+        '<li>Here: <strong>Disconnect</strong>, paste it, account id <strong>17841432027740722</strong>, <strong>Connect Instagram</strong>.</li></ol>' : '<p>Open <strong>Import from Instagram</strong> for the steps.</p>') +
+      '</div>';
+  }
+
   function openInstagram() {
     var d = dialog('Import from Instagram', '<div data-ig-body><p class="ig-muted">Checking the connection…</p></div>',
       '<div class="nx-status" data-nx-status hidden></div><div class="nx-foot-btns"><button type="button" class="btn btn-outline" data-nx-close>Done</button></div>', 'nx-dialog--comments');
@@ -1620,7 +1639,7 @@
       var res = st.last_sync_result || {};
       box.innerHTML =
         '<div class="nx-postref nx-ig-conn"><span class="nx-ig-dot" aria-hidden="true"></span><div><strong>Connected to @' + esc(st.username || 'instagram') + '</strong>' +
-          '<small>' + st.linked_posts + ' imported ' + (st.linked_posts === 1 ? 'post' : 'posts') + (st.missing_posts ? ' (' + st.missing_posts + ' since deleted or archived on Instagram, still kept here)' : '') + (st.token_expires_at ? ' · access renews itself (next due by ' + esc(A.longDate(st.token_expires_at)) + ')' : ' · access doesn\'t expire') + '</small></div>' +
+          '<small>' + st.linked_posts + ' imported ' + (st.linked_posts === 1 ? 'post' : 'posts') + (st.missing_posts ? ' (' + st.missing_posts + ' since deleted or archived on Instagram, still kept here)' : '') + (st.token_expires_at ? ' · access renews itself (next due by ' + esc(A.longDate(st.token_expires_at)) + ')' : res.data_access_expires_at ? ' · Meta needs the token renewed by ' + esc(A.longDate(res.data_access_expires_at)) : ' · access doesn\'t expire') + '</small></div>' +
           '<button type="button" class="ig-link-btn nx-danger" data-disconnect>Disconnect</button></div>' +
         '<form data-import class="nx-import">' +
           '<label class="nx-field"><span>Link to one of our Instagram posts or reels</span><input type="url" data-url required inputmode="url" placeholder="https://www.instagram.com/p/…" autocomplete="off"></label>' +
@@ -1635,6 +1654,7 @@
         toggle('auto_sync', 'Every hour: import new posts and stories, refresh likes, comments and captions daily', st.auto_sync !== false) +
         
         '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.new_posts ? ', ' + res.new_posts + ' new ' + (res.new_posts === 1 ? 'post' : 'posts') + ' imported' : '') + (res.stories ? ', ' + res.stories + ' new ' + (res.stories === 1 ? 'story' : 'stories') + ' saved' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
+        renewHtml(res, true) +
         (st.last_error ? '<p class="nx-error">Last problem' + (st.last_error_at ? ' (' + esc(A.shortAgo(st.last_error_at)) + ')' : '') + ': ' + esc(st.last_error) + '</p>' : '') +
         '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>' +
         storiesHtml(st, res);
@@ -1715,6 +1735,7 @@
   }
 
   // ---- Wiring into the feed ------------------------------------------------------------------------------------------------
+  var renewRes = null;
   function renderManageBar() {
     var bar = document.querySelector('[data-ig-manage]');
     if (!bar) return;
@@ -1732,6 +1753,7 @@
       '<button type="button" class="btn btn-outline" data-admin="import-stories">' + IC.upload + 'Import stories</button>' +
       '<button type="button" class="btn btn-outline" data-admin="instagram">' + IC.ig + 'Import from Instagram</button>' +
       ((hidden || sched) ? '<p class="ig-manage-note">' + [hidden ? hidden + ' hidden' : '', sched ? sched + ' scheduled' : ''].filter(Boolean).join(', ') + ' (only the committee can see ' + (hidden + sched === 1 ? 'it' : 'them') + ').</p>' : '') +
+      (renewRes ? renewHtml(renewRes, false) : '') +
       (gone ? '<p class="ig-manage-note">' + gone + (gone === 1 ? ' post was' : ' posts were') + ' deleted or archived on Instagram. ' + (gone === 1 ? 'It\'s' : 'They\'re') + ' still shown here, marked “Not on Instagram”. Remove ' + (gone === 1 ? 'it' : 'them') + ' from the ⋯ menu if you want.</p>' : '');
   }
 
@@ -1740,6 +1762,11 @@
       A = api;
       esc = api.esc;
       renderManageBar();
+      // Check once whether the Instagram connection needs renewing soon, so the warning shows without opening anything.
+      Promise.resolve(sb().rpc('instagram_status')).then(function (r) {
+        var res = r && r.data && r.data.connected && r.data.last_sync_result;
+        if (res && renewDaysLeft(res) != null && renewDaysLeft(res) <= RENEW_WARN_DAYS) { renewRes = res; renderManageBar(); }
+      }, function () {});
     },
     afterRender: function () { if (A) renderManageBar(); },
     menuItems: function (p) {
