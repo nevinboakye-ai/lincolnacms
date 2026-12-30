@@ -1632,9 +1632,9 @@
         '<p class="nx-hint">Imports every post on @' + esc(st.username || 'instagram') + ' that isn\'t on the website yet, newest first. It can take a few minutes; keep this window open.</p>' +
         '<button type="button" class="btn btn-outline" data-import-all>Import all missing posts</button>' +
         '<h3 class="nx-sub">Daily refresh</h3>' +
-        toggle('auto_sync', 'Refresh likes, comments and captions every day', st.auto_sync !== false) +
+        toggle('auto_sync', 'Every hour: import new posts and stories, refresh likes, comments and captions daily', st.auto_sync !== false) +
         
-        '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.stories ? ', ' + res.stories + ' new ' + (res.stories === 1 ? 'story' : 'stories') + ' saved' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
+        '<p class="nx-hint nx-ig-last">' + (st.last_sync_at ? 'Last refresh: ' + (A.shortAgo(st.last_sync_at) === 'now' ? 'just now' : esc(A.shortAgo(st.last_sync_at)) + ' ago') + (res.synced != null ? ': ' + res.synced + ' updated' + (res.failed ? ', ' + res.failed + ' failed' : '') + (res.new_posts ? ', ' + res.new_posts + ' new ' + (res.new_posts === 1 ? 'post' : 'posts') + ' imported' : '') + (res.stories ? ', ' + res.stories + ' new ' + (res.stories === 1 ? 'story' : 'stories') + ' saved' : '') + (res.waiting ? ', ' + res.waiting + ' waiting for the next run' : '') : '') + '.' : 'Not refreshed yet.') + '</p>' +
         (st.last_error ? '<p class="nx-error">Last problem' + (st.last_error_at ? ' (' + esc(A.shortAgo(st.last_error_at)) + ')' : '') + ': ' + esc(st.last_error) + '</p>' : '') +
         '<button type="button" class="btn btn-outline" data-sync-all>Refresh now</button>' +
         storiesHtml(st, res);
