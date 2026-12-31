@@ -6,7 +6,8 @@
 //   * Every slide keeps the post's own shape on a soft blurred backdrop of itself, so reels, square and portrait
 //     photos and the 16:9 Founders film all sit in the same frame without being cropped.
 //   * The video on screen plays by itself, muted, while the carousel is in view (not with reduced motion or data
-//     saver on: then it waits for a tap). Swiping to another video starts that one. A sound button turns sound on,
+//     saver on: then it waits for a tap). Swiping to another video starts that one, from the beginning, also when
+//     you swipe back to one you've already watched. A sound button turns sound on,
 //     and it stays on for the next videos; tap the video (or the pause button) to pause it. Posts with several
 //     photos show how many there are and open in full on the News page.
 //   * Under the frame: who posted it and when, View on Instagram, and a Comments button that slides the comments for
@@ -434,6 +435,13 @@
     S.held[i] = false;
     var arrived = $('[data-hp-slide="' + i + '"]');
     if (arrived) arrived.classList.remove('is-held');
+    // Coming back to a video starts it again from the beginning.
+    var again = activeVideo();
+    if (again && was !== -1 && again.currentTime > 0) {
+      try { again.currentTime = 0; } catch (e) {}
+      var bar = $('.hp-progress span', arrived);
+      if (bar) bar.style.transform = 'scaleX(0)';
+    }
     playActive();
     $$('[data-hp-slide]').forEach(function (s, k) {
       var on = k === i;
