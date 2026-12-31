@@ -467,13 +467,58 @@ a.hp-badge:hover { background: rgba(10, 10, 12, 0.72); }
 .hp-vbtn.is-paused .i-play, .hp-vsound.is-on .i-sound { display: block; }
 .hp-vsound:not(.is-on) { padding-right: 12px; }
 .hp-vsound.is-on { background: rgba(var(--gold-rgb), 0.92); color: #17130a; border-color: transparent; }
-.hp-progress {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
-  height: 3px; background: rgba(255, 255, 255, 0.16);
-  opacity: 0; transition: opacity 0.3s;
+.hp-scrub {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  height: 22px;
+  display: flex; align-items: flex-end;
+  cursor: pointer;
+  touch-action: none;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s;
+  --p: 0;
+  outline: none;
 }
-.hp-slide.has-started .hp-progress { opacity: 1; }
-.hp-progress span { display: block; height: 100%; background: #e8c767; transform: scaleX(0); transform-origin: left; transition: transform 0.25s linear; }
+.hp-slide.has-started .hp-scrub { opacity: 1; pointer-events: auto; }
+.hp-progress {
+  position: relative;
+  width: 100%; height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: height 0.18s var(--ease-standard);
+}
+.hp-fill {
+  position: absolute; inset: 0;
+  background: #e8c767;
+  transform: scaleX(var(--p)); transform-origin: left;
+  transition: transform 0.25s linear;
+}
+.hp-thumb {
+  position: absolute; top: 50%; left: calc(var(--p) * 100%);
+  width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(var(--gold-rgb), 0.55), 0 2px 6px rgba(0, 0, 0, 0.45);
+  transform: scale(0);
+  transition: transform 0.18s var(--ease-standard);
+}
+.hp-time {
+  position: absolute; bottom: 14px; left: calc(var(--p) * 100%);
+  transform: translateX(-50%);
+  padding: 0.18rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(10, 10, 12, 0.72);
+  color: #fff; font-size: 0.72rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.15s;
+}
+.hp-scrub:hover .hp-progress, .hp-scrub:focus-visible .hp-progress, .hp-scrub.is-dragging .hp-progress { height: 5px; }
+.hp-scrub:hover .hp-thumb, .hp-scrub:focus-visible .hp-thumb, .hp-scrub.is-dragging .hp-thumb { transform: scale(1); }
+.hp-scrub.is-dragging .hp-time, .hp-scrub:focus-visible .hp-time { opacity: 1; }
+.hp-scrub.is-dragging .hp-fill { transition: none; }
+.hp-scrub:focus-visible .hp-progress { box-shadow: 0 0 0 2px rgba(232, 199, 103, 0.6); }
+/* Keep the dots and buttons clear of the slider on video slides. */
+.hp-stage:has(.hp-slide.is-active.has-started) .hp-dots,
+.hp-slide.has-started .hp-vctl { bottom: 20px; }
+.hp-dots { transition: opacity 0.25s var(--ease-standard), bottom 0.25s var(--ease-standard); }
 
 /* The details under the frame change with the slide. */
 .hp-meta.is-swapping { animation: hp-meta-in 0.4s var(--ease-standard); }
@@ -524,6 +569,9 @@ a.hp-badge:hover { background: rgba(10, 10, 12, 0.72); }
   .hp-count { right: 10px; }
   .hp-dots { bottom: 10px; }
   .hp-vctl { right: 10px; bottom: 10px; }
+  .hp-scrub { height: 26px; }
+  /* Fingers can't hover, so the handle is always there on phones once a video has started. */
+  .hp-thumb { transform: scale(0.85); width: 12px; height: 12px; margin: -6px 0 0 -6px; }
   .hp-vlabel { display: none; }
   .hp-vsound:not(.is-on) { padding-right: 9px; }
 }
@@ -735,6 +783,6 @@ html.hp-dialog-open { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hp-img, .hp-bg, .hp-nav, .hp-dot span, .hp-tile img, .hp-tile-num, .hp-vctl, .hp-progress span { transition: none; }
+  .hp-img, .hp-bg, .hp-nav, .hp-dot span, .hp-tile img, .hp-tile-num, .hp-vctl, .hp-fill, .hp-thumb, .hp-progress { transition: none; }
   .hp-hinting .hp-slide, .hp-meta.is-swapping, .hp-saved .hp-stage, .hp-dialog[open], .hp-chosen-item, .hp-tile.is-skel { animation: none; }
 }

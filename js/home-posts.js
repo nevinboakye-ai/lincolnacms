@@ -8,7 +8,8 @@
 //   * The video on screen plays by itself, muted, while the carousel is in view (not with reduced motion or data
 //     saver on: then it waits for a tap). Swiping to another video starts that one, from the beginning, also when
 //     you swipe back to one you've already watched. A sound button turns sound on,
-//     and it stays on for the next videos; tap the video (or the pause button) to pause it. Posts with several
+//     and it stays on for the next videos; tap the video (or the pause button) to pause it. A slim slider along the
+//     bottom of a video jumps to any point in it (drag, tap, or arrow keys). Posts with several
 //     photos show how many there are and open in full on the News page.
 //   * Under the frame: who posted it and when, View on Instagram, and a Comments button that slides the comments for
 //     the post on screen open underneath (the same comments as the News page: ones copied from Instagram are shown to
@@ -247,7 +248,10 @@
           '<button type="button" class="hp-vbtn" data-hp-pause aria-label="Pause video">' + ICON.pause + ICON.play + '</button>' +
           '<button type="button" class="hp-vbtn hp-vsound" data-hp-sound aria-pressed="false" aria-label="Turn sound on">' + ICON.muted + ICON.sound + '<span class="hp-vlabel" aria-hidden="true">Tap for sound</span></button>' +
         '</div>' +
-        '<div class="hp-progress" aria-hidden="true"><span></span></div>';
+        '<div class="hp-scrub" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">' +
+          '<div class="hp-progress"><span class="hp-fill"></span><span class="hp-thumb"></span></div>' +
+          '<span class="hp-time" aria-hidden="true"></span>' +
+        '</div>';
     } else if (playsOnlyOnInstagram(p)) {
       // A reel with licensed music: Instagram gives us its cover but no video file, so it plays over there.
       inner = '<div class="hp-bg" data-bg="' + esc(publicUrl(first.thumb_path)) + '" aria-hidden="true"></div>' +
@@ -333,8 +337,77 @@
     }
   }
 
+  function clock(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+  }
+
+  // The slider along the bottom of a video: shows how far through it is, and can be dragged or tapped to jump to any
+  // point (arrow keys move 5 seconds). It catches its own pointer, so dragging it never swipes to another post.
+  function wireScrub(slide, video) {
+    var scrub = $('.hp-scrub', slide);
+    var time = $('.hp-time', slide);
+    var dragging = false, wasPlaying = false;
+    function show(t) {
+      var d = video.duration || 0;
+      var p = d ? Math.max(0, Math.min(1, t / d)) : 0;
+      scrub.style.setProperty('--p', p);
+      scrub.setAttribute('aria-valuemax', String(Math.round(d)));
+      scrub.setAttribute('aria-valuenow', String(Math.round(t)));
+      scrub.setAttribute('aria-valuetext', clock(t) + ' of ' + clock(d));
+      time.textContent = clock(t) + ' / ' + clock(d);
+    }
+    function at(e) {
+      var r = scrub.getBoundingClientRect();
+      return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (video.duration || 0);
+    }
+    function seek(t) {
+      if (!video.duration) return;
+      if (dragging && typeof video.fastSeek === 'function') video.fastSeek(t); else video.currentTime = t;
+      show(t);
+    }
+    video.addEventListener('timeupdate', function () { if (!dragging) show(video.currentTime); });
+    video.addEventListener('loadedmetadata', function () { show(video.currentTime); });
+    scrub.addEventListener('pointerdown', function (e) {
+      if (!video.duration || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragging = true;
+      wasPlaying = !video.paused;
+      scrub.classList.add('is-dragging');
+      try { scrub.setPointerCapture(e.pointerId); } catch (err) {}
+      seek(at(e));
+    });
+    scrub.addEventListener('pointermove', function (e) {
+      if (dragging) { e.stopPropagation(); seek(at(e)); }
+    });
+    function end(e) {
+      if (!dragging) return;
+      dragging = false;
+      scrub.classList.remove('is-dragging');
+      video.currentTime = at(e);
+      if (wasPlaying && video.paused) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    }
+    scrub.addEventListener('pointerup', end);
+    scrub.addEventListener('pointercancel', function () { dragging = false; scrub.classList.remove('is-dragging'); });
+    // Don't let a tap on the slider count as a tap on the video (which pauses it) or open anything.
+    scrub.addEventListener('click', function (e) { e.stopPropagation(); });
+    scrub.addEventListener('keydown', function (e) {
+      if (!video.duration) return;
+      var step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+      var t = null;
+      if (step) t = video.currentTime + step;
+      else if (e.key === 'Home') t = 0;
+      else if (e.key === 'End') t = video.duration - 0.1;
+      if (t === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      seek(Math.max(0, Math.min(video.duration - 0.1, t)));
+    });
+    return show;
+  }
+
   function wireVideo(slide, video) {
-    var bar = $('.hp-progress span', slide);
     var pauseBtn = $('[data-hp-pause]', slide);
     function sync() {
       var playing = !video.paused && !video.ended;
@@ -344,9 +417,7 @@
       pauseBtn.classList.toggle('is-paused', !playing);
     }
     ['play', 'playing', 'pause', 'ended', 'seeked'].forEach(function (ev) { video.addEventListener(ev, sync); });
-    video.addEventListener('timeupdate', function () {
-      if (video.duration) bar.style.transform = 'scaleX(' + Math.min(1, video.currentTime / video.duration) + ')';
-    });
+    slide._hpShow = wireScrub(slide, video);
     video.addEventListener('error', function () { slide.classList.add('has-error'); }, true);
     video.muted = !S.sound;
     syncSound();
@@ -439,8 +510,7 @@
     var again = activeVideo();
     if (again && was !== -1 && again.currentTime > 0) {
       try { again.currentTime = 0; } catch (e) {}
-      var bar = $('.hp-progress span', arrived);
-      if (bar) bar.style.transform = 'scaleX(0)';
+      if (arrived._hpShow) arrived._hpShow(0);
     }
     playActive();
     $$('[data-hp-slide]').forEach(function (s, k) {
@@ -448,6 +518,7 @@
       s.classList.toggle('is-active', on);
       s.setAttribute('aria-hidden', on ? 'false' : 'true');
       $$('a, button, video', s).forEach(function (f) { if (on) f.removeAttribute('tabindex'); else f.setAttribute('tabindex', '-1'); });
+      $$('.hp-scrub', s).forEach(function (f) { f.setAttribute('tabindex', on ? '0' : '-1'); });
     });
     $$('[data-hp-dot]').forEach(function (d, k) {
       if (k === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current');
@@ -544,7 +615,7 @@
     // Mouse: drag to swipe, like on a phone. Touch and trackpads use the browser's own scrolling.
     var drag = { on: false, moved: false, x: 0, left: 0, t: 0 };
     track.addEventListener('pointerdown', function (e) {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button, .hp-scrub')) return;
       drag = { on: true, moved: false, x: e.clientX, left: track.scrollLeft, t: Date.now(), id: e.pointerId, ended: drag.ended };
     });
     track.addEventListener('pointermove', function (e) {
